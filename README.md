@@ -188,3 +188,12 @@ src/audio.js          sons synthétisés et voix off française
 sw.js                 fonctionnement hors ligne
 vendor/               three.js r160 (licence MIT)
 ```
+
+## Modèles 3D
+
+Les joueurs et les gardiens viennent de deux modèles libres (CC0, domaine public) de mint.gg :
+[Ice Hockey Player](https://mint.gg/free-3d-models/ice-hockey-player) et
+[Ice Hockey Goalie](https://mint.gg/free-3d-models/ice-hockey-goalie). `tools/build_models.py` les allège, les
+repeint aux couleurs des équipes avec le logo du club, et leur attache un squelette ; le résultat est dans
+`assets/models/`. Les gants, la mitaine, les lames et la crosse des joueurs restent dessinés par `src/world.js`.
+Si les modèles ne se chargent pas, le jeu garde ses anciens joueurs.

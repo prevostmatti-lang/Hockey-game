@@ -6,7 +6,7 @@
 import { LEVELS, SCENARIOS, DEFENSE_SCENARIOS } from './scenarios.js';
 import { explain, describeOption } from './evaluate.js';
 import { createSim, angleTo, wrap, goalieShape, boardDist } from './sim.js';
-import { createWorld } from './world.js';
+import { createWorld, loadModels } from './world.js';
 import { drawReplay } from './diagram.js';
 import { sfx, speak, unlockAudio, toggleMute, isMuted, setAmbience } from './audio.js';
 import { BLOCKS, calendar, weekOf, blockOf, isHoliday, sessionPlan, scaledLevel, PROGRAM_WEEKS } from './program.js';
@@ -1836,3 +1836,4 @@ G.hand = load(HAND_KEY, null);
 if (G.hand) world.setHand(G.hand);
 goHome();
 requestAnimationFrame(frame);
+loadModels(); // les joueurs déjà sur la glace sont habillés dès que les modèles sont là

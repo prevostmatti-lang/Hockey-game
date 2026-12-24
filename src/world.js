@@ -935,13 +935,14 @@ const READY = { twist: 0.27, side: 0.12 };
 
 /** Place un bras entre l'épaule et la main (coude vers l'extérieur et vers le bas). */
 function poseArm(arm, shoulder, hand, out = 0.8, back = 0.5, down = 0.45) {
+  const L = arm.dim || ARM;
   V3.subVectors(hand, shoulder);
   const d = Math.max(0.12, V3.length());
   V3.normalize();
-  const full = ARM.up + ARM.fore;
+  const full = L.up + L.fore;
   const st = Math.max(1, d / (full * 0.985)); // bras tendu à fond : l'épaule suit
-  const a = ARM.up * st;
-  const b = ARM.fore * st;
+  const a = L.up * st;
+  const b = L.fore * st;
   const c = Math.max(-1, Math.min(1, (a * a + d * d - b * b) / (2 * a * d)));
   V4.set(arm.sx * out, -down, -back);
   V4.addScaledVector(V3, -V4.dot(V3)).normalize();
@@ -976,13 +977,19 @@ function poseUpper(an, dt = 0, m = null) {
   // la tête reste levée, tournée vers le jeu, quel que soit le mouvement des épaules
   an.head.rotation.set(-an.tilt - P.bend * 0.8 + 0.06, -(P.twist + READY.twist * R) * 0.85, -(P.side + READY.side * R) * 0.85, 'YXZ');
   an.upper.updateMatrix();
+  if (an.pelvis) {
+    an.pelvis.position.copy(an.upper.position);
+    an.pelvis.rotation.set((an.tilt + P.bend) * 0.4, P.twist * 0.3, 0);
+  }
   if (an.goalie) {
     poseGoalieHands(an, dt, m);
     return;
   }
   applyStick(an.stick, P);
   for (const arm of an.arms) {
-    SH.set(0.265 * arm.sx, 0.485, 0).applyMatrix4(an.upper.matrix);
+    if (an.shoulder) SH.set(an.shoulder.x * arm.sx, an.shoulder.y, an.shoulder.z);
+    else SH.set(0.265 * arm.sx, 0.485, 0);
+    SH.applyMatrix4(an.upper.matrix);
     if (arm.sx > 0) {
       HD.copy(an.stick.position);
       poseArm(arm, SH, HD, 0.45, 0.9, 0.25); // coude plié, près des côtes, vers l'arrière
@@ -1012,6 +1019,7 @@ function poseGoalieHands(an, dt, m) {
   let bx = -0.37;
   let by = (st.blockerHigh ? 0.8 : 0.67) - low;
   let w = 11;
+  if (an.keep) G.bz = an.keep.bz;
   if (st.save) {
     // un tir arrive (ou il l'a dans la mitaine) : la bonne main va à sa rencontre
     w = 24;
@@ -1024,13 +1032,25 @@ function poseGoalieHands(an, dt, m) {
       by = Math.max(0.55, Math.min(1.12, st.save.y - 0.04));
     }
   }
+  const K = an.keep; // vrai modèle : la crosse fait partie de la main du bouclier
+  if (K) {
+    if (!st.save) {
+      gx = K.gx;
+      gy = K.gy + (st.gloveHigh ? 0.14 : -0.06) - low;
+      by = K.by + (st.blockerHigh ? 0.09 : -0.03) - low * 1.3;
+      bx = K.bx;
+      gz = K.gz;
+    }
+  }
   spring(G, 'gx', gx, w, dt);
   spring(G, 'gy', gy, w, dt);
   spring(G, 'gz', gz, w, dt);
   spring(G, 'bx', bx, w, dt);
   spring(G, 'by', by, w, dt);
   for (const arm of an.arms) {
-    SH.set(0.28 * arm.sx, 0.49, 0.01).applyMatrix4(an.upper.matrix);
+    if (an.shoulder) SH.set(an.shoulder.x * arm.sx, an.shoulder.y, an.shoulder.z);
+    else SH.set(0.28 * arm.sx, 0.49, 0.01);
+    SH.applyMatrix4(an.upper.matrix);
     if (arm.sx > 0) {
       HD.set(G.gx, G.gy + drop, G.gz);
       poseArm(arm, SH, HD, 1.0, 0.35, 0.7);
@@ -1039,6 +1059,12 @@ function poseGoalieHands(an, dt, m) {
     } else {
       HD.set(G.bx, G.by + drop, G.bz);
       poseArm(arm, SH, HD, 1.0, 0.35, 0.7);
+      if (K) {
+        // main plus basse : la crosse se couche vers l'avant, la lame reste sur la glace
+        const a0 = Math.acos(K.by / K.reach);
+        arm.palm.quaternion.setFromEuler(E1.set(a0 - Math.acos(Math.min(1, Math.max(0.2, G.by / K.reach))), 0, 0));
+        continue;
+      }
       arm.palm.quaternion.setFromEuler(E1.set(-0.12, -0.2, 0.22));
       // La lame reste à plat sur la glace : le manche ne bascule que d'avant en arrière. Si la main monte
       // plus haut que la partie large, la crosse décolle avec elle.
@@ -1196,20 +1222,21 @@ const LEG = { hipY: 0.75, thigh: 0.4, shin: 0.36, foot: 0.11 };
  * hanche et du genou (cinématique inverse). La lame reste à plat, inclinée vers l'extérieur en poussant.
  */
 function poseLeg(leg, x, y, z) {
+  const D0 = leg.dim || LEG;
   const dx = x - leg.hip.position.x;
-  const down = leg.hip.position.y - (y + LEG.foot);
+  const down = leg.hip.position.y - (y + D0.foot);
   const roll = Math.atan2(dx, down);
   const L = Math.hypot(dx, down);
   const dz = z - leg.hip.position.z;
-  const D = Math.max(0.2, Math.min(LEG.thigh + LEG.shin - 0.005, Math.hypot(L, dz)));
+  const D = Math.max(0.2, Math.min(D0.thigh + D0.shin - 0.005, Math.hypot(L, dz)));
   const line = Math.atan2(dz, L);
-  const a = Math.acos((LEG.thigh ** 2 + D * D - LEG.shin ** 2) / (2 * LEG.thigh * D));
-  const b = Math.acos((LEG.shin ** 2 + D * D - LEG.thigh ** 2) / (2 * LEG.shin * D));
+  const a = Math.acos((D0.thigh ** 2 + D * D - D0.shin ** 2) / (2 * D0.thigh * D));
+  const b = Math.acos((D0.shin ** 2 + D * D - D0.thigh ** 2) / (2 * D0.shin * D));
   const thigh = line + a;
   const shin = line - b;
   leg.hip.rotation.set(-thigh, 0, roll);
   leg.knee.rotation.set(thigh - shin, 0, 0);
-  leg.ankle.rotation.set(shin, 0, 0);
+  leg.ankle.rotation.set(shin, 0, leg.flat ? -roll * leg.flat : 0);
 }
 
 // ---------- équipement ----------
@@ -1551,7 +1578,156 @@ function makePlayer({ team, num, goalie, hand = 'R', me = false }) {
     g.add(label);
   }
 
+  dress(g, { team, goalie });
   return g;
+}
+
+// ---------- vrais modèles 3D ----------
+// Joueur et gardien « Ice Hockey Player » et « Ice Hockey Goalie » de mint.gg (CC0, domaine public), préparés
+// par tools/build_models.py : allégés, repeints aux couleurs des équipes, peau attachée à des os. Chaque os
+// suit un membre du squelette articulé ci-dessus, donc tous les gestes du jeu s'appliquent aux modèles.
+// Tant qu'ils ne sont pas chargés (ou hors ligne sans cache), on garde les joueurs dessinés par le code.
+const MODEL = { player: null, goalie: null, tex: {}, wait: new Set() };
+const V = (a) => new THREE.Vector3(...a);
+async function loadModel(name) {
+  const url = (f) => new URL(`../assets/models/${f}`, import.meta.url).href;
+  const res = await fetch(url(`${name}.bin`));
+  if (!res.ok) throw new Error(`${name} : ${res.status}`);
+  const buf = await res.arrayBuffer();
+  const n = new DataView(buf).getUint32(0, true);
+  const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
+  const part = (k, T) => new T(buf, 4 + n + head.parts[k][0], head.parts[k][1]);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(part('position', Float32Array), 3));
+  geometry.setAttribute('normal', new THREE.BufferAttribute(part('normal', Int8Array), 4, true));
+  geometry.setAttribute('uv', new THREE.BufferAttribute(part('uv', Float32Array), 2));
+  geometry.setAttribute('skinIndex', new THREE.BufferAttribute(part('skinIndex', Uint8Array), 4));
+  geometry.setAttribute('skinWeight', new THREE.BufferAttribute(part('skinWeight', Uint8Array), 4, true));
+  geometry.setIndex(new THREE.BufferAttribute(part('index', Uint16Array), 1));
+  const mats = {};
+  await Promise.all(
+    ['blue', 'red'].map(async (t) => {
+      const map = await new THREE.TextureLoader().loadAsync(url(`${name}-${t}.webp`));
+      map.flipY = false;
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.anisotropy = 4;
+      mats[t] = new THREE.MeshLambertMaterial({ map });
+    }),
+  );
+  const J = {};
+  for (const [k, a] of Object.entries(head.joints)) J[k] = V(a);
+  // Pose d'origine de chaque os : position de l'articulation et direction du membre
+  const rest = {};
+  const put = (b, at, q = new THREE.Quaternion()) => (rest[b] = new THREE.Matrix4().compose(at, q, new THREE.Vector3(1, 1, 1)).invert());
+  const limb = (a, b) => new THREE.Quaternion().setFromUnitVectors(DOWN, b.clone().sub(a).normalize());
+  const legQ = (a, b) => {
+    const d = b.clone().sub(a);
+    return new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.atan2(d.z, Math.hypot(d.x, d.y)), 0, Math.atan2(d.x, -d.y), 'ZXY'));
+  };
+  const lean = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.atan2(J.neck.z - J.waist.z, J.neck.y - J.waist.y));
+  put('pelvis', J.waist);
+  put('chest', J.waist, lean);
+  put('head', J.neck);
+  for (const S of ['L', 'R']) {
+    put(`up${S}`, J[`sh${S}`], limb(J[`sh${S}`], J[`el${S}`]));
+    put(`fore${S}`, J[`el${S}`], limb(J[`el${S}`], J[`ha${S}`]));
+    put(`palm${S}`, J[`ha${S}`]);
+    put(`thigh${S}`, J[`hip${S}`], legQ(J[`hip${S}`], J[`kn${S}`]));
+    put(`shin${S}`, J[`kn${S}`], legQ(J[`kn${S}`], J[`an${S}`]));
+    put(`foot${S}`, J[`an${S}`]);
+  }
+  const inChest = (p) => p.clone().sub(J.waist).applyQuaternion(lean.clone().invert());
+  MODEL[name] = { geometry, mats, bones: head.bones, rest, J, back: head.back, inChest };
+}
+/** À appeler une fois : charge les modèles, puis habille tous les joueurs déjà présents. */
+export async function loadModels() {
+  await Promise.all(['player', 'goalie'].map((n) => loadModel(n).catch((e) => console.warn('Modèle 3D indisponible', e))));
+  for (const w of [...MODEL.wait]) w();
+  MODEL.wait.clear();
+}
+
+function dress(g, { team, goalie }) {
+  const M = MODEL[goalie ? 'goalie' : 'player'];
+  if (!M) {
+    MODEL.wait.add(() => dress(g, { team, goalie }));
+    return;
+  }
+  const an = g.userData.anim;
+  const { J } = M;
+  // On retire les pièces dessinées, sauf les gants fermés sur la crosse, la crosse et le numéro.
+  const strip = (o, keep = () => false) => {
+    for (const c of [...o.children]) if (c.isMesh && !keep(c)) o.remove(c);
+  };
+  strip(an.upper, (c) => c.material.map && c.material.type === 'MeshBasicMaterial');
+  strip(an.head);
+  for (const a of an.arms) {
+    strip(a.up);
+    strip(a.fore);
+    if (goalie && a.sx < 0) strip(a.palm); // on garde la mitaine
+  }
+  for (const l of an.legs) for (const k of ['hip', 'knee', 'ankle']) strip(l[k]);
+  if (goalie) {
+    an.stick.visible = false;
+    g.scale.set(1, 1, 1);
+  }
+  // Longueurs du modèle
+  const len = (a, b) => J[a].distanceTo(J[b]);
+  const dim = { hipY: goalie ? 0.75 : 0.79, thigh: (len('hipL', 'knL') + len('hipR', 'knR')) / 2, shin: (len('knL', 'anL') + len('knR', 'anR')) / 2, foot: (J.anL.y + J.anR.y) / 2 };
+  an.hipY = dim.hipY;
+  an.hipX = Math.abs(J.hipL.x - J.hipR.x) / 2;
+  for (const l of an.legs) {
+    l.dim = dim;
+    l.flat = goalie ? 0.8 : 0.35;
+    l.knee.position.y = -dim.thigh;
+    l.ankle.position.y = -dim.shin;
+    if (!goalie) {
+      // vraies lames sous les chaussures
+      const irons = new THREE.Group();
+      irons.position.set(0, 0.11 - dim.foot, 0.02);
+      for (const [gm, m] of [[GEAR.holder(), mat('white', 0xf4f6f8)], [GEAR.runner(), mat('steel', 0xc9d1d9)]]) irons.add(new THREE.Mesh(gm, m));
+      mergeStatic(irons);
+      l.ankle.add(irons);
+    }
+  }
+  const shL = M.inChest(J.shL);
+  const shR = M.inChest(J.shR);
+  an.shoulder = new THREE.Vector3((shL.x - shR.x) / 2, (shL.y + shR.y) / 2, (shL.z + shR.z) / 2);
+  for (const a of an.arms) {
+    a.dim = { up: (len('shL', 'elL') + len('shR', 'elR')) / 2, fore: (len('elL', 'haL') + len('elR', 'haR')) / 2 };
+    a.palm.scale.setScalar(goalie ? 1.1 : 1.22);
+  }
+  an.head.position.copy(M.inChest(J.neck));
+  const num = an.upper.children.find((c) => c.isMesh);
+  if (num) num.position.copy(M.inChest(new THREE.Vector3(0, M.back[0], M.back[1] - 0.012)));
+  an.pelvis = new THREE.Group();
+  an.rig.add(an.pelvis);
+  if (goalie) {
+    an.tilt = 0.42;
+    an.keep = { gx: J.haL.x, gy: J.haL.y, gz: J.haL.z + 0.06, bx: J.haR.x - 0.06, by: J.haR.y, bz: J.haR.z + 0.06, reach: Math.hypot(J.haR.y, 0.36) };
+    an.hands = { ...an.keep, v: {} };
+  }
+
+  // Os : chacun est collé à un membre du squelette. Pour un gaucher, le squelette est en miroir mais pas la
+  // peau (sinon le logo serait à l'envers) : on échange les bras et on annule le miroir.
+  const mir = an.side < 0;
+  const arm = (S) => an.arms[(S === 'L') !== mir ? 0 : 1];
+  const leg = (S) => an.legs[S === 'L' ? 1 : 0];
+  const host = { pelvis: an.pelvis, chest: an.upper, head: an.head };
+  for (const S of ['L', 'R']) Object.assign(host, { [`up${S}`]: arm(S).up, [`fore${S}`]: arm(S).fore, [`palm${S}`]: arm(S).palm, [`thigh${S}`]: leg(S).hip, [`shin${S}`]: leg(S).knee, [`foot${S}`]: leg(S).ankle });
+  const bones = M.bones.map((b) => {
+    const o = new THREE.Bone();
+    if (mir && !/thigh|shin|foot/.test(b)) o.scale.x = -1;
+    host[b].add(o);
+    return o;
+  });
+  const skin = new THREE.SkinnedMesh(M.geometry, M.mats[team ? 'blue' : 'red']);
+  skin.frustumCulled = false;
+  skin.castShadow = true;
+  g.add(skin);
+  g.updateMatrixWorld(true);
+  skin.bind(new THREE.Skeleton(bones, M.bones.map((b) => M.rest[b])), new THREE.Matrix4());
+  if (an.last) an.last = null; // nouvelle pose dès la prochaine image
+  poseUpper(an);
 }
 
 /** Ma crosse : la même que celle des autres joueurs, portée par mon corps (pas collée à la caméra). */
@@ -1579,9 +1755,9 @@ function animateTo(mesh, x, z, motion = null) {
         m(leg.hip.rotation, -0.35, 0, leg.side * 0.35);
         m(leg.knee.rotation, 0.35, 0, leg.side * 1.05);
         m(leg.ankle.rotation, 0, 0, 0);
-        leg.hip.position.y += (LEG.hipY - leg.hip.position.y) * f;
+        leg.hip.position.y += ((an.hipY || LEG.hipY) - leg.hip.position.y) * f;
       }
-      an.upper.position.y += (LEG.hipY + 0.03 - an.upper.position.y) * f;
+      an.upper.position.y += ((an.hipY || LEG.hipY) + 0.03 - an.upper.position.y) * f;
       an.body.rotation.set(-0.05, 0, 0);
       an.body.position.x = 0;
       an.body.position.y += (-0.32 - an.body.position.y) * f;
@@ -1622,11 +1798,11 @@ function animateTo(mesh, x, z, motion = null) {
         let gx = loop(GAIT.x, u);
         // virage appuyé : la jambe extérieure croise devant l'autre (pas croisés)
         if (leg.side * lean < 0) gx -= 0.3 * cross * glide;
-        const px0 = leg.side * (an.goalie ? 0.29 + (motion && motion.keeper && motion.keeper.five ? 0.06 : 0) : 0.17 + 0.03 * k);
+        const px0 = leg.side * (an.goalie ? (an.keep ? 0.4 : 0.29) + (motion && motion.keeper && motion.keeper.five ? 0.06 : 0) : 0.17 + 0.03 * k);
         const pz0 = an.goalie ? 0.02 : 0.03 + leg.side * 0.05 * (1 - k);
         const zf = loop(GAIT.z, u);
         const tz = zf + (0.06 + 0.1 * Math.sin(2 * Math.PI * u) - zf) * an.backw;
-        leg.hip.position.set(leg.side * 0.13 + 0.05 * sway, LEG.hipY - drop, -0.1);
+        leg.hip.position.set(leg.side * (an.hipX || 0.13) + 0.05 * sway, (an.hipY || LEG.hipY) - drop, -0.1);
         poseLeg(leg, px0 + (leg.side * gx - px0) * amp, Math.max(0, loop(GAIT.y, u)) * amp, pz0 + (tz - pz0) * amp);
       }
       const stun = motion && motion.stun > 0 ? Math.min(1, motion.stun * 2) : 0;
@@ -1635,7 +1811,7 @@ function animateTo(mesh, x, z, motion = null) {
       an.body.rotation.z = -lean + 0.16 * an.stun * Math.sin(now * 0.01);
       an.body.position.set(0, 0, 0);
       // Le buste accompagne la foulée : il passe au-dessus de la jambe d'appui et tourne un peu.
-      an.upper.position.set((0.05 * sway) * an.side, LEG.hipY + 0.03 - drop, -0.1);
+      an.upper.position.set((0.05 * sway) * an.side, (an.hipY || LEG.hipY) + 0.03 - drop, -0.1);
       const P = an.pose;
       const keep = [P.twist, P.side, P.bend];
       P.twist += 0.1 * sway * an.side;
