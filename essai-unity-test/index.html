@@ -113,7 +113,7 @@ h1{margin:0;font-size:clamp(36px,9vmin,64px);letter-spacing:.5px;text-shadow:0 4
 try { delete WebAssembly.promising; delete WebAssembly.Suspending; } catch (e) {}
 if (WebAssembly.promising) { WebAssembly.promising = undefined; WebAssembly.Suspending = undefined; }
 </script>
-<script src="Build/a1834a1fe5e7cd91cd350526dec3a006.loader.js"></script>
+<script src="Build/b73dea10c7eb5acbc9dab55cc1f3c22e.loader.js"></script>
 <script>
 const $ = (id) => document.getElementById(id), t0 = performance.now();
 const store = { get: (k, d) => { try { return localStorage.getItem('essai.' + k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('essai.' + k, v); } catch {} } };
@@ -131,9 +131,13 @@ $('end-again').onclick = start;
 $('quit').onclick = $('end-menu').onclick = () => call('Demo');
 $('snd').onclick = () => { mute = mute ? 0 : 1; store.set('mute', mute); sound(); };
 const pucks = (h) => Array.from({ length: h.tries }, (_, i) => `<b class="${h.marks[i] === '1' ? 'g' : h.marks[i] === '0' ? 'm' : i === h.marks.length ? 'now' : ''}"></b>`).join('');
+// Le bouton ne s'allume que quand Unity est chargé ET a dessiné sa première image : avant, « Jouer » planterait.
+let on = false;
+const ready = () => { if (on || !window.unity || !window.hudNow) return; on = true; $('fill').remove(); $('play').disabled = false; $('play-txt').textContent = '▶ JOUER'; sound(); };
 // Unity appelle ceci à chaque changement (voir Assets/Scripts/Hud.cs)
 window.hudSet = (h) => {
   window.hudNow = h;
+  ready();
   $('home').hidden = h.state !== 'menu';
   $('end').hidden = h.state !== 'end';
   $('hud').hidden = h.state === 'menu' || h.state === 'end';
@@ -158,10 +162,10 @@ window.hudSet = (h) => {
     msgT = setTimeout(() => (m.hidden = true), 2000);
   }
 };
-// Swipe vers le haut = tir. Lu ici et pas dans Unity : le geste reste juste même quand l'image rame (mêmes seuils que src/main.js).
+// Swipe vers le haut = tir, puis tape sur une cible. Lus ici et pas dans Unity : le geste compte même quand l'image rame (mêmes seuils que src/main.js).
 const way = new Map();
 const pointed = (e) => { const S = way.get(e.pointerId); if (!S) return; for (const q of e.getCoalescedEvents?.() ?? []) S.push({ x: q.clientX, y: q.clientY, t: q.timeStamp }); S.push({ x: e.clientX, y: e.clientY, t: e.timeStamp }); while (S.length > 2 && e.timeStamp - S[0].t > 400) S.shift(); };
-addEventListener('pointerdown', (e) => { if (e.target === $('unity-canvas')) { way.set(e.pointerId, []); pointed(e); } }, true);
+addEventListener('pointerdown', (e) => { if (e.target !== $('unity-canvas')) return; if (last === 'aim') call('Tapped', `${(e.clientX / innerWidth).toFixed(4)} ${(1 - e.clientY / innerHeight).toFixed(4)}`); else { way.set(e.pointerId, []); pointed(e); } }, true);
 addEventListener('pointermove', pointed, true);
 addEventListener('pointercancel', (e) => way.delete(e.pointerId), true);
 addEventListener('pointerup', (e) => {
@@ -176,15 +180,15 @@ addEventListener('pointerup', (e) => {
   if (speed >= 0.9) call('Flicked', `${Math.max(-1.3, Math.min(1.3, Math.atan2(dx, up))).toFixed(3)} ${Math.min(1, (speed - 0.9) / 4.5).toFixed(3)}`);
 }, true);
 createUnityInstance($('unity-canvas'), {
-  dataUrl: 'Build/5c0b3fc8ce03cf7abc32583ed914a8c0.data.unityweb',
+  dataUrl: 'Build/bbc9f8a724a978a19b9be8dad3e99904.data.unityweb',
   frameworkUrl: 'Build/25797199921e5db50b65bd7b9f9e02ca.framework.js.unityweb',
-  codeUrl: 'Build/814e3705d78ceac060df201d0fcd6312.wasm.unityweb',
+  codeUrl: 'Build/1d8d3dfe11b81f264e90cb28121c4149.wasm.unityweb',
   companyName: "Tete Haute",
   productName: "Tête Haute - essai Unity",
   productVersion: "0.1.0",
   devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
 }, (p) => { $('fill').style.width = p * 100 + '%'; })
-  .then((u) => { window.unity = u; window.loadMs = performance.now() - t0; $('fill').remove(); $('play').disabled = false; $('play-txt').textContent = '▶ JOUER'; sound(); })
+  .then((u) => { window.unity = u; window.loadMs = performance.now() - t0; ready(); })
   .catch((e) => { $('play-txt').textContent = 'Le jeu ne peut pas démarrer ici'; console.error(e); });
 </script>
 </body>
