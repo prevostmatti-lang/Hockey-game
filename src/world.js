@@ -2149,7 +2149,7 @@ export function createWorld(canvas) {
       if (chase.near > 0.001) {
         const { side: s, legs } = chase.shot;
         const at = legs ? [s * 1.9, 2.1, 23.8] : [s * 1.6, 1.7, 23.4];
-        const to = legs ? [0, 0.4, 25.4] : [s * 0.25, 0.55, 25.9];
+        const to = legs ? [0, 0.4, 25.4] : [s * 0.5, 0.55, 25.9];
         const half = (portrait ? 1 : 2.2) / Math.hypot(at[0] - to[0], at[1] - to[1], at[2] - to[2]); // demi-largeur vue, en tangente
         camera.position.lerp(chase.v.set(...at), chase.near);
         look.lerp(chase.v.set(...to), chase.near);
