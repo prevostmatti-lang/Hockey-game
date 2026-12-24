@@ -61,7 +61,9 @@ public class Game : MonoBehaviour
         hud = gameObject.AddComponent<Hud>();
         hud.Init(this);
         fingers.down = Down;
-        fingers.up = f => { if (state == State.Skate && f.Flick(out float a, out float w)) Swipe(a, w); };
+#if !UNITY_WEBGL || UNITY_EDITOR
+        fingers.up = f => { if (f.Flick(out float a, out float w)) Swipe(a, w); };
+#endif
         Demo();
     }
 
@@ -250,9 +252,18 @@ public class Game : MonoBehaviour
         Shoot(best, Vector3.Lerp(Vector3.zero, hit - HoleAt(best), level.exact));
     }
 
+    /// Swipe lu par la page web : « angle force ».
+    public void Flicked(string s)
+    {
+        var p = s.Split(' ');
+        var c = System.Globalization.CultureInfo.InvariantCulture;
+        Swipe(float.Parse(p[0], c), float.Parse(p[1], c));
+    }
+
     /// Swipe rapide vers le haut : c'est le joueur, et lui seul, qui décide de tirer.
     public void Swipe(float angle, float power)
     {
+        if (state != State.Skate) return;
         var d = new Vector3(0, 0, Rink.GoalZ) - pos;
         float off = Mathf.Abs(Mathf.DeltaAngle(camYaw * Mathf.Rad2Deg + angle * 52, Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg));
         if (d.z < 0.8f) { hud?.Say("Reviens devant la cage pour tirer", false); return; }
