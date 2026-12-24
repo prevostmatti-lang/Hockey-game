@@ -60,8 +60,8 @@ public class Game : MonoBehaviour
         sfx = gameObject.AddComponent<Sfx>();
         hud = gameObject.AddComponent<Hud>();
         hud.Init(this);
-        fingers.down = Down;
 #if !UNITY_WEBGL || UNITY_EDITOR
+        fingers.down = f => Touch(f.now);
         fingers.up = f => { if (f.Flick(out float a, out float w)) Swipe(a, w); };
 #endif
         Demo();
@@ -234,22 +234,29 @@ public class Game : MonoBehaviour
     public Vector3 HoleAt(int i) => i == 4 ? Vector3.Lerp(new Vector3(0, 0.2f, Rink.GoalZ), new Vector3(keep.x, 0.2f, keep.z), 0.6f) : Holes[i] + new Vector3(0, 0, Rink.GoalZ);
 
     /// Un doigt se pose : pendant la visée, on tire là où il touche la cage.
-    void Down(Fingers.Finger f)
+    void Touch(Vector2 at)
     {
         if (state != State.Aim) return;
         int best = -1;
         float near = Mathf.Min(Screen.width, Screen.height) * 0.13f;
         for (int i = 0; i < 5; i++)
         {
-            float d = ((Vector2)cam.WorldToScreenPoint(HoleAt(i)) - f.now).magnitude;
+            float d = ((Vector2)cam.WorldToScreenPoint(HoleAt(i)) - at).magnitude;
             if (d < near) { near = d; best = i; }
         }
         if (best < 0) return;
-        f.steer = false;
         // le point exact touché compte : trop près du poteau, c'est le poteau (les petits sont plus aidés)
-        var ray = cam.ScreenPointToRay(f.now);
+        var ray = cam.ScreenPointToRay(at);
         var hit = ray.GetPoint((Rink.GoalZ - ray.origin.z) / ray.direction.z);
         Shoot(best, Vector3.Lerp(Vector3.zero, hit - HoleAt(best), level.exact));
+    }
+
+    /// Tape lue par la page web : « x y », de 0 à 1 depuis le coin en bas à gauche.
+    public void Tapped(string s)
+    {
+        var p = s.Split(' ');
+        var c = System.Globalization.CultureInfo.InvariantCulture;
+        Touch(new Vector2(float.Parse(p[0], c) * Screen.width, float.Parse(p[1], c) * Screen.height));
     }
 
     /// Swipe lu par la page web : « angle force ».
@@ -327,6 +334,7 @@ public class Game : MonoBehaviour
     void Update()
     {
         float dt = Mathf.Min(Time.deltaTime, 0.05f);
+        fingers.canSteer = state == State.Skate;
         fingers.Read();
         var move = fingers.Move;
         float slow = state == State.Aim ? level.aimSlow : state == State.Shot && struck ? 0.55f : 1;

@@ -40,6 +40,7 @@ public class Fingers
     }
 
     public Action<Finger> down, up;
+    public bool canSteer = true; // pendant la visée, un doigt touche une cible : ce n'est pas le joystick
     readonly List<Finger> all = new();
     public Finger Steer => all.Find(f => f.steer);
     public Vector2 Move { get; private set; }
@@ -50,7 +51,7 @@ public class Fingers
         var f = all.Find(q => q.id == id);
         if (f == null)
         {
-            f = new Finger { id = id, from = p, steer = Steer == null };
+            f = new Finger { id = id, from = p, steer = canSteer && Steer == null };
             f.Add(Time.unscaledTime, p);
             f.alive = true;
             all.Add(f);

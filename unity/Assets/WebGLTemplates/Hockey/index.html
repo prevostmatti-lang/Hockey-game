@@ -162,10 +162,10 @@ window.hudSet = (h) => {
     msgT = setTimeout(() => (m.hidden = true), 2000);
   }
 };
-// Swipe vers le haut = tir. Lu ici et pas dans Unity : le geste reste juste même quand l'image rame (mêmes seuils que src/main.js).
+// Swipe vers le haut = tir, puis tape sur une cible. Lus ici et pas dans Unity : le geste compte même quand l'image rame (mêmes seuils que src/main.js).
 const way = new Map();
 const pointed = (e) => { const S = way.get(e.pointerId); if (!S) return; for (const q of e.getCoalescedEvents?.() ?? []) S.push({ x: q.clientX, y: q.clientY, t: q.timeStamp }); S.push({ x: e.clientX, y: e.clientY, t: e.timeStamp }); while (S.length > 2 && e.timeStamp - S[0].t > 400) S.shift(); };
-addEventListener('pointerdown', (e) => { if (e.target === $('unity-canvas')) { way.set(e.pointerId, []); pointed(e); } }, true);
+addEventListener('pointerdown', (e) => { if (e.target !== $('unity-canvas')) return; if (last === 'aim') call('Tapped', `${(e.clientX / innerWidth).toFixed(4)} ${(1 - e.clientY / innerHeight).toFixed(4)}`); else { way.set(e.pointerId, []); pointed(e); } }, true);
 addEventListener('pointermove', pointed, true);
 addEventListener('pointercancel', (e) => way.delete(e.pointerId), true);
 addEventListener('pointerup', (e) => {
