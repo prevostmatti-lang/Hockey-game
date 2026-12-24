@@ -261,6 +261,43 @@ public static class HockeyBuild
             }
         }
         void Snap2(string name) { g.cam.aspect = 390 / 520f; Save(name, 390, 520); }
+        if (what.Contains("filet"))
+        {
+            // physique seule : cage vide, tirs à toutes les hauteurs, puis poteau et barre
+            g.keeper.Show(false);
+            var disc = GameObject.Find("Palet").transform;
+            var bad = 0;
+            foreach (var (name, to, speed) in new[] { ("bas", new Vector3(0.3f, 0.06f, 0), 26f), ("mi", new Vector3(-0.35f, 0.62f, 0), 26f), ("haut", new Vector3(0.6f, 1.12f, 0), 26f), ("coin", new Vector3(-0.85f, 0.25f, 0), 30f), ("fort", new Vector3(0, 0.5f, 0), 38f), ("poteau", new Vector3(0.945f, 0.5f, 0), 26f), ("poteau-int", new Vector3(0.9f, 0.5f, 0), 26f), ("barre", new Vector3(0.2f, 1.27f, 0), 26f), ("barre-int", new Vector3(0.2f, 1.225f, 0), 26f) })
+            {
+                Rink.goal.Reset();
+                var from = new Vector3(1.5f, 0.05f, 16);
+                var line = new Vector3(0, 0, Rink.GoalZ);
+                var p = new Puck { pos = from, vel = Puck.Aim(from, to + line, speed), cage = Rink.goal };
+                float deep = 0;
+                string hits = "";
+                int shot = 0;
+                for (int i = 0; i < 260; i++)
+                {
+                    p.Step(1 / 60f);
+                    if (p.hit != null) { hits += " " + p.hit; if (p.hit is "post" or "bar") Rink.goal.Knock(p.hitVel, p.pos); p.hit = null; if (shot == 0) shot = i; }
+                    Rink.goal.Step(1 / 60f);
+                    if (p.inNet) deep = Mathf.Max(deep, p.pos.z - Rink.GoalZ);
+                    if (shot > 0 && (i == shot + 1 || i == shot + 4) && (name is "mi" or "haut" or "barre"))
+                    {
+                        disc.SetPositionAndRotation(p.pos, p.rot);
+                        g.cam.transform.position = new Vector3(-2.4f, 1.5f, Rink.GoalZ + 2);
+                        g.cam.transform.LookAt(new Vector3(0, 0.6f, Rink.GoalZ + 0.4f));
+                        g.cam.fieldOfView = 46;
+                        Save($"p-{name}-{(i == shot + 1 ? 0 : 1)}", 520, 420);
+                    }
+                }
+                var end = p.pos - line;
+                bool through = p.inNet && (end.z > 1.12f || end.z < -0.05f || Mathf.Abs(end.x) > 1f || end.y > 1.3f);
+                if (through) bad++;
+                Debug.Log($"HOCKEY: palet {name} -> but={p.inNet}, chocs:{hits}, fond {deep:0.00} m, arrêt ({end.x:0.00} {end.y:0.00} {end.z:0.00}){(through ? " TRAVERSE" : "")}");
+            }
+            Debug.Log($"HOCKEY: {bad} palet(s) à travers le filet");
+        }
         Debug.Log("HOCKEY: captures faites");
     }
 

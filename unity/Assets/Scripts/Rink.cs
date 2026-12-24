@@ -202,7 +202,9 @@ public static class Rink
                 {
                     // escalier : une marche intermédiaire et son nez jaune
                     var o = Out(a, b);
-                    kit.Quad(a - o * 0.42f + up, a - o * 0.42f + up + Vector3.up * 0.2f, b - o * 0.42f + up + Vector3.up * 0.2f, b - o * 0.42f + up, C.Yellow);
+                    Vector3 A = a - o * 0.42f + up, B = b - o * 0.42f + up, nose = Vector3.up * 0.15f, step = Vector3.up * 0.2f;
+                    kit.Quad(A, A + nose, B + nose, B, C.Grey);
+                    kit.Quad(A + nose, A + step, B + step, B + nose, C.Yellow);
                     kit.Quad(a - o * 0.42f + up + Vector3.up * 0.2f, a + o * 0.1f + up + Vector3.up * 0.2f, b + o * 0.1f + up + Vector3.up * 0.2f, b - o * 0.42f + up + Vector3.up * 0.2f, C.Grey);
                     return;
                 }

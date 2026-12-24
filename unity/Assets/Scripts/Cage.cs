@@ -191,7 +191,10 @@ public class Cage
         d += r;
         if (d <= 0) return false;
         float vn = Vector3.Dot(vel, n);
-        vel -= n * ((3400 * d + (vn > 0 ? 52 : 90) * vn) * h);
+        // souple au milieu de la toile, presque dur contre le socle, la barre du haut et les montants
+        float give = Mathf.Min(1, 0.22f + 1.6f * Mathf.Min(Mathf.Max(0, at.y - 0.06f), Mathf.Min(Mathf.Max(0, H - at.y), Mathf.Max(0, at.z))));
+        float hard = 1 / (give * give);
+        vel -= n * ((3400 * hard * d + (vn > 0 ? 52 : 90) / give * vn) * h);
         var side = vel - Vector3.Dot(vel, n) * n;
         vel -= side * Mathf.Min(1, 9 * h);
         Touch(at, n);
