@@ -1,12 +1,11 @@
 using System;
 using UnityEngine;
 
-/// Corps articulé commun au joueur et au gardien : squelette, peau, bras et jambes qui atteignent un point.
+/// Corps articulé commun au joueur et au gardien : squelette, bras et jambes qui atteignent un point.
 public class Rig
 {
-    [Serializable] class Parts { public int[] position, uv, normal, skinIndex, skinWeight, index; }
     [Serializable] class Joints { public float[] shR, elR, haR, shL, elL, haL, hipR, knR, anR, hipL, knL, anL, waist, neck; }
-    [Serializable] class Head { public string[] bones; public Parts parts; public Joints joints; }
+    [Serializable] class Head { public Joints joints; }
 
     protected class Limb { public Transform a, b, c; public Vector3 dirA, dirB; public float la, lb; }
 
@@ -14,16 +13,13 @@ public class Rig
     protected readonly Transform pelvis, chest, head;
     protected readonly Vector3 waist;
     protected readonly Limb armL, armR, legL, legR;
-    protected readonly Vector3 restAnL;
 
     static Vector3 V(float[] p) => new(-p[0], p[1], p[2]); // la version web a +x à gauche, Unity +x à droite
 
-    protected Rig(Transform parent, string kind, string team, string label, bool rigidFeet)
+    protected Rig(Transform parent, string kind, string label)
     {
         var data = Resources.Load<TextAsset>("Models/" + kind).bytes;
-        int n = BitConverter.ToInt32(data, 0), at = 4 + n;
-        var h = JsonUtility.FromJson<Head>(System.Text.Encoding.UTF8.GetString(data, 4, n));
-        var J = h.joints;
+        var J = JsonUtility.FromJson<Head>(System.Text.Encoding.UTF8.GetString(data, 4, BitConverter.ToInt32(data, 0))).joints;
 
         root = new GameObject(label).transform;
         root.SetParent(parent, false);
@@ -32,78 +28,63 @@ public class Rig
 
         // squelette dans la pose d'origine
         waist = V(J.waist);
-        Transform Bone(string name, Transform p, Vector3 pos)
+        Transform Joint(string name, Transform p, Vector3 pos)
         {
             var b = new GameObject(name).transform;
             b.SetParent(p, false);
             b.position = body.TransformPoint(pos);
             return b;
         }
-        pelvis = Bone("pelvis", body, waist);
-        chest = Bone("chest", pelvis, waist);
-        head = Bone("head", chest, V(J.neck));
+        pelvis = Joint("pelvis", body, waist);
+        chest = Joint("chest", pelvis, waist);
+        head = Joint("head", chest, V(J.neck));
         Limb Make(string A, string B, string D, Transform p, float[] a, float[] b, float[] c)
         {
             var l = new Limb { dirA = V(b) - V(a), dirB = V(c) - V(b) };
             l.la = l.dirA.magnitude;
             l.lb = l.dirB.magnitude;
-            l.a = Bone(A, p, V(a));
-            l.b = Bone(B, l.a, V(b));
-            l.c = Bone(D, l.b, V(c));
+            l.a = Joint(A, p, V(a));
+            l.b = Joint(B, l.a, V(b));
+            l.c = Joint(D, l.b, V(c));
             return l;
         }
         armL = Make("upL", "foreL", "palmL", chest, J.shL, J.elL, J.haL);
         armR = Make("upR", "foreR", "palmR", chest, J.shR, J.elR, J.haR);
         legL = Make("thighL", "shinL", "footL", pelvis, J.hipL, J.knL, J.anL);
         legR = Make("thighR", "shinR", "footR", pelvis, J.hipR, J.knR, J.anR);
-        restAnL = V(J.anL);
-
-        if (team == null) return; // le gardien a son propre maillot (Goalie)
-        // peau
-        int count = h.parts.position[1] / 3;
-        var v = new Vector3[count];
-        var nn = new Vector3[count];
-        var uv = new Vector2[count];
-        var bw = new BoneWeight[count];
-        float F(int o) => BitConverter.ToSingle(data, o);
-        for (int i = 0; i < count; i++)
-        {
-            int p = at + h.parts.position[0] + i * 12, q = at + h.parts.normal[0] + i * 4, u = at + h.parts.uv[0] + i * 8, s = at + h.parts.skinIndex[0] + i * 4, w = at + h.parts.skinWeight[0] + i * 4;
-            v[i] = new Vector3(-F(p), F(p + 4), F(p + 8));
-            nn[i] = new Vector3(-(sbyte)data[q], (sbyte)data[q + 1], (sbyte)data[q + 2]).normalized;
-            uv[i] = new Vector2(F(u), 1 - F(u + 4));
-            bw[i] = new BoneWeight { boneIndex0 = data[s], boneIndex1 = data[s + 1], boneIndex2 = data[s + 2], boneIndex3 = data[s + 3], weight0 = data[w] / 255f, weight1 = data[w + 1] / 255f, weight2 = data[w + 2] / 255f, weight3 = data[w + 3] / 255f };
-            // chaussure rigide : sinon elle glisse hors de la lame quand le tibia s'incline
-            if (rigidFeet && v[i].y < restAnL.y - 0.02f) bw[i] = new BoneWeight { boneIndex0 = Array.IndexOf(h.bones, v[i].x < 0 ? "footL" : "footR"), weight0 = 1 };
-        }
-        int tc = h.parts.index[1];
-        var tri = new int[tc];
-        for (int i = 0; i < tc; i += 3)
-        {
-            int o = at + h.parts.index[0] + i * 2;
-            tri[i] = BitConverter.ToUInt16(data, o);
-            tri[i + 1] = BitConverter.ToUInt16(data, o + 4); // miroir : on inverse le sens des faces
-            tri[i + 2] = BitConverter.ToUInt16(data, o + 2);
-        }
-        var bones = Array.ConvertAll(h.bones, Find);
-        var mesh = new Mesh { name = kind, vertices = v, normals = nn, uv = uv, triangles = tri, boneWeights = bw, bindposes = Array.ConvertAll(bones, b => b.worldToLocalMatrix * body.localToWorldMatrix) };
-        mesh.RecalculateBounds();
-        var skin = new GameObject("Peau").AddComponent<SkinnedMeshRenderer>();
-        skin.transform.SetParent(body, false);
-        skin.sharedMesh = mesh;
-        skin.bones = bones;
-        skin.rootBone = pelvis;
-        skin.updateWhenOffscreen = true;
-        skin.sharedMaterial = Mats.Cloth(Resources.Load<Texture2D>($"Models/{kind}-{team}"));
     }
 
-    Transform Find(string name) => name switch
+    /// Pièce souple, modelée dans la posture de base (celle du moment) : elle suit ces os.
+    protected void Skin(string name, Material mat, params Transform[] bones)
     {
-        "pelvis" => pelvis, "chest" => chest, "head" => head,
-        "upL" => armL.a, "foreL" => armL.b, "palmL" => armL.c, "upR" => armR.a, "foreR" => armR.b, "palmR" => armR.c,
-        "thighL" => legL.a, "shinL" => legL.b, "footL" => legL.c, "thighR" => legR.a, "shinR" => legR.b, "footR" => legR.c,
-        _ => throw new Exception("Os inconnu : " + name),
-    };
+        var mesh = Gear.Mesh(name);
+        mesh.bindposes = Array.ConvertAll(bones, b => b.worldToLocalMatrix * body.localToWorldMatrix);
+        var r = new GameObject(name).AddComponent<SkinnedMeshRenderer>();
+        r.transform.SetParent(body, false);
+        r.sharedMesh = mesh;
+        r.bones = bones;
+        r.rootBone = bones[0];
+        r.updateWhenOffscreen = true;
+        r.sharedMaterial = mat;
+    }
+
+    protected Transform Bone(string name)
+    {
+        var t = new GameObject(name).transform;
+        t.SetParent(body, false);
+        return t;
+    }
+
+    protected static Material Cloth(string name)
+    {
+        var m = Mats.Relief(name);
+        m.SetFloat("_Cull", 0); // on voit l'intérieur du col et des manches
+        m.SetFloat("_Sheen", 0.5f);
+        return m;
+    }
+
+    /// Son image dans la glace. À appeler quand tout est en place.
+    protected void Mirror() { foreach (var r in root.GetComponentsInChildren<Renderer>()) Mats.Mirror(r); }
 
     Renderer[] parts;
     bool shown = true;

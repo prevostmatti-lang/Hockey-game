@@ -1,6 +1,8 @@
 """Maillot : dépliage, dessin (bandes, écusson, numéro), poids des os. Entrée maillot.npz (tenue.py), sortie habit.pkl + maillot.png/relief-maillot.png."""
 import sys, pickle, numpy as np
-from b import *; from corps import *; from cuir import *; from pieces import etoile, SANS
+from b import *; from corps import *; import corps; from cuir import *
+DESSIN = getattr(corps, 'dessine', None)  # le joueur a le sien (../joueur/corps.py)
+if not DESSIN: from pieces import etoile, SANS
 from scipy import sparse
 W_ = 2048; N_OS = ['pelvis', 'chest', 'upL', 'foreL', 'upR', 'foreR']
 z = np.load(f'{OUT}/maillot.npz'); v, v0, f = z['v'], z['v0'], z['f']; nv = len(v)
@@ -56,22 +58,25 @@ m = LB != -1; p3 = R[m][:, :3].astype(float); cr = R[m][:, 3]; A = np.tile(ROUGE
 def pose_(k, col): A[:] = A * (1 - k[:, None]) + np.array(col) * k[:, None]
 yp = (p3 - P['pelvis'][1]) @ H; yc = (p3 - P['chest'][1]) @ C; la = np.where(LB[m] == -2, 0, 1); isarm = [(R[m][:, 4 + i] < R[m][:, 6]) & ((p3[:, 0] < 0) if i == 0 else (p3[:, 0] > 0)) for i in (0, 1)]
 band = lambda x, a, b: aa(x - a) * aa(b - x)
-bas = yp[:, 1] + .03 * (yp[:, 2] < 0) * 0; corps_ = ~(isarm[0] | isarm[1])
-for a, b_, col in ((-.2, -.035, NOIR), (-.035, -.02, BLANC), (.012, .075, BLANC), (.026, .061, NOIR)): pose_(band(bas, a, b_) * corps_, col)
-for i, n in enumerate('LR'):
-    x = (p3 - E[n]) @ norm(W[n] - E[n]) / np.linalg.norm(W[n] - E[n])
-    for a, b_, col in ((.2, .52, BLANC), (.27, .45, NOIR), (.84, 2, NOIR), (.8, .84, BLANC)): pose_(band(x, a, b_) * isarm[i], col)
-# empiècement d'épaules noir, passepoil blanc
-yk = np.minimum(yc[:, 1] - .418 + .04 * np.exp(-(yc[:, 0] / .07)**2) * (yc[:, 2] > 0), (.262 - abs(p3[:, 0])) * .9); pose_(aa(yk + .007), BLANC); pose_(aa(yk), NOIR)
-col_ = np.hypot(yc[:, 0] / 1.12, yc[:, 2] - .055 - .35 * (yc[:, 1] - .47)); pose_(aa(.118 - col_) * (yc[:, 1] > .43), BLANC); pose_(aa(.111 - col_) * (yc[:, 1] > .43), ROUGE)
+corps_ = ~(isarm[0] | isarm[1])
 def colle(im, cx, cy, large, av):  # image projetée à plat, sur la poitrine ou le dos
     im = np.asarray(im).astype(float) / 255; h_, w_ = im.shape[:2]; x = (yc[:, 0] - cx) / large * (-1 if av else 1) + .5; y = .5 - (yc[:, 1] - cy) / (large * h_ / w_); k = (x > 0) & (x < 1) & (y > 0) & (y < 1) & ((yc[:, 2] > .02) == av) & corps_
     from scipy.ndimage import map_coordinates; g = lambda c: map_coordinates(im[..., c], [y[k] * (h_ - 1), x[k] * (w_ - 1)], order=1); a = g(3)[:, None]; A[k] = A[k] * (1 - a) + np.stack([g(0), g(1), g(2)], -1) * a; hz[k] += a[:, 0]
-def ecusson():
-    i = Image.new('RGBA', (900, 1000)); dr = ImageDraw.Draw(i); s = np.array([(450, 20), (640, 95), (860, 110), (850, 520), (740, 760), (450, 980), (160, 760), (50, 520), (40, 110), (260, 95)], float); g = lambda c: tuple(int(255 * q) for q in c) + (255,)
-    for k, c_ in ((1, NOIR), (.94, BLANC), (.84, NOIR), (.78, ROUGE * .9)): dr.polygon([tuple(q) for q in (s - [450, 480]) * k + [450, 480]], fill=g(c_))
-    e = etoile(BLANC).resize((500, 500)); i.alpha_composite(e, (200, 215)); return i
-colle(ecusson(), 0, .235, .17, True); colle(texte('30', SANS, 500, BLANC, NOIR, 22), 0, .23, .24, False); colle(texte('VISION', SANS, 200, BLANC), 0, .375, .2, False)
+def gardien():
+    bas = yp[:, 1]
+    for a, b_, col in ((-.2, -.035, NOIR), (-.035, -.02, BLANC), (.012, .075, BLANC), (.026, .061, NOIR)): pose_(band(bas, a, b_) * corps_, col)
+    for i, n in enumerate('LR'):
+        x = (p3 - E[n]) @ norm(W[n] - E[n]) / np.linalg.norm(W[n] - E[n])
+        for a, b_, col in ((.2, .52, BLANC), (.27, .45, NOIR), (.84, 2, NOIR), (.8, .84, BLANC)): pose_(band(x, a, b_) * isarm[i], col)
+    # empiècement d'épaules noir, passepoil blanc
+    yk = np.minimum(yc[:, 1] - .418 + .04 * np.exp(-(yc[:, 0] / .07)**2) * (yc[:, 2] > 0), (.262 - abs(p3[:, 0])) * .9); pose_(aa(yk + .007), BLANC); pose_(aa(yk), NOIR)
+    col_ = np.hypot(yc[:, 0] / 1.12, yc[:, 2] - .055 - .35 * (yc[:, 1] - .47)); pose_(aa(.118 - col_) * (yc[:, 1] > .43), BLANC); pose_(aa(.111 - col_) * (yc[:, 1] > .43), ROUGE)
+    def ecusson():
+        i = Image.new('RGBA', (900, 1000)); dr = ImageDraw.Draw(i); s = np.array([(450, 20), (640, 95), (860, 110), (850, 520), (740, 760), (450, 980), (160, 760), (50, 520), (40, 110), (260, 95)], float); g = lambda c: tuple(int(255 * q) for q in c) + (255,)
+        for k, c_ in ((1, NOIR), (.94, BLANC), (.84, NOIR), (.78, ROUGE * .9)): dr.polygon([tuple(q) for q in (s - [450, 480]) * k + [450, 480]], fill=g(c_))
+        e = etoile(BLANC).resize((500, 500)); i.alpha_composite(e, (200, 215)); return i
+    colle(ecusson(), 0, .235, .17, True); colle(texte('30', SANS, 500, BLANC, NOIR, 22), 0, .23, .24, False); colle(texte('VISION', SANS, 200, BLANC), 0, .375, .2, False)
+DESSIN(globals()) if DESSIN else gardien()
 A *= np.clip(1 - 28 * cr, .72, 1.08)[:, None]
 img = np.zeros((W_, W_, 3)); img[m] = A; hh = np.zeros((W_, W_)); hh[m] = hz * .0004; aire = lambda q: np.linalg.norm(np.cross(q[T3[:, 1]] - q[T3[:, 0]], q[T3[:, 2]] - q[T3[:, 0]]), axis=1); mm = np.sqrt(np.median(aire(np.pad(xy, ((0, 0), (0, 1))))) / np.median(aire(v0[VV])))
 print('points par mètre', round(mm))

@@ -94,13 +94,15 @@ public class Game : MonoBehaviour
         sun.shadowStrength = 0.55f;
         sun.transform.rotation = Quaternion.Euler(58, 28, 0);
 
-        me = new Skater(world, "blue");
+        me = new Skater(world);
         keeper = new Goalie(world);
         puck.cage = Rink.goal;
         var k = new MeshKit();
         k.Tube(new Vector3(0, -0.0127f, 0), new Vector3(0, 0.0127f, 0), 0.038f, MeshKit.C.Black, 20);
         k.Ball(Vector3.zero, new Vector3(0.0375f, 0.0128f, 0.0375f), MeshKit.C.Black, null, 20);
-        puckT = k.Spawn("Palet", world, Mats.Matte).transform;
+        var puckGo = k.Spawn("Palet", world, Mats.Matte);
+        Mats.Mirror(puckGo.GetComponent<Renderer>());
+        puckT = puckGo.transform;
         var r = new MeshKit();
         for (int i = 0; i < 40; i++)
         {
@@ -135,12 +137,12 @@ public class Game : MonoBehaviour
         vol.priority = 10;
         vol.sharedProfile = Resources.Load<VolumeProfile>("Look");
 
-        // reflets de l'aréna dans la glace et les visières : calculés une seule fois
+        // reflets de l'aréna dans l'acier et les casques : calculés une seule fois
         var probe = new GameObject("Reflets").AddComponent<ReflectionProbe>();
         probe.mode = ReflectionProbeMode.Realtime;
         probe.refreshMode = ReflectionProbeRefreshMode.ViaScripting;
         probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.NoTimeSlicing;
-        probe.resolution = 128;
+        probe.resolution = 256;
         probe.size = new Vector3(70, 40, 100);
         probe.transform.position = new Vector3(0, 2.5f, 8);
         probe.RenderProbe();

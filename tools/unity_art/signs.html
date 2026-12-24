@@ -1,18 +1,23 @@
 <!DOCTYPE html><meta charset="utf-8"><body style="margin:0;background:#888">
 <script type="module">
-// Panneaux des bandes, bandeau lumineux, bannières, écran central : une planche. Et le numéro du dos.
+// Panneaux des bandes, bandeau lumineux, bannières, écran central : une planche.
 const img = new Image(); img.src = '/assets/logo-club-ecusson.png'; await img.decode();
 const F = "'Nunito','DejaVu Sans',sans-serif";
 const cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
 const [c, g] = cv(2048, 1024);
 g.textAlign = 'center'; g.textBaseline = 'middle';
-// 1. bandes : 2048 x 192 = 21 m de panneaux, cinq annonces
+// 1. bandes : 2048 x 192 = 8,3 m de panneaux, cinq annonces
 const H = 192;
 g.fillStyle = '#f4f6f9'; g.fillRect(0, 0, 2048, H);
 const ads = [['TÊTE HAUTE !', '#0b2545', '#ffffff', 1], ['REGARDE', '#ffd23f', '#0b2545', 0], ['FAIR-PLAY', '#1747ad', '#ffffff', 1], ['DÉCIDE', '#f07a00', '#ffffff', 0], ['MARQUE !', '#0b2545', '#ffd23f', 1]];
-let x = 0;
-for (const [t, bg, fg, wolf] of ads) {
-  const w = wolf ? 500 : 274;
+// et une deuxième série de quatre (1640 x 192, à x = 400, y = 730) : Rink.cs les alterne sur tout le tour
+const more = [['COLLECTIF', '#f07a00', '#ffffff', 1], ['LÈVE LA TÊTE', '#1747ad', '#ffd23f', 0], ['RESPECT', '#0b2545', '#ffffff', 1], ['PLAISIR', '#e5382f', '#ffffff', 0]];
+g.fillStyle = '#f4f6f9'; g.fillRect(400, 726, 1640, 200);
+for (const [list, X, Y, wide, slim] of [[ads, 0, 0, 500, 274], [more, 400, 730, 480, 340]]) {
+let x = X;
+g.save(); g.translate(0, Y);
+for (const [t, bg, fg, wolf] of list) {
+  const w = wolf ? wide : slim;
   if (wolf) { g.drawImage(img, x + 8, 2, 188, 188); }
   const a = x + (wolf ? 214 : 20), b = x + w - 20;
   const slab = (p, q, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(p + 22, 0); g.lineTo(q + 22, 0); g.lineTo(q - 22, H); g.lineTo(p - 22, H); g.fill(); };
@@ -20,6 +25,8 @@ for (const [t, bg, fg, wolf] of ads) {
   slab(a - 8, b + 8, wolf ? fire : '#ffffff'); slab(a + 2, b - 2, bg);
   g.fillStyle = fg; g.font = `italic 900 58px ${F}`; g.fillText(t, (a + b) / 2, H / 2 + 5, b - a - 40);
   x += w;
+}
+g.restore();
 }
 // 2. bandeau lumineux : 2048 x 96
 g.fillStyle = '#04102a'; g.fillRect(0, 200, 2048, 96);
@@ -34,7 +41,5 @@ g.fillStyle = '#04102a'; g.fillRect(0, 200, 2048, 96);
   g.fillStyle = '#ff5a4d'; g.font = `900 96px ${F}`; g.fillText('20:00', X + w / 2, Y + 322); g.fillStyle = '#9db7e6'; g.font = `800 34px ${F}`; g.fillText('BLEUS', X + 105, Y + 232); g.fillText('ROUGES', X + w - 105, Y + 232); }
 // 5. aplats utiles
 [['#ffffff', 0], ['#0b2545', 1]].forEach(([col, i]) => { g.fillStyle = col; g.fillRect(1060 + i * 60, 310, 50, 50); });
-const [n, q] = cv(256, 256);
-q.textAlign = 'center'; q.textBaseline = 'middle'; q.lineJoin = 'round'; q.font = `900 220px ${F}`; q.lineWidth = 26; q.strokeStyle = '#0b2545'; q.strokeText('9', 128, 138); q.fillStyle = '#fff'; q.fillText('9', 128, 138);
-document.body.append(c, n); window.files = { 'signs.png': c.toDataURL(), 'back9.png': n.toDataURL() }; window.done = true;
+document.body.append(c); window.files = { 'signs.png': c.toDataURL() }; window.done = true;
 </script>

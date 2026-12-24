@@ -22,6 +22,8 @@ def gardien(m, d=0., **k):
     for n, b in (('bouclier', 'blocker'), ('mitaine', 'mitt'), ('masque', 'head'), ('grille_acier', 'head'), ('visage', 'head'), ('cou', 'head'), ('culotte', 'pelvis')): pose_piece(n, m, Q[b])
     q = P['crosse']; mesh('Crosse', peau(q, Q), q['t'], m, q['uv']); q = pickle.load(open(f'{OUT}/habit.pkl', 'rb'))
     mesh('Maillot', peau(q, Q), q['t'], mat('Tissu', tex=f'{OUT}/maillot.png', normal=f'{OUT}/relief-maillot.png', rough_a=True), q['uv']); return Q
+def pieces(): return {**P, 'maillot': pickle.load(open(f'{OUT}/habit.pkl', 'rb'))}
+def scenes(): return [lambda d=d: gardien(cuir(), d) for d in (0, 1)]
 if __name__ == '__main__':
     for vue in sys.argv[1:]:
         s = reset(); studio(s); m = cuir(); I = np.eye(3); f = f'{OUT}/{vue}.png'

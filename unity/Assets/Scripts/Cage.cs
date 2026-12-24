@@ -63,7 +63,7 @@ public class Cage
         Rail(Deep, 0.03f, 0.028f, C.White);
         for (int i = -1; i <= 1; i += 2) k.Bar(new Vector3(i * 0.3f, 0.03f, Deep), new Vector3(i * 0.3f, H, Top), 0.022f, 0.022f, C.White); // renforts du fond
         k.Bar(new Vector3(0, 0.03f, 0.06f), new Vector3(0, 0.03f, Deep), 0.03f, 0.02f, C.White);
-        k.Spawn("Acier", frame, Mats.Shiny);
+        Mats.Mirror(k.Spawn("Acier", frame, Mats.Shiny).GetComponent<Renderer>());
         // jupe blanche en bas du filet
         var skirt = new MeshKit();
         for (int i = 0; i < 40; i++)

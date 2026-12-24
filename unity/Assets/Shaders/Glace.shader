@@ -1,0 +1,51 @@
+// Deuxième couche de la glace : peinture sous la glace, rayures, neige et ombres. Plus on regarde à plat, plus la première couche (les reflets) se voit.
+Shader "Hockey/Glace"
+{
+    Properties
+    {
+        _BaseMap("Lignes (un quart de patinoire)", 2D) = "white" {}
+        _Logo("Écusson du rond central", 2D) = "black" {}
+        _Marks("Traces", 2D) = "gray" {}
+    }
+    SubShader
+    {
+        Tags { "RenderType" = "Opaque" "Queue" = "Geometry+480" "RenderPipeline" = "UniversalPipeline" }
+        Pass
+        {
+            Tags { "LightMode" = "UniversalForward" }
+            Blend SrcAlpha OneMinusSrcAlpha
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fog
+            #include "Glace.hlsl"
+            TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
+            TEXTURE2D(_Logo); SAMPLER(sampler_Logo);
+
+            half4 frag(Varyings i) : SV_Target
+            {
+                float3 view = GetWorldSpaceNormalizeViewDir(i.ws);
+                half3 m = Marks(i.ws.xz);
+                // les lignes sont peintes 2 cm sous la surface : elles glissent un peu quand on bouge, et tremblent sous les rayures
+                float2 p = i.ws.xz - view.xz / max(view.y, 0.3) * 0.015 + m.xy * 0.012;
+                half3 c = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, p / float2(13, 30)).rgb; // la texture se retourne toute seule de l'autre côté (Mirror)
+                float2 l = p / 6.8 + 0.5;
+                half4 logo = SAMPLE_TEXTURE2D(_Logo, sampler_Logo, l);
+                c = lerp(c, logo.rgb, logo.a * all(abs(l - 0.5) < 0.495));
+                c = lerp(c * (1 - 0.10 * m.z), half3(0.93, 0.96, 1), m.z * 0.5);
+
+                Light sun = GetMainLight(TransformWorldToShadowCoord(i.ws));
+                half3 n = normalize(half3(m.x * 0.5, 1, m.y * 0.5));
+                half3 lit = SampleSH(n) + sun.color * (sun.shadowAttenuation * saturate(dot(n, sun.direction)));
+                half glint = pow(saturate(dot(n, normalize(sun.direction + view))), 90) * m.z * 1.5; // les rayures accrochent la lumière
+                c = c * lit + sun.color * (glint * sun.shadowAttenuation);
+
+                half f = 0.05 + 0.80 * pow(1 - saturate(view.y), 4);
+                return half4(MixFog(c, i.fog), 1 - f * (1 - 0.7 * m.z));
+            }
+            ENDHLSL
+        }
+    }
+}

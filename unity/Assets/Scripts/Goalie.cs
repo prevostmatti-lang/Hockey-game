@@ -29,7 +29,7 @@ public class Goalie : Rig
     readonly Vector3[] padShape = Gear.Mesh("jambiere").vertices, bootShape = Gear.Mesh("patin").vertices;
 
     /// Tout l'équipement et le maillot viennent de Blender (Gear) ; ici on ne fait que les placer.
-    public Goalie(Transform parent) : base(parent, "goalie", null, "Gardien", false)
+    public Goalie(Transform parent) : base(parent, "goalie", "Gardien")
     {
         var gear = Mats.Relief("gardien");
         foreach (var l in new[] { L, R })
@@ -47,31 +47,9 @@ public class Goalie : Rig
         Gear.Spawn("grille_acier", head, Mats.Steel, false, false);
         Pose(0);
         // maillot et crosse ont été modelés dans cette posture de base : on les attache aux os maintenant
-        var cloth = Mats.Relief("maillot");
-        cloth.SetFloat("_Cull", 0); // on voit l'intérieur du col et des manches
-        cloth.SetFloat("_Sheen", 0.5f);
-        Skin("maillot", cloth, pelvis, chest, armL.a, armL.b, armR.a, armR.b);
+        Skin("maillot", Cloth("maillot"), pelvis, chest, armL.a, armL.b, armR.a, armR.b);
         Skin("crosse", gear, shaft, blade); // d'une seule pièce : le talon plie un peu, la palette reste à plat
-    }
-
-    Transform Bone(string name)
-    {
-        var t = new GameObject(name).transform;
-        t.SetParent(body, false);
-        return t;
-    }
-
-    void Skin(string name, Material mat, params Transform[] bones)
-    {
-        var mesh = Gear.Mesh(name);
-        mesh.bindposes = System.Array.ConvertAll(bones, b => b.worldToLocalMatrix * body.localToWorldMatrix);
-        var r = new GameObject(name).AddComponent<SkinnedMeshRenderer>();
-        r.transform.SetParent(body, false);
-        r.sharedMesh = mesh;
-        r.bones = bones;
-        r.rootBone = bones[0];
-        r.updateWhenOffscreen = true;
-        r.sharedMaterial = mat;
+        Mirror();
     }
 
     // ---------- postures ----------

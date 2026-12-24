@@ -195,10 +195,19 @@ public static class Mats
     public static Material Steel { get { if (!steel) { steel = Get("Shiny"); steel.SetFloat("_Metallic", 0.9f); steel.SetFloat("_Smoothness", 0.8f); steel.SetColor("_BaseColor", new Color(0.78f, 0.8f, 0.83f)); } return steel; } }
     /// Image + relief (Art/<nom> et Art/<nom>-relief) ; la brillance est dans l'alpha de l'image.
     public static Material Relief(string name) { var m = Get("Relief", Resources.Load<Texture2D>("Art/" + name)); m.SetTexture("_BumpMap", Resources.Load<Texture2D>($"Art/{name}-relief")); return m; }
-    public static Material Ice(Texture t) => Get("Ice", t);
+    /// Glace en deux couches : au fond ce qui s'y reflète, par-dessus la glace peinte et rayée (Glace.shader).
+    public static Material Ice(Texture lines, Texture logo) { var m = Get("Ice", lines); m.SetTexture("_Logo", logo); m.SetTexture("_Marks", Resources.Load<Texture2D>("Art/glace")); return m; }
+    public static Material IceDeep(Texture signs) { var m = Get("IceDeep"); m.SetTexture("_Signs", signs); m.SetTexture("_Marks", Resources.Load<Texture2D>("Art/glace")); return m; }
+    static readonly System.Collections.Generic.Dictionary<Material, Material> mirrors = new();
+    /// Dessine aussi l'objet à l'envers sous la glace (Reflet.shader), en deuxième matériau.
+    public static void Mirror(Renderer r)
+    {
+        var m = r.sharedMaterial;
+        if (!mirrors.TryGetValue(m, out var q) || !q) { q = mirrors[m] = Get("Mirror", m.GetTexture("_BaseMap")); q.SetColor("_BaseColor", m.GetColor("_BaseColor")); }
+        r.sharedMaterials = new[] { m, q };
+    }
     public static Material Glass => Get("Glass");
     public static Material Net(Texture t) => Get("Net", t);
-    public static Material Decal(Texture t) => Get("Net", t);
     public static Material Cloth(Texture t) => Get("Matte", t);
     public static Material Gloss(Texture t) => Get("Shiny", t);
     public static Material Crowd(Texture t) => Get("Crowd", t);

@@ -21,31 +21,22 @@ public static class Rink
         return o;
     }
 
+    /// Lignes peintes, sur un quart de patinoire (x et z positifs) : la texture se retourne en miroir pour les trois autres.
     static Texture2D IceTexture()
     {
-        const int W = 1040, H = 2400;
-        const float S = 40; // points par mètre
+        const int W = 888, H = 2048;
+        const float S = H / HZ; // points par mètre
         var px = new Color32[W * H];
-        var rand = new System.Random(4);
-        for (int i = 0; i < px.Length; i++)
-        {
-            byte k = (byte)(236 + rand.Next(6));
-            px[i] = new Color32((byte)(k - 6), k, (byte)(k + 8), 255);
-        }
+        System.Array.Fill(px, new Color32(232, 238, 246, 255));
         Color32 red = new(206, 34, 44, 255), blue = new(24, 70, 190, 255), crease = new(150, 200, 236, 255);
-        void Dot(float x, float z, Color32 c)
-        {
-            int i = Mathf.RoundToInt((x + HX) * S), j = Mathf.RoundToInt((z + HZ) * S);
-            if (i >= 0 && j >= 0 && i < W && j < H) px[j * W + i] = c;
-        }
         // trait lissé : `far` est la distance au bord du dessin (négative dedans)
         void Fill(float x0, float x1, float z0, float z1, System.Func<float, float, float> far, Color32 c)
         {
-            int i0 = Mathf.Max(0, Mathf.FloorToInt((x0 + HX) * S) - 1), i1 = Mathf.Min(W - 1, Mathf.CeilToInt((x1 + HX) * S) + 1);
-            int j0 = Mathf.Max(0, Mathf.FloorToInt((z0 + HZ) * S) - 1), j1 = Mathf.Min(H - 1, Mathf.CeilToInt((z1 + HZ) * S) + 1);
+            int i0 = Mathf.Max(0, Mathf.FloorToInt(x0 * S) - 1), i1 = Mathf.Min(W - 1, Mathf.CeilToInt(x1 * S) + 1);
+            int j0 = Mathf.Max(0, Mathf.FloorToInt(z0 * S) - 1), j1 = Mathf.Min(H - 1, Mathf.CeilToInt(z1 * S) + 1);
             for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++)
             {
-                float k = 0.5f - far((i + 0.5f) / S - HX, (j + 0.5f) / S - HZ) * S;
+                float k = 0.5f - far((i + 0.5f) / S, (j + 0.5f) / S) * S;
                 if (k > 0) px[j * W + i] = Color32.Lerp(px[j * W + i], c, k);
             }
         }
@@ -57,42 +48,24 @@ public static class Rink
             if (r0 > 0) f = Mathf.Max(f, r0 - d);
             return half == 0 ? f : Mathf.Max(f, (z - cz) * half);
         }, c);
-        // traces de lames
-        for (int k = 0; k < 900; k++)
+        Ring(0, GoalZ, 0, 1.8f, crease, 1);
+        Ring(0, GoalZ, 1.75f, 1.8f, red, 1);
+        Rect(0, 11.8f, GoalZ - 0.03f, GoalZ + 0.03f, red);
+        Rect(0, 13, 7.5f - 0.15f, 7.5f + 0.15f, blue);
+        Ring(7, 20, 4.45f, 4.5f, red);
+        Ring(7, 20, 0, 0.3f, red);
+        Ring(7, 6, 0, 0.3f, red);
+        foreach (int a in new[] { -1, 1 }) foreach (int b in new[] { -1, 1 })
         {
-            float x = (float)rand.NextDouble() * 26 - 13, z = (float)rand.NextDouble() * 60 - 30, a = (float)rand.NextDouble() * 6.28f, turn = ((float)rand.NextDouble() - 0.5f) * 0.05f;
-            for (int i = 0; i < 90; i++)
-            {
-                a += turn;
-                x += Mathf.Cos(a) / S;
-                z += Mathf.Sin(a) / S;
-                Dot(x, z, new Color32(246, 250, 253, 255));
-            }
+            // « L » autour du point et traits sur le cercle, comme sur une vraie glace
+            float X0 = 7 + a * 0.6f, Z0 = 20 + b * 0.35f;
+            Rect(Mathf.Min(X0, X0 + a * 0.9f), Mathf.Max(X0, X0 + a * 0.9f), Z0 - 0.025f, Z0 + 0.025f, red);
+            Rect(X0 - 0.025f, X0 + 0.025f, Mathf.Min(Z0, Z0 + b * 1.2f), Mathf.Max(Z0, Z0 + b * 1.2f), red);
+            Rect(7 + a * 4.5f - (a < 0 ? 0.6f : 0), 7 + a * 4.5f + (a > 0 ? 0.6f : 0), 20 + b * 0.85f - 0.025f, 20 + b * 0.85f + 0.025f, red);
         }
-        foreach (int s in new[] { -1, 1 })
-        {
-            Ring(0, s * GoalZ, 0, 1.8f, crease, s);
-            Ring(0, s * GoalZ, 1.75f, 1.8f, red, s);
-            Rect(-11.8f, 11.8f, s * GoalZ - 0.03f, s * GoalZ + 0.03f, red);
-            Rect(-13, 13, s * 7.5f - 0.15f, s * 7.5f + 0.15f, blue);
-            foreach (int q in new[] { -1, 1 })
-            {
-                Ring(q * 7, s * 20, 4.45f, 4.5f, red);
-                Ring(q * 7, s * 20, 0, 0.3f, red);
-                Ring(q * 7, s * 6, 0, 0.3f, red);
-                foreach (int a in new[] { -1, 1 }) foreach (int b in new[] { -1, 1 })
-                {
-                    // « L » autour du point et traits sur le cercle, comme sur une vraie glace
-                    float X0 = q * 7 + a * 0.6f, Z0 = s * 20 + b * 0.35f;
-                    Rect(Mathf.Min(X0, X0 + a * 0.9f), Mathf.Max(X0, X0 + a * 0.9f), Z0 - 0.025f, Z0 + 0.025f, red);
-                    Rect(X0 - 0.025f, X0 + 0.025f, Mathf.Min(Z0, Z0 + b * 1.2f), Mathf.Max(Z0, Z0 + b * 1.2f), red);
-                    Rect(q * 7 + a * 4.5f - (a < 0 ? 0.6f : 0), q * 7 + a * 4.5f + (a > 0 ? 0.6f : 0), s * 20 + b * 0.85f - 0.025f, s * 20 + b * 0.85f + 0.025f, red);
-                }
-            }
-        }
-        Rect(-13, 13, -0.15f, 0.15f, red);
+        Rect(0, 13, 0, 0.15f, red);
         Ring(0, 0, 4.45f, 4.5f, blue);
-        var t = new Texture2D(W, H, TextureFormat.RGBA32, true) { anisoLevel = 8, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear };
+        var t = new Texture2D(W, H, TextureFormat.RGBA32, true) { anisoLevel = 8, wrapMode = TextureWrapMode.Mirror, filterMode = FilterMode.Trilinear };
         t.SetPixels32(px);
         t.Apply(true, true);
         return t;
@@ -106,20 +79,6 @@ public static class Rink
         return t;
     }
 
-    public static GameObject Plane(string name, Transform parent, Material mat, Vector3[] corners, Vector2 tile)
-    {
-        var m = new Mesh { name = name, vertices = corners, uv = new[] { Vector2.zero, new Vector2(0, tile.y), tile, new Vector2(tile.x, 0) }, triangles = new[] { 0, 1, 2, 0, 2, 3 } };
-        m.RecalculateNormals();
-        m.RecalculateBounds();
-        var go = new GameObject(name);
-        go.transform.SetParent(parent, false);
-        go.AddComponent<MeshFilter>().sharedMesh = m;
-        var r = go.AddComponent<MeshRenderer>();
-        r.sharedMaterial = mat;
-        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        return go;
-    }
-
     public static void Build(Transform root)
     {
         // Glace
@@ -130,17 +89,14 @@ public static class Rink
         var tris = new List<int>();
         for (int i = 0; i < edge.Count; i++) tris.AddRange(new[] { 0, 1 + i, 1 + (i + 1) % edge.Count });
         ice.SetVertices(pts);
-        ice.SetUVs(0, pts.ConvertAll(p => new Vector2((p.x + HX) / (2 * HX), (p.z + HZ) / (2 * HZ))));
         ice.SetTriangles(tris, 0);
         ice.RecalculateNormals();
         ice.RecalculateBounds();
         var iceGo = new GameObject("Glace");
         iceGo.transform.SetParent(root, false);
         iceGo.AddComponent<MeshFilter>().sharedMesh = ice;
-        iceGo.AddComponent<MeshRenderer>().sharedMaterial = Mats.Ice(IceTexture());
-
-        var logo = Resources.Load<Texture2D>("logo");
-        if (logo) Plane("Logo", root, Mats.Decal(logo), new[] { new Vector3(-3.4f, 0.004f, -3.4f), new Vector3(-3.4f, 0.004f, 3.4f), new Vector3(3.4f, 0.004f, 3.4f), new Vector3(3.4f, 0.004f, -3.4f) }, Vector2.one);
+        var signs = Resources.Load<Texture2D>("Art/signs");
+        iceGo.AddComponent<MeshRenderer>().sharedMaterials = new[] { Mats.IceDeep(signs), Mats.Ice(IceTexture(), Resources.Load<Texture2D>("logo")) };
 
         // Bandes : plinthe jaune, panneau blanc, lisse bleue ; puis la vitre
         var kit = new MeshKit();
@@ -165,16 +121,15 @@ public static class Rink
                 kit.Box(new Vector3(p.x, 1.85f, p.z), new Vector3(0.05f, 1.5f, 0.05f), C.Steel);
             }
         }
-        // Panneaux des bandes : 20 pas d'annonces (8,3 m), 9 pas de blanc, 13 fois : le tour (377 pas) tombe juste
-        var signs = Resources.Load<Texture2D>("Art/signs");
+        // Panneaux des bandes, sans trou : deux séries d'annonces (20 pas puis 16) qui alternent ; le tour (380 pas) tombe juste. GlaceFond.shader les reflète : même calcul.
         var ads = new Sheet();
         Along(0, (a, b, i) =>
         {
-            float q = i % 29;
-            if (q >= 20) return;
+            int q = i % 36;
+            float x = q < 20 ? q / 20f : (400 + (q - 20) * 102.5f) / 2048, w = q < 20 ? 0.05f : 102.5f / 2048, low = q < 20 ? 191 : 921;
             var o = -Out(a, b) * 0.012f;
-            ads.Quad(a + o + Vector3.up * 0.225f, a + o + Vector3.up * 0.995f, b + o + Vector3.up * 0.995f, b + o + Vector3.up * 0.225f, q / 20, (q + 1) / 20, 1 - 192 / 1024f, 1);
-        }, 0.4172f);
+            ads.Quad(a + o + Vector3.up * 0.225f, a + o + Vector3.up * 0.995f, b + o + Vector3.up * 0.995f, b + o + Vector3.up * 0.225f, x, x + w, 1 - low / 1024f, 1 - (low - 190) / 1024f);
+        }, 0.4142f);
         ads.Spawn("Annonces", root, Mats.Cloth(signs));
 
         // Gradins : deux étages, escaliers, garde-corps, et le public (des silhouettes dessinées, tournées vers la glace)

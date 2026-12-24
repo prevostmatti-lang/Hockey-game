@@ -2,29 +2,32 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-/// Pièces du gardien fabriquées sous Blender (tools/unity_art/gardien, format décrit dans export.py).
+/// Pièces fabriquées sous Blender (tools/unity_art/gardien et joueur, format décrit dans gardien/export.py).
+/// Nom d'une pièce : « jambiere » (gardien) ou « joueur/casque ».
 public static class Gear
 {
     [Serializable] class Part { public string name; public int nv, nt, at; public bool skin; }
     [Serializable] class Head { public Part[] parts; }
 
-    static byte[] data;
-    static int start;
-    static Head head;
+    class File { public byte[] data; public int start; public Head head; }
+    static readonly Dictionary<string, File> files = new();
     static readonly Dictionary<string, Mesh> made = new();
 
     public static Mesh Mesh(string name)
     {
         if (made.TryGetValue(name, out var m) && m) return m;
-        if (data == null)
+        int cut = name.IndexOf('/');
+        string who = cut < 0 ? "gardien" : name[..cut], piece = name[(cut + 1)..];
+        if (!files.TryGetValue(who, out var f))
         {
-            data = Resources.Load<TextAsset>("Models/gardien").bytes;
-            int n = BitConverter.ToInt32(data, 0);
-            start = 4 + n;
-            head = JsonUtility.FromJson<Head>(System.Text.Encoding.UTF8.GetString(data, 4, n));
+            f = files[who] = new File { data = Resources.Load<TextAsset>("Models/" + who).bytes };
+            int n = BitConverter.ToInt32(f.data, 0);
+            f.start = 4 + n;
+            f.head = JsonUtility.FromJson<Head>(System.Text.Encoding.UTF8.GetString(f.data, 4, n));
         }
-        var p = Array.Find(head.parts, q => q.name == name) ?? throw new Exception("Pièce inconnue : " + name);
-        int at = start + p.at;
+        var data = f.data;
+        var p = Array.Find(f.head.parts, q => q.name == piece) ?? throw new Exception("Pièce inconnue : " + name);
+        int at = f.start + p.at;
         var v = new Vector3[p.nv];
         var nn = new Vector3[p.nv];
         var uv = new Vector2[p.nv];

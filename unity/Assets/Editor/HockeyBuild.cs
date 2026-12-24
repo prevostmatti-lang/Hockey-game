@@ -19,12 +19,13 @@ public static class HockeyBuild
         {
             var path = AssetDatabase.GUIDToAssetPath(guid);
             var ti = (TextureImporter)AssetImporter.GetAtPath(path);
-            bool alpha = path.Contains("logo") || path.Contains("back9") || path.Contains("crowd"), bump = path.Contains("relief"), fine = path.Contains("/gardien") || path.Contains("/maillot."), big = path.Contains("crowd") || path.Contains("signs") || fine;
+            bool alpha = path.Contains("logo") || path.Contains("crowd"), bump = path.Contains("relief"), fine = path.Contains("/gardien") || path.Contains("/maillot.") || path.Contains("/joueur.") || path.Contains("/maillot-joueur."), big = path.Contains("crowd") || path.Contains("signs") || fine;
             ti.textureType = bump ? TextureImporterType.NormalMap : TextureImporterType.Default;
             ti.maxTextureSize = big ? 2048 : 1024;
             ti.anisoLevel = 8;
             ti.filterMode = FilterMode.Trilinear;
             ti.alphaIsTransparency = alpha;
+            ti.sRGBTexture = !path.Contains("/glace"); // des mesures, pas des couleurs
             ti.mipmapEnabled = true;
             ti.mipMapsPreserveCoverage = path.Contains("crowd"); // sinon le public maigrit au loin
             ti.alphaTestReferenceValue = 0.5f;
@@ -52,15 +53,19 @@ public static class HockeyBuild
         }
         Mat("Matte", 0.22f, 0, false, Color.white);
         Mat("Shiny", 0.72f, 0.1f, false, Color.white);
-        var relief = AssetDatabase.LoadAssetAtPath<Material>("Assets/Resources/Mats/Relief.mat");
-        var worn = Shader.Find("Hockey/Tenue");
-        if (!relief) { relief = new Material(worn); AssetDatabase.CreateAsset(relief, "Assets/Resources/Mats/Relief.mat"); }
-        relief.shader = worn;
-        relief.shaderKeywords = System.Array.Empty<string>();
-        relief.renderQueue = -1;
-        relief.SetFloat("_Cull", 2);
-        EditorUtility.SetDirty(relief);
-        Mat("Ice", 0.9f, 0, false, Color.white);
+        // nos propres shaders (Assets/Shaders)
+        foreach (var (name, shader) in new[] { ("Relief", "Hockey/Tenue"), ("IceDeep", "Hockey/Glace fond"), ("Mirror", "Hockey/Reflet"), ("Ice", "Hockey/Glace") })
+        {
+            var path = $"Assets/Resources/Mats/{name}.mat";
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            var sh = Shader.Find(shader);
+            if (!m) { m = new Material(sh); AssetDatabase.CreateAsset(m, path); }
+            m.shader = sh;
+            m.shaderKeywords = System.Array.Empty<string>();
+            m.renderQueue = -1;
+            if (name == "Relief") m.SetFloat("_Cull", 2);
+            EditorUtility.SetDirty(m);
+        }
         var glass = Mat("Glass", 0.35f, 0, true, new Color(0.7f, 0.85f, 1, 0.06f), true);
         glass.SetFloat("_EnvironmentReflections", 0);
         glass.SetFloat("_SpecularHighlights", 0);
