@@ -200,3 +200,22 @@ Les joueurs et les gardiens viennent de deux modèles libres (CC0, domaine publi
 repeint aux couleurs des équipes avec le logo du club, et leur attache un squelette ; le résultat est dans
 `assets/models/`. Les gants, la mitaine, les lames et la crosse des joueurs restent dessinés par `src/world.js`.
 Si les modèles ne se chargent pas, le jeu garde ses anciens joueurs.
+
+## Essai Unity
+
+Version en cours d'essai, à part du jeu actuel : [essai-unity/](https://prevostmatti-lang.github.io/Hockey-game/essai-unity/).
+Le joueur patine vers la cage, swipe vers le haut pour tirer, puis touche un trou ouvert.
+
+```
+unity/Assets/Scripts/Game.cs      déroulement, patinage, tir, arrêts, caméra
+unity/Assets/Scripts/Goalie.cs    gardien : équipement et postures
+unity/Assets/Scripts/Cage.cs      poteaux, barre, filet souple, gourde
+unity/Assets/Scripts/Puck.cs      physique du palet
+unity/Assets/Scripts/Rink.cs      glace, bandes, gradins ; Crowd.cs : public
+unity/Assets/WebGLTemplates/      page web : menu, score, messages, lecture des gestes
+unity/Assets/Editor/HockeyBuild.cs  Setup (réglages), Shots (captures et test des tirs), Web (fabrication)
+tools/unity_art/                  dessins : public, panneaux, équipement du gardien
+```
+
+Fabrication avec Unity 6000.7.1f1 : menu « Hockey » dans l'éditeur, ou `unity run <projet> -- -buildTarget WebGL
+-executeMethod HockeyBuild.Web` ; le résultat (`Web/`) se copie dans `essai-unity/`.
