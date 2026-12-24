@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Tête Haute ! Essai Unity</title>
+<style>
+html,body{margin:0;height:100%;background:#0b1a33;overflow:hidden;font-family:system-ui,sans-serif;color:#fff;touch-action:none;-webkit-user-select:none;user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;outline:0}
+#load{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#0b1a33;text-align:center;padding:20px}
+#load b{font-size:32px}
+#track{width:min(260px,70vw);height:12px;border-radius:6px;background:#1c335c;overflow:hidden}
+#fill{width:0;height:100%;background:#ffd129}
+</style>
+</head>
+<body>
+<canvas id="unity-canvas" tabindex="-1"></canvas>
+<div id="load"><b>TÊTE HAUTE !</b><div id="track"><div id="fill"></div></div><span id="txt">Chargement…</span></div>
+<script src="Build/{{{ LOADER_FILENAME }}}"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const t0 = performance.now();
+createUnityInstance($('unity-canvas'), {
+  dataUrl: 'Build/{{{ DATA_FILENAME }}}',
+  frameworkUrl: 'Build/{{{ FRAMEWORK_FILENAME }}}',
+  codeUrl: 'Build/{{{ CODE_FILENAME }}}',
+  companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+  productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+  productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+  devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+}, (p) => { $('fill').style.width = p * 100 + '%'; })
+  .then((u) => { window.unity = u; window.loadMs = performance.now() - t0; $('load').remove(); })
+  .catch((e) => { $('txt').textContent = 'Le jeu ne peut pas démarrer sur cet appareil. ' + e; });
+</script>
+</body>
+</html>
