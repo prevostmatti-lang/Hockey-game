@@ -9,6 +9,29 @@ public class Skater : Rig
     public float speed, turn, load; // vitesse (m/s), virage (-1..1), armé du tir (0..1)
     float phase, swing, lift, twist, sway, leanSide, strikeT = 9, strikeAim, dribble;
     bool strikeHigh;
+    float cross; // 0 : foulée droite, 1 : pas croisés
+    int inside; // côté intérieur du virage
+
+    // Croisé : trajet des deux patins sur un cycle, { x vers l'intérieur du virage, z, hauteur }. Expliqué et copié de src/gait.js.
+    static readonly float[][] Outer = {
+        new[] { 0.22f, 0.19f, 0.13f, 0.05f, -0.06f, -0.2f, -0.34f, -0.4f, -0.27f, 0.02f },
+        new[] { 0.21f, 0.19f, 0.16f, 0.12f, 0.06f, -0.02f, -0.1f, -0.13f, 0.1f, 0.26f },
+        new[] { 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0.012f, 0.08f, 0.1f },
+    };
+    static readonly float[][] Inner = {
+        new[] { 0.2f, 0.18f, 0.14f, 0.08f, 0f, -0.11f, -0.21f, -0.26f, -0.12f, 0.13f },
+        new[] { 0.08f, 0.07f, 0.04f, -0.01f, -0.09f, -0.17f, -0.24f, -0.28f, -0.29f, -0.16f },
+        new[] { 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0.012f, 0.05f, 0.05f },
+    };
+
+    static float Loop(float[] k, float u)
+    {
+        int n = k.Length;
+        float f = Mathf.Repeat(u, 1) * n;
+        int i = (int)f % n;
+        float t = f - Mathf.Floor(f), a = k[(i + n - 1) % n], b = k[i], c = k[(i + 1) % n], d = k[(i + 2) % n];
+        return b + 0.5f * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+    }
 
     static readonly Vector3 TopHand = new(-0.20f, 0.92f, 0.42f);
     static readonly Vector3 U = new Vector3(0.722f, 0, 0.692f).normalized;
@@ -83,6 +106,11 @@ public class Skater : Rig
         twist = Follow(twist, wTwist, 14, dt);
         leanSide = Follow(leanSide, turn, 5, dt);
 
+        // croisés : virage appuyé et lancé ; on garde le côté choisi jusqu'à la fin du croisé
+        if (cross <= 0) inside = leanSide < 0 ? -1 : 1;
+        cross = Mathf.MoveTowards(cross, speed > 3 && leanSide * inside > (cross > 0 ? 0.15f : 0.25f) ? 1 : 0, dt * 4);
+        float look = leanSide * cross; // la tête et les épaules tournent dans le virage
+
         // jambes : une pousse vers l'extérieur et l'arrière pendant que l'autre glisse sous le corps
         float Push(int s, out float up)
         {
@@ -91,21 +119,34 @@ public class Skater : Rig
             return go * (u < 0.45f ? Ease(u / 0.45f) : u < 0.8f ? 1 - Ease((u - 0.45f) / 0.35f) : 0);
         }
         float pl = Push(-1, out float ul), pr = Push(1, out float ur);
-        sway = Follow(sway, (pl - pr) * 0.08f, 10, dt);
+        sway = Follow(sway, (pl - pr) * 0.08f * (1 - cross), 10, dt);
 
-        body.localRotation = Quaternion.Euler(0, 0, -leanSide * 16);
+        body.localRotation = Quaternion.Euler(0, 0, -leanSide * (16 + 5 * cross));
         float drop = 0.23f + 0.03f * go + 0.04f * load, tilt = 42 + 6 * go;
         pelvis.position = body.TransformPoint(waist + new Vector3(sway, -drop, -0.13f));
         Rot(pelvis, Quaternion.Euler(tilt * 0.5f, twist * 15, -sway * 60));
-        Rot(chest, Quaternion.Euler(tilt, -18 + twist * 57, -6 + sway * 40));
-        Rot(head, Quaternion.Euler(8, twist * 8, 0)); // la tête reste levée : on regarde le jeu
+        Rot(chest, Quaternion.Euler(tilt, -18 + twist * 57 + look * 10, -6 + sway * 40));
+        Rot(head, Quaternion.Euler(8, twist * 8 + look * 22, 0)); // la tête reste levée : on regarde le jeu
 
         void Leg(Limb l, int s, float p, float other, float up)
         {
+            float x = s * (0.17f + 0.33f * p - 0.1f * other), z = 0.03f - 0.45f * p, toe = s * (8 + 34 * p), roll = s * p * 14;
+            if (cross > 0)
+            {
+                var path = s == inside ? Inner : Outer;
+                float u = phase + (s > 0 ? 0.75f : 0.25f), cx = Loop(path[0], u), ext = Mathf.Clamp01(-cx / 0.4f); // même instant de poussée que la foulée
+                x = Mathf.Lerp(x, inside * cx, cross);
+                z = Mathf.Lerp(z, Loop(path[1], u), cross);
+                up = Mathf.Lerp(up, Mathf.Max(0, Loop(path[2], u)), cross);
+                p = Mathf.Lerp(p, ext, cross);
+                toe = Mathf.Lerp(toe, inside * (s == inside ? 8 : 40 * cx), cross);
+                roll = Mathf.Lerp(roll, -inside * ext * 14, cross);
+            }
             // talon levé en fin de poussée : la pointe reste sur la glace
             float th = p * 14 * Mathf.Deg2Rad, y = up + Ankle * Mathf.Cos(th) + 0.2f * Mathf.Sin(th);
-            Reach(l, new Vector3(s * (0.17f + 0.33f * p - 0.1f * other), y, 0.03f - 0.45f * p), new Vector3(s * 0.3f, 0, 1));
-            Rot(l.c, Quaternion.Euler(-up * 160 + p * 14, s * (8 + 34 * p), s * p * 14));
+            var ice = Quaternion.Inverse(body.localRotation) * new Vector3(x, 0, z); // le corps penche, les lames restent sur la glace
+            Reach(l, ice + Vector3.up * y, new Vector3(s * 0.3f * (1 - cross), 0, 1));
+            Rot(l.c, Quaternion.Euler(-up * 160 + p * 14, toe, roll));
         }
         Leg(legL, -1, pl, pr, ul);
         Leg(legR, 1, pr, pl, ur);

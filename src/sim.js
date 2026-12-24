@@ -1368,14 +1368,14 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
       const lat = me.vx * n.z - me.vz * n.x;
       const cap = Math.atan2(me.vx, me.vz);
       const c = cuts.get(a);
-      // Tu partais d'un côté et tu as coupé de l'autre d'au moins 23°, en moins de 0,8 s.
+      // Tu partais d'un côté et tu as coupé de l'autre d'au moins 23° (34° pour le gardien, plus calme), en moins de 0,8 s.
       const back = c ? wrap(c.cap - cap) * c.side : 0;
-      if (c && s.t - c.t < 0.8 && back > 0.4) {
+      if (c && s.t - c.t < 0.8 && back > (a.goalie ? 0.6 : 0.4)) {
         const side = -c.side;
         const ideal = a.goalie ? [3, 9, 12] : [1.5, 4.5, 7]; // trop près, il te tient ; trop loin, il a le temps de voir
         const reach = Math.min(1, d / ideal[0]) * Math.min(1, (ideal[2] - d) / (ideal[2] - ideal[1]));
         const q = 0.4 * clamp((0.8 - (s.t - c.t)) / 0.5, 0, 1) + 0.3 * clamp((back - 0.3) / 0.5, 0, 1) + 0.3 * reach;
-        const bites = rand() < (level.bite ?? 0.6) * (0.35 + 0.85 * q) * 0.6 ** (a.tricks || 0);
+        const bites = rand() < (level.bite ?? 0.6) * (a.goalie ? 0.65 : 1) * (0.35 + 0.85 * q) * 0.6 ** (a.tricks || 0);
         a.tricks = (a.tricks || 0) + 1; // il se méfie
         cuts.delete(a);
         if (!bites) {

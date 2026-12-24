@@ -1,5 +1,6 @@
 // Monde 3D : patinoire, buts, joueurs, palet, et caméra à hauteur des yeux.
 import * as THREE from '../vendor/three.module.min.js';
+import { GAIT, CROSS, loop } from './gait.js';
 
 export const EYE = 1.38; // yeux d'un patineur légèrement fléchi
 const W = 26;
@@ -1082,27 +1083,6 @@ function poseGoalieHands(an, dt, m) {
   }
 }
 
-// ---------- foulée ----------
-// Trajet du patin sur un cycle (10 points, lissés) : il glisse sous le corps, pousse en diagonale
-// jusqu'à la jambe tendue, puis revient au ras de la glace. x : écart, z : avant/arrière, y : hauteur.
-const GAIT = {
-  x: [0.09, 0.08, 0.08, 0.1, 0.15, 0.25, 0.4, 0.5, 0.38, 0.18],
-  z: [0.13, 0.11, 0.08, 0.05, 0.0, -0.1, -0.24, -0.33, -0.3, -0.05],
-  y: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.012, 0.055, 0.045],
-};
-/** Courbe fermée passant par tous les points, sans cassure (Catmull-Rom). */
-function loop(k, u) {
-  const n = k.length;
-  const f = (u - Math.floor(u)) * n;
-  const i = Math.floor(f) % n;
-  const t = f - Math.floor(f);
-  const a = k[(i + n - 1) % n];
-  const b = k[i];
-  const c = k[(i + 1) % n];
-  const d = k[(i + 2) % n];
-  return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
-}
-
 // Matériaux partagés (une seule copie pour tous les joueurs : plus léger sur téléphone).
 const MAT = {};
 function mat(key, color, extra) {
@@ -1792,23 +1772,29 @@ function animateTo(mesh, x, z, motion = null) {
       an.backw = (an.backw || 0) + ((fore < -0.4 ? 1 : 0) - (an.backw || 0)) * (1 - Math.exp(-dt * 6));
       // Cadence : départ en petites foulées rapides, puis longues foulées quand la vitesse est prise.
       an.phase += dt * (0.75 + 0.11 * v + 0.05 * Math.max(0, an.along)) * (0.15 + 0.85 * an.push);
-      const sway = Math.cos((an.phase - 0.12) * Math.PI * 2) * s; // le poids passe d'une jambe à l'autre
+      // Croisés : virage appuyé, en avant et en poussant. On garde le côté choisi jusqu'à la fin du croisé.
+      if (!an.cross) an.inside = Math.sign(lean);
+      const crossing = !an.goalie && an.backw < 0.1 && k > 0.6 && an.push > 0.5 && lean * an.inside > (an.cross ? 0.07 : 0.12);
+      an.cross = Math.max(0, Math.min(1, (an.cross || 0) + (crossing ? dt : -dt) * 4));
+      const cross = an.cross * s;
+      const sway = Math.cos((an.phase - 0.12) * Math.PI * 2) * s * (1 - cross); // le poids passe d'une jambe à l'autre
       const drop = (an.goalie ? 0.13 : 0) + 0.035 * k + 0.02 * s + an.pose.knees + 0.05 * Math.abs(lean);
-      const cross = Math.max(0, Math.min(1, (Math.abs(lean) - 0.16) * 4)) * (1 - an.backw);
+      const tip = an.goalie ? 0 : -lean; // le corps penche, les lames restent sur la glace
       for (let i = 0; i < 2; i++) {
         const leg = an.legs[i];
         const u = an.phase + i * 0.5;
         const amp = an.goalie ? 0 : s * (1 - 0.65 * an.backw);
-        const glide = 0.5 + 0.5 * Math.cos(2 * Math.PI * (u - 0.1));
-        let gx = loop(GAIT.x, u);
-        // virage appuyé : la jambe extérieure croise devant l'autre (pas croisés)
-        if (leg.side * lean < 0) gx -= 0.3 * cross * glide;
         const px0 = leg.side * (an.goalie ? (an.keep ? 0.4 : 0.29) + (motion && motion.keeper ? 0.06 * motion.keeper.five + 0.1 * (leg.side > 0 ? motion.keeper.padWide : motion.keeper.stick) : 0) : 0.17 + 0.03 * k);
         const pz0 = an.goalie ? 0.02 : 0.03 + leg.side * 0.05 * (1 - k);
         const zf = loop(GAIT.z, u);
         const tz = zf + (0.06 + 0.1 * Math.sin(2 * Math.PI * u) - zf) * an.backw;
         leg.hip.position.set(leg.side * (an.hipX || 0.13) + 0.05 * sway, (an.hipY || LEG.hipY) - drop, -0.1);
-        poseLeg(leg, px0 + (leg.side * gx - px0) * amp, Math.max(0, loop(GAIT.y, u)) * amp, pz0 + (tz - pz0) * amp);
+        const C = leg.side === an.inside ? CROSS.in : CROSS.out;
+        const mix = (a, b) => a + (b - a) * cross;
+        const fx = mix(px0 + (leg.side * loop(GAIT.x, u) - px0) * amp, an.inside * loop(C.x, u));
+        const fy = mix(Math.max(0, loop(GAIT.y, u)) * amp, Math.max(0, loop(C.y, u)));
+        const fz = mix(pz0 + (tz - pz0) * amp, loop(C.z, u));
+        poseLeg(leg, fx * Math.cos(tip) + fy * Math.sin(tip), fy * Math.cos(tip) - fx * Math.sin(tip), fz);
       }
       const stun = motion && motion.stun > 0 ? Math.min(1, motion.stun * 2) : 0;
       an.stun = (an.stun || 0) + (stun - (an.stun || 0)) * (1 - Math.exp(-dt * 12));

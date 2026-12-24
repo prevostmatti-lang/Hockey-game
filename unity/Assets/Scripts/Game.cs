@@ -17,9 +17,9 @@ public class Game : MonoBehaviour
 
     public static readonly Level[] Levels =
     {
-        new() { name = "U9", ages = "6-8 ans", goalie = 2.2f, shotTime = 3, holeTime = 1.1f, aimSlow = 0.3f, shotMax = 20, size = 0.85f, target = 62, exact = 0.35f, scatter = 0.06f, bite = 0.75f },
-        new() { name = "U11", ages = "9-10 ans", goalie = 3, shotTime = 2, holeTime = 0.8f, aimSlow = 0.35f, shotMax = 24, size = 1, target = 52, exact = 0.65f, scatter = 0.12f, bite = 0.6f },
-        new() { name = "U13", ages = "11-12 ans", goalie = 3.8f, shotTime = 1.2f, holeTime = 0.6f, aimSlow = 0.42f, shotMax = 28, size = 1.12f, target = 44, exact = 0.95f, scatter = 0.18f, bite = 0.45f },
+        new() { name = "U9", ages = "6-8 ans", goalie = 2.2f, shotTime = 3, holeTime = 1.1f, aimSlow = 0.3f, shotMax = 20, size = 0.85f, target = 62, exact = 0.35f, scatter = 0.06f, bite = 0.5f },
+        new() { name = "U11", ages = "9-10 ans", goalie = 3, shotTime = 2, holeTime = 0.8f, aimSlow = 0.35f, shotMax = 24, size = 1, target = 52, exact = 0.65f, scatter = 0.12f, bite = 0.38f },
+        new() { name = "U13", ages = "11-12 ans", goalie = 3.8f, shotTime = 1.2f, holeTime = 0.6f, aimSlow = 0.42f, shotMax = 28, size = 1.12f, target = 44, exact = 0.95f, scatter = 0.18f, bite = 0.25f },
     };
 
     public const int Tries = 5;
@@ -39,6 +39,7 @@ public class Game : MonoBehaviour
     readonly Puck puck = new();
     Transform puckT, ring, lampT;
     Material lampMat;
+    TrailRenderer trail;
     Hud hud;
     Sfx sfx;
     System.Random rand = new();
@@ -103,6 +104,13 @@ public class Game : MonoBehaviour
         var puckGo = k.Spawn("Palet", world, Mats.Matte);
         Mats.Mirror(puckGo.GetComponent<Renderer>());
         puckT = puckGo.transform;
+        trail = puckGo.AddComponent<TrailRenderer>(); // traînée du tir : on suit le palet des yeux
+        trail.sharedMaterial = Mats.Sign(Texture2D.whiteTexture);
+        trail.sharedMaterial.SetColor("_BaseColor", new Color(1, 0.55f, 0.1f));
+        trail.time = 0.1f;
+        trail.startWidth = 0.05f;
+        trail.endWidth = 0;
+        trail.shadowCastingMode = ShadowCastingMode.Off;
         var r = new MeshKit();
         for (int i = 0; i < 40; i++)
         {
@@ -230,11 +238,11 @@ public class Game : MonoBehaviour
         if (beat > 0 || state != State.Skate || !InRange) return;
         var d = (new Vector3(0, 0, Rink.GoalZ) - pos).normalized;
         float side = Vector3.Dot(vel, Vector3.Cross(Vector3.up, d));
-        if (Mathf.Abs(side) < 1.6f) return;
+        if (Mathf.Abs(side) < 2.3f) return; // il faut vraiment partir d'un côté, puis de l'autre : un petit virage n'est pas une feinte
         int s = side > 0 ? 1 : -1;
-        if (cut == -s && stateT - cutT < 1.1f)
+        if (cut == -s && stateT - cutT < 0.9f)
         {
-            float far = (pos - keep).magnitude, q = 0.4f * Mathf.InverseLerp(1.1f, 0.4f, stateT - cutT) + 0.3f * Mathf.InverseLerp(1.6f, 3.2f, Mathf.Abs(side)) + 0.3f * Mathf.InverseLerp(14, 9, far) * Mathf.InverseLerp(2, 4, far);
+            float far = (pos - keep).magnitude, q = 0.4f * Mathf.InverseLerp(0.9f, 0.3f, stateT - cutT) + 0.3f * Mathf.InverseLerp(2.3f, 4, Mathf.Abs(side)) + 0.3f * Mathf.InverseLerp(14, 9, far) * Mathf.InverseLerp(2, 4, far);
             bool bites = rand.NextDouble() < level.bite * (0.35f + 0.85f * q) * Mathf.Pow(0.6f, tricks);
             if (bites)
             {
@@ -375,12 +383,16 @@ public class Game : MonoBehaviour
         fingers.canSteer = state != State.Aim; // poser le pouce avant le début de l'essai suivant marche aussi
         fingers.Read();
         var move = fingers.Move;
-        float slow = state == State.Aim ? level.aimSlow : state == State.Shot && struck ? 0.55f : 1;
-        Time.timeScale = Mathf.MoveTowards(Time.timeScale, slow, Time.unscaledDeltaTime * 5);
+        Time.timeScale = Mathf.MoveTowards(Time.timeScale, Slow, Time.unscaledDeltaTime * 5);
         Tick(dt, Mathf.Min(Time.unscaledDeltaTime, 0.05f), move);
         if (fingers.Space && state == State.Skate) Swipe(0, 0.6f);
         hud?.Refresh();
     }
+
+    /// Ralenti : pendant la visée, puis quand le palet arrive au gardien et entre dans la cage.
+    public float Slow => state == State.Aim ? level.aimSlow
+        : state == State.Shot && struck ? Rink.GoalZ - puck.pos.z < 2.5f ? 0.2f : 0.55f
+        : state == State.Result && puck.inNet && stateT < 0.7f ? 0.3f : 1;
 
     public void Tick(float dt, float real, Vector2 move)
     {
@@ -417,7 +429,7 @@ public class Game : MonoBehaviour
         {
             if (!struck && stateT > 0.07f) Release();
             if (struck) FlyShot(dt);
-            if (stateT > 2.6f) Finish(false);
+            if (stateT > 3.5f) Finish(false);
         }
         else if (state == State.Result)
         {
@@ -434,6 +446,7 @@ public class Game : MonoBehaviour
         keeper.Pose(dt);
         if (caught) puck.pos = keeper.Pocket;
         puckT.SetPositionAndRotation(puck.pos, puck.rot);
+        trail.emitting = state == State.Shot && struck;
         ring.position = new Vector3(pos.x, 0.012f, pos.z);
         ring.gameObject.SetActive(state is State.Skate);
         View(real);
@@ -597,12 +610,21 @@ public class Game : MonoBehaviour
             var d = (goal - pos).normalized;
             at = pos + Vector3.up * 1.85f + d * 0.25f - Vector3.Cross(Vector3.up, d) * 0.1f;
             look = goal + Vector3.up * (tall ? 0.05f : 0.02f);
+            k = 7;
+            float wide = tall ? 1.35f : 2.7f; // la cage occupe les deux tiers de la largeur sur un téléphone tenu droit
+            if (state != State.Aim)
+            {
+                // le tir est parti : la caméra file du côté visé (ou au-dessus, entre les jambes) pour voir le palet passer le gardien et finir au filet
+                float side = shotHole == 4 ? 0 : Mathf.Sign(Holes[shotHole].x);
+                at = goal + (side == 0 ? new Vector3(0, 1.9f, -2) : new Vector3(side * 1.2f, 1.1f, -3.2f));
+                look = goal + new Vector3(side * 0.35f, -0.1f, 0.2f);
+                k = struck ? 4 : 0;
+                wide = tall ? 1 : 2.2f;
+            }
             float dist = Mathf.Max(3, (goal - at).magnitude);
-            float half = Mathf.Atan((tall ? 1.35f : 2.7f) / dist); // la cage occupe les deux tiers de la largeur sur un téléphone tenu droit
+            float half = Mathf.Atan(wide / dist);
             f = 2 * Mathf.Atan(Mathf.Tan(half) / cam.aspect) * Mathf.Rad2Deg;
             f = Mathf.Clamp(f, 14, 62);
-            k = 7;
-            if (state != State.Aim) k = 0; // la caméra ne bouge plus : on suit le palet des yeux
         }
         else
         {

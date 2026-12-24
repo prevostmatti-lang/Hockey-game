@@ -1,11 +1,12 @@
 // Service worker : le jeu fonctionne hors ligne (utile à la patinoire).
-const CACHE = 'tetehaute-v55';
+const CACHE = 'tetehaute-v56';
 const FILES = [
   './',
   'index.html',
   'css/style.css',
   'src/main.js',
   'src/world.js',
+  'src/gait.js',
   'src/evaluate.js',
   'src/scenarios.js',
   'src/diagram.js',

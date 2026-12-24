@@ -257,6 +257,34 @@ public static class HockeyBuild
             g.cam.fieldOfView = 60;
             Save("j5-arena", 760, 430);
         }
+        if (what.Contains("croise"))
+            foreach (int k in new[] { 1, -1 })
+            {
+                // un tour complet de pas croisés, de face et de dos
+                g.Play(0);
+                Run(150, new Vector2(k * 0.8f, 0.6f));
+                for (int i = 0; i < 6; i++)
+                {
+                    Run(8, new Vector2(k * 0.8f, 0.6f));
+                    Close($"x{k}-face{i}", "Joueur", new Vector3(0.5f, 1.1f, 3.6f), 0.7f, 36, 300, 380);
+                    Close($"x{k}-dos{i}", "Joueur", new Vector3(0, 1.4f, -3.6f), 0.7f, 36, 300, 380);
+                }
+            }
+        if (what.Contains("but"))
+            foreach (int hole in new[] { 0, 1, 2, 3, 4 })
+            {
+                // le tir vu par la caméra du jeu, ralenti compris
+                for (int essai = 0; essai < 30; essai++) { Approach(0); if (g.Openness(hole) > 0.45f) break; }
+                g.Shoot(hole);
+                float t = 0;
+                for (int i = 0, n = 0; i < 260 && n < 5; i++)
+                {
+                    g.Tick(g.Slow / 60, 1 / 60f, Vector2.zero);
+                    t += 1 / 60f;
+                    if (g.Slow is 0.2f or 0.3f && i % 14 == 0) Snap($"v{hole}-{n++}");
+                }
+                Debug.Log($"HOCKEY: tir trou {hole} : {g.state}, buts {g.goals}, {t:0.0} s");
+            }
         if (what.Contains("vitesse"))
         {
             // temps d'une image à la taille d'un iPhone, avec puis sans chaque effet
