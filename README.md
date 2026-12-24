@@ -218,7 +218,12 @@ unity/Assets/Scripts/Puck.cs      physique du palet
 unity/Assets/Scripts/Rink.cs      glace, bandes, gradins ; Crowd.cs : public
 unity/Assets/WebGLTemplates/      page web : menu, score, messages, lecture des gestes
 unity/Assets/Editor/HockeyBuild.cs  Setup (réglages), Shots (captures et test des tirs), Web (fabrication)
-tools/unity_art/                  dessins : public, panneaux, équipement du gardien
+unity/Assets/Scripts/Gear.cs      lecture des pièces fabriquées sous Blender
+tools/unity_art/                  dessins : public, panneaux
+tools/unity_art/gardien/          gardien fabriqué sous Blender (module Python `bpy`), dans l'ordre :
+                                  tenue.py .016 6 .08 maillot (tissu), habit.py (dessin du maillot),
+                                  atelier.py (pièces et planche), voir.py debout (image de contrôle), export.py (vers Unity).
+                                  Visage : corps libre MakeHuman (CC0), dépôt makehumancommunity/mpfb2.
 ```
 
 Fabrication avec Unity 6000.7.1f1 : menu « Hockey » dans l'éditeur, ou `unity run <projet> -- -buildTarget WebGL
