@@ -35,32 +35,41 @@ def joints():
     n = struct.unpack('<i', d[:4])[0]
     return {k: A(-v[0], v[1], v[2]) for k, v in json.loads(d[4:4 + n])['joints'].items()}
 
-PADLEN, GRIP = 0.86, 0.7
+GRIP = 0.7
+RECUL = .16
+SOL = {}  # sommets des jambières et des patins (droits), pour les poser au ras de la glace
+
+def lowest(n, r, s, k=1):  # point le plus bas de la pièce ainsi tournée ; k=0 : le plus à gauche si s=1, à droite si s=-1
+    if not SOL:
+        import pickle
+        try: P = pickle.load(open(os.environ.get('SORTIE', '/tmp/claude-0/s/383232972230/scratchpad/gardien') + '/pieces.pkl', 'rb')); SOL.update({k: P[k]['v'] for k in ('jambiere', 'patin')})
+        except OSError: return A(0, -.1, 0)  # première fabrication : la crosse et le maillot n'en dépendent pas
+    v = SOL[n] * [s, 1, 1] @ r.T; return v[(v[:, k] * (1 if k else s)).argmin()]
 
 def pose(down=0.0, cover=(1, 1, 1, 1, 1), droite=None):
     """Renvoie {nom: (R, t)} dans le repère du gardien ; os et pièces portent les noms de Goalie.cs."""
     J = joints(); out = {}
     block, glove, _, _, five = cover; b = ease(down)
-    hips = lerp(A(0, .55, -.2), A(0, .43, -.15), b); pitch = lerp(18, 3, b)
+    hips = lerp(A(0, .47, -.24), A(0, .43, -.15), b); pitch = lerp(20, 3, b)
     pelvis = euler(lerp(8, -4, b), 0, 0); chest = euler(pitch, 0, 0); head = euler(lerp(10, 8, b), 0, 0)
     out['pelvis'] = (pelvis, hips); out['chest'] = (chest, hips)
     out['head'] = (head, hips + chest @ (J['neck'] - J['waist']))
     # jambières, cuisses, patins
     for n, s, side in (('L', -1, cover[3]), ('R', 1, cover[2])):
-        foot = A(s * lerp(.36, .57, side), lerp(.072, .088, side), .03); top = A(s * lerp(.3, .095, five), .738, .31)
+        foot = A(s * lerp(.42, .62, side), .1, .03); top = A(s * lerp(.3, .05, five), .61, .46)
         stand = frame(top - foot, A(s * .16, 0, 1)); far = lerp(.72, .8, side); gap = lerp(.12, -.02, five)
-        toe = A(s * (far + gap), .147, 0); lie = frame(A(-s, .02, .2 if s > 0 else .15), A(0, .13, 1))
-        p = lerp(foot, toe, b) + A(0, np.sin(b * np.pi) * .03, 0); r = slerp(stand, lie, b)
-        inner = s * (p + r @ A(0, PADLEN, 0))[0] - .13 * abs(r[0, 0]); limit = lerp(-.008, -.1, (b - .8) / .2)
+        toe = A(s * (far + gap), 0, 0); lie = frame(A(-s, 0, .2 if s > 0 else .15), A(0, .13, 1))
+        p = lerp(foot, toe, b); r = slerp(stand, lie, b); low = lowest('jambiere', r, s); p[1] = -low[1]
+        inner = s * (p + lowest('jambiere', r, s, 0))[0]; limit = lerp(.001, -.1, (b - .8) / .2)
         if inner < limit: p[0] += s * (limit - inner)
         out['pad' + n] = (r, p)
         knee = p + r @ A(0, .47, -.09); hip = hips + pelvis @ A(s * .095, -.05, .01)
         out['thigh' + n] = (frame(knee - hip, A(0, 0, 1)), hip, np.linalg.norm(knee - hip))
-        ankle = p + r @ A(0, lerp(.065, .05, b), -.085)
-        if b < .5: ankle[1] = lerp(.115, ankle[1], b * 2)
-        out['boot' + n] = (slerp(euler(0, s * 14, -s * 6), r @ euler(62, 0, 0), b), ankle)
+        # patin caché derrière la jambière : debout, lame dans le coin posé sur la glace ; couché, couché avec elle
+        up = r @ A(s, 1, 0); up = norm(A(up[0], up[1], 0)); q = slerp(frame(up, A(0, 0, 1)), r @ euler(62, 0, 0), b)
+        ankle = lerp(p + low + up * .115 - A(0, 0, RECUL), p + r @ A(-s * .09, .225, -.1), b); ankle[1] = max(ankle[1], -lowest('patin', q, s)[1]); out['boot' + n] = (q, ankle)
     # bras
-    gl = lerp(A(-.34, .54, .35), A(-.5, .77, .34), glove); gr = lerp(A(.3, .56, .34), A(.47, .67, .3), block)
+    gl = lerp(A(-.32, .46, .42), A(-.43, .66, .38), glove); gr = lerp(A(.32, .5, .4), A(.47, .62, .37), block)
     gl = lerp(gl, A(-.44, lerp(.46, .72, glove), .33), b); gr = lerp(gr, A(.4, lerp(.42, .55, block), .33), b)
     if droite is not None: gr = A(*droite)  # main du bouclier imposée (arrêt)
     def reach(n, target, pole):
@@ -72,10 +81,10 @@ def pose(down=0.0, cover=(1, 1, 1, 1, 1), droite=None):
         out['cuff' + n] = (frame(end - mid, A(0, 0, 1)), mid, np.linalg.norm(end - mid))
         return end, mid
     hL, _ = reach('L', gl, A(-.75, -.85, -.35)); hR, eR = reach('R', gr, A(.75, -.85, -.35))
-    m = euler(lerp(4, -6, glove), 8, lerp(62, 42, glove)); out['mitt'] = (m, hL + m @ A(0, .015, .062))
-    u, v = norm(eR - hR), A(0, 1, 0); w = np.arccos(np.clip(u @ v, -1, 1)); up = (np.sin(.55 * w) * u + np.sin(.45 * w) * v) / np.sin(w)
+    m = euler(lerp(4, -6, glove), 8, lerp(74, 58, glove)); out['mitt'] = (m, hL + m @ A(0, .07, .055))
+    u, v = norm(eR - hR), norm(A(-.7, 1, 0)); w = np.arccos(np.clip(u @ v, -1, 1)); up = (np.sin(.55 * w) * u + np.sin(.45 * w) * v) / np.sin(w)
     # crosse
-    aim = A(lerp(.3, .1, five), .03, lerp(.56, .6, b)); drop = hR[1] - aim[1]; flat = norm(A(aim[0] - hR[0], 0, aim[2] - hR[2]))
+    aim = A(lerp(.26, .0, five), .03, lerp(.56, .6, b)); drop = hR[1] - aim[1]; flat = norm(A(aim[0] - hR[0], 0, aim[2] - hR[2]))
     heel = A(hR[0], aim[1], hR[2]) + flat * np.sqrt(GRIP**2 - drop**2) if drop < GRIP * .985 else hR + norm(aim - hR) * GRIP
     d = norm(hR - heel); face = A(.12, 0, 1); face = norm(face - d * (face @ d)); out['blocker'] = (frame(up - face * (up @ face), face), hR)  # planche parallèle au manche
     out['shaft'] = (frame(hR - heel, A(0, 0, 1)), heel - A(0, .012, 0)); out['blade'] = (euler(0, lerp(6, 0, b), 0), A(heel[0], max(0, heel[1] - .03), heel[2]))

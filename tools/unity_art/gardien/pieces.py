@@ -253,6 +253,8 @@ def patin():
     p.nappe(lambda u, v: (lambda r: (r[0], -.018 + v * .075, r[1] + .012 - .03 * v))(rond(u, .026, .018, 2.4)), 16, 6, q('cuirrouge'))
     for i in range(5): z = .075 - i * .02; y = -.012 + i * .013; p.tube([(-.026, y - .006, z), (0, y + .006, z + .004), (.026, y - .006, z)], .0028, pt('lacet'), 5)
     p.nappe(lambda u, v: (lambda r: (r[0], -.099 + v * .03, r[1] + .03))(rond(u, .009 + .02 * v**2, .135 - .006 * v, 6)), 30, 6, q('plastique')); p.nappe(lambda u, v: (lambda r: (r[0], -.115 + v * .02, r[1] + .03))(rond(u, .0022, .152, 8)), 30, 2, lambda u, v, P: np.broadcast_to(pt('acier'), (len(P), 2)))
+    for k, V in enumerate(p.V):  # pied court (il tient sous la jambière) et tige inclinée vers le genou, dans le prolongement du mollet
+        h = np.clip((V[:, 1] + .03) / .125, 0, 2); p.V[k] = np.stack([V[:, 0] - .055 * h, V[:, 1] + .03 * np.clip(h - .5, 0, 1), V[:, 2] * .85], 1)
     return p
 def pli(u, v, s):  # tissu un peu froissé
     return .004 * np.sin(v * 23 + 3 * np.sin(u * 6.28 + s)) + .003 * np.sin(v * 41 + u * 12.6 + s * 2) + .004 * np.sin(u * 25 + 2 * np.sin(v * 7 + s))
@@ -265,7 +267,7 @@ def cuisse():
 def culotte():
     p = Piece(); p.boule((0, -.06, .02), (.2, .17, .17), lambda u, v, P: uni('nylon', 3, 2)(u, v), 24); return p
 def cou():
-    p = Piece(); p.nappe(lambda u, v: (lambda r: (r[0], -.16 + v * .2, r[1] + .012 - .045 * (1 - v)))(rond(u, .112 - .046 * v, .128 - .056 * v, 2.2)), 26, 8, lambda u, v, P: uni('nylon', 2, 1)(u, v)); return p
+    p = Piece(); p.nappe(lambda u, v: (lambda r: (r[0], -.2 + v * .24, r[1] + .012 - .135 * (1 - v)**1.5))(rond(u, .066 + .066 * (1 - v)**1.5, .072 + .125 * (1 - v)**1.5, 2.2)), 26, 12, lambda u, v, P: uni('nylon', 2, 1)(u, v)); return p
 PEAU = hexa('d8a284')
 def visage():
     import tete; (peau, gl, gr), rg = tete.tete(); v, F, lev = peau; v = v.copy(); garde = [q for q in F if v[q, 2].mean() > .035 and abs(v[q, 0]).max() < .1 and v[q, 1].min() > -.045]; p = Piece()
