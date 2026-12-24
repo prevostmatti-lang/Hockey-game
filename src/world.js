@@ -111,22 +111,47 @@ function iceTexture() {
   return t;
 }
 
+/** Réunit les marquages peints sur la glace en un seul objet, dessinés dans leur ordre d'ajout. */
+function mergeLines(scene, first) {
+  const v = [];
+  const c = [];
+  for (const m of scene.children.slice(first)) {
+    m.updateMatrix();
+    const g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrix);
+    const A = g.attributes.position;
+    const k = m.material.opacity; // zone du gardien : bleu fondu dans la glace
+    for (let i = 0; i < A.count; i++) {
+      v.push(A.getX(i), 0.004, A.getZ(i));
+      for (const ch of ['r', 'g', 'b']) c.push(m.material.color[ch] * k + (1 - k) * 0.85);
+    }
+    scene.remove(m);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+  const lines = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false, ...decal(5) }));
+  lines.renderOrder = -2; // au-dessus du logo, sous les ombres
+  scene.add(lines);
+}
+
 function buildRink(scene) {
   const outline = rinkOutline(12);
   const shape = new THREE.Shape(outline.map((p) => new THREE.Vector2(p.x, -p.z)));
-  // Glace légèrement translucide : on devine dessous le reflet des bandes, des buts et des joueurs.
-  const ice = new THREE.Mesh(new THREE.ShapeGeometry(shape), std(0xffffff, { roughness: 0.3, map: iceTexture(), transparent: true, opacity: 0.84 }));
+  // Glace : une seule couche opaque (rapide). La texture répète les rayures ; une « lightmap » étirée sur
+  // toute la patinoire ajoute les halos des projecteurs et le reflet des bandes.
+  const iceGeo = new THREE.ShapeGeometry(shape);
+  const P = iceGeo.attributes.position;
+  const uv = new Float32Array(P.count * 2);
+  for (let k = 0; k < P.count; k++) uv.set([P.getX(k) / W + 0.5, P.getY(k) / L + 0.5], k * 2);
+  iceGeo.setAttribute('uv1', new THREE.BufferAttribute(uv, 2));
+  const glow = iceGlow(outline);
+  glow.channel = 1;
+  const ice = new THREE.Mesh(iceGeo, new THREE.MeshLambertMaterial({ color: 0xe9eff5, map: iceTexture(), lightMap: glow, lightMapIntensity: 1 }));
   ice.rotation.x = -Math.PI / 2;
   ice.receiveShadow = true;
-  ice.renderOrder = -5;
   scene.add(ice);
-  // Le béton blanc sous la glace, qui la rend lumineuse.
-  const under = new THREE.Mesh(new THREE.PlaneGeometry(W + 8, L + 8), new THREE.MeshBasicMaterial({ color: 0xf4f9ff, toneMapped: false }));
-  under.rotation.x = -Math.PI / 2;
-  under.position.y = -3.2;
-  scene.add(under);
-  addIceGlow(scene);
 
+  const first = scene.children.length;
   // Lignes
   scene.add(flat(new THREE.PlaneGeometry(W, 0.3), 0xd7263d, 0, 0));
   for (const z of [-7.5, 7.5]) scene.add(flat(new THREE.PlaneGeometry(W, 0.3), 0x1f4fd6, 0, z));
@@ -143,6 +168,8 @@ function buildRink(scene) {
   for (const [z, start] of [[26, Math.PI], [-26, 0]]) {
     scene.add(flat(new THREE.CircleGeometry(1.8, 32, start, Math.PI), 0x8ec5ff, 0, z, 0.006, { transparent: true, opacity: 0.8 }));
   }
+
+  mergeLines(scene, first);
 
   // Bandes : panneau blanc, plinthe jaune, main courante bleue ; au-dessus, vitres et montants d'acier.
   const boards = new THREE.Group();
@@ -188,12 +215,6 @@ function buildRink(scene) {
   mergeStatic(boards, { receive: true });
   scene.add(boards);
   scene.add(new THREE.Mesh(joinPositions(glassGeo), new THREE.MeshStandardMaterial({ color: 0xbfe0ff, transparent: true, opacity: 0.13, roughness: 0.05, metalness: 0.1, depthWrite: false })));
-  // Reflet des bandes sous la glace
-  const mirror = new THREE.Group();
-  mirror.add(new THREE.Mesh(boards.children[0].geometry, vcMat()));
-  mirror.scale.y = -1;
-  mirror.position.y = -0.01;
-  scene.add(mirror);
   buildArena(scene);
   addLogos(scene);
 }
@@ -215,31 +236,82 @@ function joinPositions(list) {
   return out;
 }
 
-/** Halos des projecteurs sur la glace : ils donnent le brillant d'une glace fraîchement lissée. */
-function addIceGlow(scene) {
+/** Lumière de la glace : halos des projecteurs et reflet flou des bandes, peints une fois pour toutes. */
+function iceGlow(outline) {
   const c = document.createElement('canvas');
   c.width = 256;
-  c.height = 512;
+  c.height = 592;
   const g = c.getContext('2d');
+  const k = c.width / W;
+  g.fillStyle = '#6f7780';
+  g.fillRect(0, 0, c.width, c.height);
+  // reflet : la glace est plus sombre et bleutée au pied des bandes, avec un liseré jaune
+  g.lineJoin = 'round';
+  for (const [w, col] of [[3.4, 'rgba(70,92,125,0.10)'], [2.6, 'rgba(70,92,125,0.12)'], [1.9, 'rgba(70,92,125,0.14)'], [0.55, 'rgba(214,170,40,0.5)']]) {
+    g.beginPath();
+    outline.forEach((q, n) => g[n ? 'lineTo' : 'moveTo']((q.x + W / 2) * k, (q.z + L / 2) * k));
+    g.closePath();
+    g.lineWidth = w * 2 * k;
+    g.strokeStyle = col;
+    g.stroke();
+  }
   for (const x of [52, 128, 204]) {
-    for (let y = 40; y < 512; y += 72) {
-      const r = g.createRadialGradient(0, 0, 0, 0, 0, 30);
-      r.addColorStop(0, 'rgba(255,255,255,0.75)');
+    for (let y = 36; y < c.height; y += 74) {
+      const r = g.createRadialGradient(0, 0, 0, 0, 0, 34);
+      r.addColorStop(0, 'rgba(255,255,255,0.55)');
       r.addColorStop(1, 'rgba(255,255,255,0)');
       g.save();
       g.translate(x, y);
-      g.scale(0.55, 1.15);
+      g.scale(0.6, 1.1);
       g.fillStyle = r;
-      g.fillRect(-30, -30, 60, 60);
+      g.fillRect(-34, -34, 68, 68);
       g.restore();
     }
   }
   const tex = new THREE.CanvasTexture(c);
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(W - 3, L - 4), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.55, ...decal(3) }));
-  m.rotation.x = -Math.PI / 2;
-  m.position.y = 0.003;
-  m.renderOrder = -4;
-  scene.add(m);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Public peint : une bande de sièges et de spectateurs, posée sur chaque rang éloigné (2 triangles par rang). */
+function crowdMat(seed) {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 128;
+  const g = c.getContext('2d');
+  let r = seed;
+  const rnd = () => ((r = (r * 16807) % 2147483647) & 0xffff) / 65536;
+  const coats = ['#1e55c8', '#24489a', '#12264d', '#2b303b', '#3a3f4a', '#59657a', '#c9ced6', '#7d2f35', '#c79a1c', '#3d5a4a'];
+  const skins = ['#f1cba8', '#e6b98e', '#d0a075', '#a87449', '#7c5234'];
+  const n = 26; // 16 m de large, un siège tous les 62 cm
+  const w = c.width / n;
+  for (let i = 0; i < n; i++) {
+    if (i % 13 === 0) continue; // escalier
+    const x = (i + 0.5) * w;
+    g.fillStyle = '#1b469f';
+    g.fillRect(x - w * 0.4, 64, w * 0.8, 64);
+    if (rnd() < 0.24) continue;
+    const y = 4 + rnd() * 12;
+    g.fillStyle = coats[(rnd() * coats.length) | 0];
+    g.beginPath();
+    g.ellipse(x, y + 74, w * 0.4, 40, 0, Math.PI, 0);
+    g.lineTo(x + w * 0.4, 128);
+    g.lineTo(x - w * 0.4, 128);
+    g.fill();
+    g.fillStyle = skins[(rnd() * skins.length) | 0];
+    g.beginPath();
+    g.ellipse(x, y + 20, w * 0.23, 14, 0, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = rnd() < 0.4 ? coats[(rnd() * coats.length) | 0] : ['#2a1c12', '#5b3a1e', '#c9a25a', '#15151a'][(rnd() * 4) | 0];
+    g.beginPath();
+    g.ellipse(x, y + 14, w * 0.245, 11, 0, Math.PI, 0);
+    g.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.anisotropy = 2;
+  return new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide });
 }
 
 /** Panneau lumineux (écran central, bandeaux) : du texte sur fond sombre, qui éclaire tout seul. */
@@ -277,6 +349,7 @@ function buildArena(scene) {
   };
   const seats = [];
   const crowd = [];
+  const strips = [];
   const TREAD = 0.85;
   const tiers = [
     { rows: 9, y: 1.0, rise: 0.42, inset: 1.5 },
@@ -300,6 +373,10 @@ function buildArena(scene) {
         const thick = t === tiers[0] ? h : t.rise + 0.3;
         if (side.x) box(TREAD, thick, len, at, h - thick / 2, 0, r % 2 ? concrete : step);
         else box(len, thick, TREAD, 0, h - thick / 2, at, r % 2 ? concrete : step);
+        if (t !== tiers[0] || r > 1) {
+          strips.push({ side, at: at + side.dir * 0.05, h, len, k: (r + (side.x ? 1 : 0)) % 3 });
+          continue;
+        }
         const n = Math.floor(len / 0.62);
         for (let i = 0; i < n; i++) {
           const u = -len / 2 + (i + 0.5) * (len / n);
@@ -343,7 +420,33 @@ function buildArena(scene) {
   mergeStatic(solid, { receive: false });
   scene.add(solid);
 
-  // Sièges, bustes et têtes (instances)
+  // Rangs peints : une seule géométrie par texture, légèrement inclinée vers la glace.
+  [11, 222, 3333].forEach((seed, k) => {
+    const v = [];
+    const t2 = [];
+    const nn = [];
+    for (const q of strips.filter((x) => x.k === k)) {
+      const a = -q.len / 2;
+      const b = q.len / 2;
+      const o = q.at * 0.37 + k; // décale les gens d'un rang à l'autre
+      const rep = q.len / 16;
+      const low = q.at;
+      const top = q.at + q.side.dir * 0.12;
+      const V = (u, y, d) => (q.side.x ? [d, y, u] : [u, y, d]);
+      const quad = [[a, 0, 0], [b, rep, 0], [b, rep, 1], [a, 0, 0], [b, rep, 1], [a, 0, 1]];
+      for (const [u, tx, ty] of quad) {
+        v.push(...V(u, q.h + ty * 1.0, ty ? top : low));
+        t2.push(tx + o, ty);
+        nn.push(...(q.side.x ? [-q.side.dir * 0.5, 0.86, 0] : [0, 0.86, -q.side.dir * 0.5]));
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(t2, 2));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3));
+    scene.add(new THREE.Mesh(geo, crowdMat(seed)));
+  });
+  // Sièges, bustes et têtes des premiers rangs et des bancs (instances)
   const m4 = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
@@ -460,6 +563,7 @@ function addLogos(scene) {
     new THREE.MeshBasicMaterial({ map: iceTex, transparent: true, opacity: 0.55, depthWrite: false, ...decal(2) }),
   );
   iceLogo.rotation.x = -Math.PI / 2;
+  iceLogo.renderOrder = -3;
   iceLogo.position.y = 0.002; // sous les lignes (0,004)
   scene.add(iceLogo);
 
@@ -669,29 +773,193 @@ export const STICK_PUCK = new THREE.Vector3(
   STICK_HEEL.z + STICK_U.y * 0.14 + STICK_N.y * 0.065,
 );
 
+/** Crosse, avec son pivot à la main du haut : la tourner fait balayer la palette, comme en vrai. */
 function makeStick({ hand = 'R', goalie = false } = {}) {
   const L = goalie ? 0.38 : STICK.L;
   const H = goalie ? 0.09 : STICK.H;
-  const mat = std(goalie ? 0x8b5a2b : 0x1f2430, { roughness: 0.5 });
-  const tapeMat = std(0xf2f2f2, { roughness: 0.95 });
-  const g = new THREE.Group();
-  g.name = 'stick';
+  const mat = std(goalie ? 0x8b5a2b : 0x1f2430);
+  const tapeMat = std(0xf2f2f2);
+  const inner = new THREE.Group();
   const blade = new THREE.Group();
   blade.add(new THREE.Mesh(bladeGeometry(L, H, STICK.T, STICK.hook), mat));
   blade.add(new THREE.Mesh(tapeGeometry(L, H, STICK.T, STICK.hook), tapeMat));
   blade.position.copy(STICK_HEEL);
   alongX(blade, STICK_U.x, STICK_U.y);
-  g.add(blade);
+  inner.add(blade);
   // Le manche part du haut du talon (hosel) et monte jusqu'aux mains, dans le plan de la palette.
   const hosel = new THREE.Vector3(STICK_HEEL.x - STICK_U.x * 0.008, H * 1.55, STICK_HEEL.z - STICK_U.y * 0.008);
   const dir = new THREE.Vector3().subVectors(STICK_HANDS, hosel).normalize();
   const butt = STICK_HANDS.clone().addScaledVector(dir, 0.12);
-  g.add(shaftBetween(hosel, butt, mat, STICK.shaftW, STICK.shaftD));
+  inner.add(shaftBetween(hosel, butt, mat, STICK.shaftW, STICK.shaftD));
+  if (goalie) inner.add(shaftBetween(hosel, hosel.clone().addScaledVector(dir, 0.55), mat, 0.09, 0.03)); // partie large du manche
   // Ruban au bout du manche (le « pommeau »)
   const knob = shaftBetween(butt.clone().addScaledVector(dir, -0.08), butt.clone().addScaledVector(dir, 0.01), tapeMat, STICK.shaftW + 0.006, STICK.shaftD + 0.006);
-  g.add(knob);
-  if (hand === 'L') g.scale.x = -1;
-  return g;
+  inner.position.copy(STICK_HANDS).negate();
+  const pivot = new THREE.Group();
+  pivot.name = 'stick';
+  pivot.rotation.order = 'YXZ';
+  pivot.position.copy(STICK_HANDS);
+  pivot.add(inner);
+  mergeStatic(inner, { cast: true });
+  inner.add(knob);
+  pivot.userData.knob = knob;
+  if (hand === 'L') {
+    const m = new THREE.Group();
+    m.scale.x = -1;
+    m.add(pivot);
+    m.userData = { pivot, knob };
+    return m;
+  }
+  pivot.userData.pivot = pivot;
+  return pivot;
+}
+
+// ---------- gestes ----------
+const ARM = { up: 0.31, fore: 0.33 };
+// Palette au repos, vue depuis la main du haut : direction et distance sur la glace.
+const REST = { a: Math.atan2(STICK_PUCK.x - STICK_HANDS.x, STICK_PUCK.z - STICK_HANDS.z), r: Math.hypot(STICK_PUCK.x - STICK_HANDS.x, STICK_PUCK.z - STICK_HANDS.z) };
+
+/** Valeurs animées : chacune rejoint sa cible par un ressort amorti, donc jamais d'à-coup. */
+function newPose() {
+  return { swing: 0, dx: 0, dz: 0, lift: 0, twist: 0, bend: 0, side: 0, knees: 0, v: {} };
+}
+function spring(P, key, target, w, dt) {
+  // ressort critique, résolu exactement : stable même si une image dure longtemps
+  const x = P[key] - target;
+  const v = P.v[key] || 0;
+  const e = Math.exp(-w * dt);
+  const k = (v + w * x) * dt;
+  P[key] = target + (x + k) * e;
+  P.v[key] = (v - w * k) * e;
+}
+
+/**
+ * Geste de la crosse et du buste. `m` vient de la simulation, dans le repère du joueur (droitier) :
+ *   puck  : { x, z } position du palet s'il est à portée (porté, ou qui arrive) ;
+ *   load  : 0..1, armé du tir ;
+ *   strike: { t, aim, shot, power, high } geste en cours (t = secondes depuis la frappe).
+ */
+function gesture(P, m, dt) {
+  let swing = 0;
+  let dx = 0;
+  let dz = 0;
+  let lift = 0;
+  let twist = 0;
+  let bend = 0;
+  let sideLean = 0;
+  let knees = 0;
+  let w = 16;
+  const k = m && m.strike;
+  if (k && k.t < (k.shot ? 0.62 : 0.42)) {
+    // Frappe puis accompagnement : la palette balaie vers la cible, finit haute sur un tir levé, et
+    // le buste tourne avec elle ; ensuite tout revient en place.
+    const T = k.shot ? 0.62 : 0.42;
+    const u = k.t / T;
+    const out = u < 0.5 ? 1 : 1 - (u - 0.5) * 2;
+    const reach = Math.max(-1.1, Math.min(1.9, k.aim - REST.a + 0.3));
+    const amp = k.shot ? 0.8 + 0.2 * k.power : 0.7;
+    swing = reach * amp * out;
+    dz = 0.16 * out;
+    lift = (k.shot ? (k.high ? 0.75 : 0.32) : 0.14) * out * Math.min(1, u * 3);
+    twist = Math.max(-0.7, Math.min(0.7, k.aim * 0.5 + 0.28)) * out;
+    bend = (k.shot ? 0.16 : 0.06) * out;
+    knees = 0.05 * out;
+    w = k.t < 0.1 ? 42 : 17;
+  } else if (m && m.puck) {
+    // La palette va là où est le palet : dribble, armé, bras tendus vers une passe qui arrive.
+    const px = m.puck.x - STICK_HANDS.x;
+    const pz = m.puck.z - STICK_HANDS.z;
+    const d = Math.hypot(px, pz) || 1;
+    swing = Math.max(-1.5, Math.min(1.6, Math.atan2(px, pz) - REST.a));
+    const slide = Math.max(-0.28, Math.min(0.42, d - REST.r));
+    dx = (px / d) * slide;
+    dz = (pz / d) * slide;
+    twist = swing * 0.3 - 0.45 * m.load;
+    bend = 0.1 * Math.max(0, slide) + 0.12 * m.load;
+    sideLean = -0.1 * m.load;
+    knees = 0.09 * m.load;
+    w = m.carry ? 38 : 15;
+  }
+  spring(P, 'swing', swing, w, dt);
+  spring(P, 'dx', dx, w, dt);
+  spring(P, 'dz', dz, w, dt);
+  spring(P, 'lift', lift, w, dt);
+  spring(P, 'twist', twist, Math.min(w, 20), dt);
+  spring(P, 'bend', bend, 12, dt);
+  spring(P, 'side', sideLean, 12, dt);
+  spring(P, 'knees', knees, 12, dt);
+}
+function applyStick(pivot, P) {
+  pivot.position.set(STICK_HANDS.x + P.dx, STICK_HANDS.y, STICK_HANDS.z + P.dz);
+  // lever : on tourne autour de l'axe horizontal perpendiculaire au manche
+  LIFT_Q.setFromAxisAngle(LIFT_AXIS, -P.lift);
+  pivot.quaternion.setFromAxisAngle(UP, P.swing).multiply(LIFT_Q);
+}
+const UP = new THREE.Vector3(0, 1, 0);
+const DOWN = new THREE.Vector3(0, -1, 0);
+const LIFT_AXIS = new THREE.Vector3(Math.cos(REST.a), 0, -Math.sin(REST.a));
+const LIFT_Q = new THREE.Quaternion();
+const V1 = new THREE.Vector3();
+const V2 = new THREE.Vector3();
+const V3 = new THREE.Vector3();
+const V4 = new THREE.Vector3();
+const HAND_LOW = STICK_HANDS.clone().lerp(new THREE.Vector3(STICK_HEEL.x, 0.1, STICK_HEEL.z), 0.4).sub(STICK_HANDS);
+
+/** Place un bras entre l'épaule et la main (coude vers l'extérieur et vers le bas). */
+function poseArm(arm, shoulder, hand) {
+  V3.subVectors(hand, shoulder);
+  const d = Math.max(0.12, V3.length());
+  V3.normalize();
+  const full = ARM.up + ARM.fore;
+  const st = Math.max(1, d / (full * 0.985)); // bras tendu à fond : l'épaule suit
+  const a = ARM.up * st;
+  const b = ARM.fore * st;
+  const c = Math.max(-1, Math.min(1, (a * a + d * d - b * b) / (2 * a * d)));
+  V4.set(arm.sx * 0.8, -0.45, -0.5);
+  V4.addScaledVector(V3, -V4.dot(V3)).normalize();
+  const el = V1.copy(shoulder).addScaledVector(V3, a * c).addScaledVector(V4, a * Math.sqrt(1 - c * c));
+  arm.up.position.copy(shoulder);
+  arm.up.quaternion.setFromUnitVectors(DOWN, V2.subVectors(el, shoulder).normalize());
+  arm.up.scale.y = st;
+  arm.fore.position.copy(el);
+  arm.fore.quaternion.setFromUnitVectors(DOWN, V2.subVectors(hand, el).normalize());
+  arm.fore.scale.y = st;
+}
+const SH = new THREE.Vector3();
+const HD = new THREE.Vector3();
+function poseUpper(an) {
+  const P = an.pose;
+  an.upper.rotation.set(an.tilt + P.bend, P.twist, P.side, 'YXZ');
+  an.upper.updateMatrix();
+  applyStick(an.stick, P);
+  for (const arm of an.arms) {
+    SH.set(0.28 * arm.sx, 0.5, 0).applyMatrix4(an.upper.matrix);
+    if (arm.sx > 0) HD.copy(an.stick.position);
+    else HD.copy(HAND_LOW).applyQuaternion(an.stick.quaternion).add(an.stick.position);
+    if (an.goalie && arm.sx > 0) HD.set(0.46, 0.96, 0.36); // la mitaine est libre
+    poseArm(arm, SH, HD);
+  }
+}
+
+// ---------- foulée ----------
+// Trajet du patin sur un cycle (10 points, lissés) : il glisse sous le corps, pousse en diagonale
+// jusqu'à la jambe tendue, puis revient au ras de la glace. x : écart, z : avant/arrière, y : hauteur.
+const GAIT = {
+  x: [0.09, 0.08, 0.08, 0.1, 0.15, 0.25, 0.4, 0.5, 0.38, 0.18],
+  z: [0.13, 0.11, 0.08, 0.05, 0.0, -0.1, -0.24, -0.33, -0.3, -0.05],
+  y: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.012, 0.055, 0.045],
+};
+/** Courbe fermée passant par tous les points, sans cassure (Catmull-Rom). */
+function loop(k, u) {
+  const n = k.length;
+  const f = (u - Math.floor(u)) * n;
+  const i = Math.floor(f) % n;
+  const t = f - Math.floor(f);
+  const a = k[(i + n - 1) % n];
+  const b = k[i];
+  const c = k[(i + 1) % n];
+  const d = k[(i + 2) % n];
+  return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
 }
 
 // Matériaux partagés (une seule copie pour tous les joueurs : plus léger sur téléphone).
@@ -732,7 +1000,7 @@ function backNumber(num) {
 
 /** Matériau unique des joueurs et du décor : la couleur est dans les sommets. */
 let VC = null;
-const vcMat = () => VC || (VC = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0 }));
+const vcMat = () => VC || (VC = new THREE.MeshLambertMaterial({ vertexColors: true }));
 
 /**
  * Fusionne toutes les pièces opaques d'un groupe (sous-groupes fixes compris) en UN seul objet, la
@@ -888,7 +1156,6 @@ function makePlayer({ team, num, goalie, hand = 'R', me = false }) {
   const upper = new THREE.Group();
   upper.position.set(0, LEG.hipY + 0.03, -0.1);
   upper.rotation.x = tilt;
-  body.add(upper);
   const pelvis = at(upper, ball(0.2, trim, 14, 10), 0, 0, 0);
   pelvis.scale.set(1.25, 0.8, 1);
   const torso = at(upper, new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.26, 5, 16), jersey), 0, 0.3, 0);
@@ -930,43 +1197,43 @@ function makePlayer({ team, num, goalie, hand = 'R', me = false }) {
   back.rotation.x = -0.06;
   at(upper, back, 0, 0.34, goalie ? -0.262 : -0.222);
 
-  // --- Bras : de l'épaule à la main, coudes écartés, les deux mains sur la crosse
-  const arms = new THREE.Group();
-  const top = STICK_HANDS.clone(); // main du haut (droitier : main gauche, côté +x)
-  const lowHand = top.clone().lerp(new THREE.Vector3(STICK_HEEL.x, 0.1, STICK_HEEL.z), 0.4); // main du bas, sur le manche
-  const shY = LEG.hipY + 0.03 + 0.5 * Math.cos(tilt);
-  const shZ = -0.1 + 0.5 * Math.sin(tilt);
-  for (const [sx, hnd, el] of [
-    [1, top, new THREE.Vector3(0.44, shY - 0.2, shZ - 0.03)],
-    [-1, lowHand, new THREE.Vector3(-0.34, shY - 0.27, shZ + 0.13)],
-  ]) {
-    const sh = new THREE.Vector3(0.29 * sx, shY, shZ);
-    arms.add(rod(sh, el, 0.082, jersey));
-    at(arms, ball(0.088, jersey), el.x, el.y, el.z); // coudière
-    arms.add(rod(el, hnd, 0.068, jersey));
-    arms.add(rod(el.clone().lerp(hnd, 0.3), el.clone().lerp(hnd, 0.45), 0.075, white));
-    // gant : manchette et paume
-    arms.add(rod(el.clone().lerp(hnd, 0.62), el.clone().lerp(hnd, 0.92), 0.08, goalie ? white : trim));
-    at(arms, ball(0.075, goalie ? white : dark), hnd.x, hnd.y, hnd.z).scale.set(1, 1.15, 1);
-  }
-  if (goalie) {
-    at(arms, new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.36, 0.05), white), lowHand.x - 0.02, lowHand.y + 0.08, lowHand.z + 0.09); // bouclier
-    const catcher = at(arms, ball(0.17, white, 14, 10), 0.46, 0.98, 0.36);
-    catcher.scale.set(1, 1.1, 0.5);
-    at(arms, new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.025, 6, 14), jersey), 0.46, 0.98, 0.42);
-  }
-  if (hand === 'L') arms.scale.x = -1;
-  body.add(arms);
+  // --- Bras : bras et avant-bras articulés ; les mains tiennent la crosse, qui suit le palet.
+  // Tout est construit pour un droitier ; un gaucher est le miroir (le numéro, lui, reste lisible).
+  const rig = new THREE.Group();
+  const side = hand === 'L' ? -1 : 1;
+  rig.scale.x = side;
+  body.add(rig);
+  rig.add(upper);
+  back.scale.x = side;
+  const arms = [1, -1].map((sx) => {
+    const up = new THREE.Group();
+    at(up, cyl(0.088, 0.076, ARM.up, jersey), 0, -ARM.up / 2, 0);
+    at(up, ball(0.085, jersey), 0, -ARM.up, 0); // coudière
+    const fore = new THREE.Group();
+    at(fore, cyl(0.076, 0.062, ARM.fore * 0.6, jersey), 0, -ARM.fore * 0.3, 0);
+    at(fore, cyl(0.079, 0.074, 0.05, white), 0, -ARM.fore * 0.32, 0);
+    at(fore, cyl(0.068, 0.088, ARM.fore * 0.42, goalie ? white : trim), 0, -ARM.fore * 0.72, 0); // manchette du gant
+    at(fore, ball(0.075, goalie ? white : dark), 0, -ARM.fore, 0).scale.set(1, 1.15, 1);
+    if (goalie && sx < 0) at(fore, new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.36, 0.05), white), 0, -ARM.fore * 0.8, 0.09); // bouclier
+    if (goalie && sx > 0) {
+      at(fore, ball(0.16, white, 12, 9), 0.04, -ARM.fore, 0.04).scale.set(1, 1.1, 0.55);
+      at(fore, new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.022, 5, 12), jersey), 0.04, -ARM.fore, 0.1);
+    }
+    for (const q of [up, fore]) {
+      mergeStatic(q, { cast: false });
+      rig.add(q);
+    }
+    return { up, fore, sx };
+  });
 
-  // Une pièce par membre (plus la crosse) : léger, et les jambes restent articulées.
+  // Une pièce par membre (plus la crosse) : léger, et tout reste articulé.
   for (const leg of legs) {
     leg.knee.userData.keep = leg.ankle.userData.keep = leg.hip.userData.keep = true;
-    for (const part of [leg.ankle, leg.knee, leg.hip]) mergeStatic(part, { cast: true });
+    for (const part of [leg.ankle, leg.knee, leg.hip]) mergeStatic(part, { cast: part !== leg.ankle });
   }
-  mergeStatic(body, { cast: true });
-  const stick = makeStick({ hand, goalie });
-  stick.traverse((o) => (o.castShadow = o.isMesh));
-  body.add(stick);
+  mergeStatic(upper, { cast: true });
+  const stick = makeStick({ hand: 'R', goalie });
+  rig.add(stick);
   if (goalie) g.scale.set(1.12, 1.04, 1.12);
 
   // Ombre douce sous le joueur
@@ -977,7 +1244,7 @@ function makePlayer({ team, num, goalie, hand = 'R', me = false }) {
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = 0.006;
   g.add(shadow);
-  g.userData.anim = { body, legs, stick, goalie, phase: Math.random() * 6, last: null };
+  g.userData.anim = { body, rig, upper, arms, side, tilt, legs, stick, goalie, pose: newPose(), phase: Math.random() * 6, last: null };
 
   if (num != null) {
     const label = numberSprite(num, me ? '#e0a800' : team ? '#1e66f5' : '#e5484d');
@@ -991,75 +1258,106 @@ function makePlayer({ team, num, goalie, hand = 'R', me = false }) {
 /** Ma crosse : la même que celle des autres joueurs, portée par mon corps (pas collée à la caméra). */
 /**
  * Animation d'un patineur d'après sa vitesse réelle. `motion` (facultatif) vient de la simulation :
- * { vx, vz, stun }. Il se penche vers l'intérieur des virages (comme un vélo : l'angle dépend de la
- * force latérale), se redresse en freinant, pousse quand il accélère et laisse glisser ses patins sinon.
- * Renvoie l'intensité du dérapage (0..1), pour la neige soulevée par les lames.
+ * { vx, vz, t, stun, puck, carry, load, strike }. `t` est l'horloge de la simulation : au ralenti, les
+ * gestes ralentissent aussi. Renvoie l'intensité du dérapage (0..1), pour la neige des lames.
  */
 function animateTo(mesh, x, z, motion = null) {
   const an = mesh.userData.anim;
   const now = performance.now();
   let skid = 0;
   if (an && an.last) {
-    const dt = Math.max(0.001, (now - an.last.t) / 1000);
-    const vx = motion ? motion.vx : (x - an.last.x) / dt;
-    const vz = motion ? motion.vz : (z - an.last.z) / dt;
+    const real = Math.max(0.001, (now - an.last.t) / 1000);
+    const dt = Math.min(0.05, motion && motion.t !== undefined ? Math.max(0, motion.t - (an.last.st ?? motion.t)) : real);
+    const step = Math.max(1e-3, dt);
+    const vx = motion ? motion.vx : (x - an.last.x) / real;
+    const vz = motion ? motion.vz : (z - an.last.z) / real;
+    gesture(an.pose, motion, dt);
     if (an.butterfly) {
-      // Gardien en papillon : à genoux, jambières à plat sur la glace vers l'extérieur, buste droit.
+      // Gardien en papillon : il descend à genoux, jambières à plat sur la glace, buste droit.
+      const f = 1 - Math.exp(-dt * 16);
       for (const leg of an.legs) {
-        leg.hip.rotation.set(-0.35, 0, leg.side * 0.35);
-        leg.knee.rotation.set(0.35, 0, leg.side * 1.05);
-        leg.ankle.rotation.set(0, 0, 0);
+        const m = (r, a, b, c) => r.set(r.x + (a - r.x) * f, 0, r.z + (c - r.z) * f);
+        m(leg.hip.rotation, -0.35, 0, leg.side * 0.35);
+        m(leg.knee.rotation, 0.35, 0, leg.side * 1.05);
+        m(leg.ankle.rotation, 0, 0, 0);
       }
       an.body.rotation.set(-0.05, 0, 0);
-      an.body.position.set(0, -0.32, 0);
-      an.stick.position.y = 0.32;
+      an.body.position.x = 0;
+      an.body.position.y += (-0.32 - an.body.position.y) * f;
+      poseUpper(an);
+      an.stick.position.y -= an.body.position.y;
     } else {
-      const f = Math.min(1, dt * 8);
+      const f = 1 - Math.exp(-dt * 9);
       const px = an.vx ?? vx;
       const pz = an.vz ?? vz;
       an.vx = px + (vx - px) * f;
       an.vz = pz + (vz - pz) * f;
       // Accélération ressentie, dans le repère du corps (avant / vers la gauche).
       const yaw = mesh.rotation.y;
-      const ax = (an.vx - px) / dt;
-      const az = (an.vz - pz) / dt;
-      const g = Math.min(1, dt * 7);
+      const ax = (an.vx - px) / step;
+      const az = (an.vz - pz) / step;
+      const g = 1 - Math.exp(-dt * 6);
       const lim = (v) => Math.max(-12, Math.min(12, v));
       an.along = (an.along || 0) + (lim(ax * Math.sin(yaw) + az * Math.cos(yaw)) - (an.along || 0)) * g;
       an.left = (an.left || 0) + (lim(ax * Math.cos(yaw) - az * Math.sin(yaw)) - (an.left || 0)) * g;
       const v = Math.hypot(an.vx, an.vz);
-      const k = Math.min(1, v / 4.5);
-      // Pousse-t-il, ou se laisse-t-il glisser ?
-      an.push = (an.push ?? 1) + ((an.along > -0.6 ? 1 : 0) - (an.push ?? 1)) * g;
+      const fore = Math.sin(yaw) * an.vx + Math.cos(yaw) * an.vz;
+      const k = Math.min(1, v / 3.6);
+      // Pousse-t-il, ou se laisse-t-il glisser ? Transition progressive entre les deux.
+      const pushing = Math.max(0, Math.min(1, (an.along + 1.1) / 0.8));
+      an.push = (an.push ?? 1) + (pushing - (an.push ?? 1)) * (1 - Math.exp(-dt * 4));
       const s = k * an.push;
-      // Foulée de patinage : pendant qu'une jambe fléchie glisse sous le corps, l'autre pousse en
-      // diagonale, loin derrière et sur le côté, puis revient au ras de la glace.
-      an.phase += dt * (2.2 + 0.95 * v) * (0.2 + 0.8 * an.push);
       const lean = Math.max(-0.5, Math.min(0.5, an.left / 9.81));
-      const back = Math.sin(yaw) * an.vx + Math.cos(yaw) * an.vz < -0.4; // à reculons : petites godilles
-      const reach = (back ? 0.5 : 1) * s;
+      an.backw = (an.backw || 0) + ((fore < -0.4 ? 1 : 0) - (an.backw || 0)) * (1 - Math.exp(-dt * 6));
+      // Cadence : départ en petites foulées rapides, puis longues foulées quand la vitesse est prise.
+      an.phase += dt * (0.75 + 0.11 * v + 0.05 * Math.max(0, an.along)) * (0.15 + 0.85 * an.push);
+      const sway = Math.cos((an.phase - 0.12) * Math.PI * 2) * s; // le poids passe d'une jambe à l'autre
+      const drop = 0.035 * k + 0.02 * s + an.pose.knees + 0.05 * Math.abs(lean);
+      const cross = Math.max(0, Math.min(1, (Math.abs(lean) - 0.16) * 4)) * (1 - an.backw);
       for (let i = 0; i < 2; i++) {
         const leg = an.legs[i];
-        const c = an.phase + i * Math.PI;
-        const push = Math.max(0, Math.sin(c)); // 0 = glisse, 1 = jambe tendue
-        const ret = push > 0 && Math.cos(c) < 0 ? 1 : 0; // retour de la jambe : le patin se soulève
-        // virage : la jambe extérieure s'écarte pour tenir la courbe
-        const outer = Math.max(0, -leg.side * lean) * 0.35;
-        const x = leg.side * (0.17 - 0.07 * (1 - push) * s + 0.34 * push * reach + outer);
-        const zf = back ? 0.05 + 0.12 * push * s : 0.05 - 0.42 * push * reach;
-        poseLeg(leg, x, ret * push * 0.07 * reach, zf + (i ? 0.05 : -0.05) * (1 - s));
+        const u = an.phase + i * 0.5;
+        const amp = s * (1 - 0.65 * an.backw);
+        const glide = 0.5 + 0.5 * Math.cos(2 * Math.PI * (u - 0.1));
+        let gx = loop(GAIT.x, u);
+        // virage appuyé : la jambe extérieure croise devant l'autre (pas croisés)
+        if (leg.side * lean < 0) gx -= 0.3 * cross * glide;
+        const px0 = leg.side * (0.17 + 0.03 * k);
+        const pz0 = 0.03 + leg.side * 0.05 * (1 - k);
+        const zf = loop(GAIT.z, u);
+        const tz = zf + (0.06 + 0.1 * Math.sin(2 * Math.PI * u) - zf) * an.backw;
+        leg.hip.position.set(leg.side * 0.13 + 0.05 * sway, LEG.hipY - drop, -0.1);
+        poseLeg(leg, px0 + (leg.side * gx - px0) * amp, Math.max(0, loop(GAIT.y, u)) * amp, pz0 + (tz - pz0) * amp);
       }
-      const sway = Math.sin(an.phase) * s;
       const stun = motion && motion.stun > 0 ? Math.min(1, motion.stun * 2) : 0;
-      an.body.rotation.x = Math.max(-0.16, Math.min(0.04, an.along * 0.02)) + 0.22 * stun;
-      an.body.rotation.z = 0.05 * sway - lean + 0.2 * stun * Math.sin(now * 0.012);
-      an.body.position.x = 0.05 * sway;
-      an.body.position.y = 0;
-      an.stick.position.y = 0;
+      an.stun = (an.stun || 0) + (stun - (an.stun || 0)) * (1 - Math.exp(-dt * 12));
+      an.body.rotation.x = Math.max(-0.14, Math.min(0.03, an.along * 0.018)) + 0.2 * an.stun;
+      an.body.rotation.z = -lean + 0.16 * an.stun * Math.sin(now * 0.01);
+      an.body.position.set(0, 0, 0);
+      // Le buste accompagne la foulée : il passe au-dessus de la jambe d'appui et tourne un peu.
+      an.upper.position.set((0.05 * sway) * an.side, LEG.hipY + 0.03 - drop, -0.1);
+      const P = an.pose;
+      const keep = [P.twist, P.side, P.bend];
+      P.twist += 0.1 * sway * an.side;
+      P.side += -0.06 * sway * an.side;
+      P.bend += 0.1 * s + 0.05 * k;
+      // sans palet, les bras balancent aussi avec la foulée
+      const free = motion && (motion.carry || motion.strike) ? 0 : 1;
+      const sw = P.swing;
+      const sx = P.dx;
+      P.swing += 0.16 * sway * free * an.side;
+      P.dx += 0.05 * sway * free * an.side;
+      poseUpper(an);
+      [P.twist, P.side, P.bend] = keep;
+      P.swing = sw;
+      P.dx = sx;
       skid = Math.min(1, Math.max(0, Math.abs(an.left) - 5, -an.along - 4) / 4) * (v > 1 ? 1 : 0);
     }
   }
-  if (an) an.last = { x, z, t: now };
+  if (an) {
+    if (!an.last) poseUpper(an);
+    an.last = { x, z, t: now, st: motion ? motion.t : undefined };
+  }
   mesh.position.set(x, 0, z);
   return skid;
 }
@@ -1117,11 +1415,11 @@ function buildMyStick(hand) {
   const grp = new THREE.Group();
   const stick = makeStick({ hand });
   // En vue joueur, le bout du manche est dans ta main : on masque le pommeau, qui serait collé à l'écran.
-  stick.children[2].visible = false;
-  const puck = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.03, 24), std(0x111111, { roughness: 0.4 }));
+  stick.userData.knob.visible = false;
+  const puck = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.03, 20), std(0x111111));
   puck.position.set(STICK_PUCK.x * (hand === 'L' ? -1 : 1), 0.015, STICK_PUCK.z);
   grp.add(stick, puck);
-  grp.userData = { stick, puck };
+  grp.userData = { stick, puck, pose: newPose(), t: null };
   return grp;
 }
 
@@ -1129,7 +1427,7 @@ export function createWorld(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
 
@@ -1141,7 +1439,7 @@ export function createWorld(canvas) {
   const sun = new THREE.DirectionalLight(0xfffaf0, 1.9);
   sun.position.set(5, 22, -7);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(1536, 768);
   Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 15, bottom: -15, near: 5, far: 45 });
   sun.shadow.camera.up.set(1, 0, 0); // la patinoire est longue : l'ombre utilise toute la carte
   sun.shadow.radius = 3;
@@ -1173,7 +1471,6 @@ export function createWorld(canvas) {
   let pickables = [netHit];
   let hfov = 78 * DEG;
   let side = 1; // 1 = palette à droite, -1 = à gauche
-  let stickSwing = null;
   let myStickWanted = false;
   let lookDrop = 0.9; // regard légèrement vers la glace (plus en portrait)
   const raycaster = new THREE.Raycaster();
@@ -1201,22 +1498,35 @@ export function createWorld(canvas) {
   }
   buildMe();
 
-  // Qualité automatique : si l'appareil peine (moins de ~35 images/s pendant 1,5 s), on réduit la
-  // finesse de l'image, puis on coupe les ombres. Le jeu reste fluide avant d'être beau.
-  const quality = { scale: 1, level: 0, slow: 0, last: 0 };
+  // Fluidité d'abord. En automatique, si l'appareil n'atteint pas ~52 images/s pendant 1 s, on allège :
+  // ombres, puis finesse de l'image. Si un palier ne change rien (téléphone bridé à 30 images/s en mode
+  // économie d'énergie), on arrête de dégrader l'image pour rien.
+  const quality = { mode: 'auto', scale: 1, level: 0, slow: 0, last: 0, ms: 16, before: 0, frozen: false };
+  const LEVELS_Q = [{ scale: 1, shadow: true }, { scale: 1, shadow: false }, { scale: 0.78, shadow: false }, { scale: 0.6, shadow: false }];
+  function applyQuality(level) {
+    quality.level = level;
+    quality.scale = LEVELS_Q[level].scale;
+    sun.castShadow = LEVELS_Q[level].shadow;
+    quality.slow = 0;
+    resize();
+  }
   function watchSpeed() {
     const now = performance.now();
     const ms = now - quality.last;
     quality.last = now;
-    if (ms > 250 || quality.level >= 3) return; // onglet en pause, ou déjà au minimum
-    quality.slow = Math.max(0, quality.slow + (ms > 28 ? ms : -2 * ms));
-    if (quality.slow < 1500) return;
-    quality.slow = 0;
-    quality.level += 1;
-    if (quality.level === 2) {
-      sun.castShadow = false;
-    } else quality.scale *= 0.72;
-    resize();
+    if (ms > 250 || ms <= 0) return; // onglet en pause
+    quality.ms += (ms - quality.ms) * 0.04;
+    if (quality.mode !== 'auto' || quality.frozen) return;
+    quality.slow = Math.max(0, quality.slow + (ms > 19.2 ? ms : -1.5 * ms));
+    if (quality.slow < 1000) return;
+    if (quality.before && quality.level >= 2 && quality.ms > quality.before * 0.94) {
+      quality.frozen = true;
+      applyQuality(1);
+      return;
+    }
+    quality.before = quality.ms;
+    if (quality.level < LEVELS_Q.length - 1) applyQuality(quality.level + 1);
+    else quality.frozen = true;
   }
 
   function resize() {
@@ -1224,8 +1534,8 @@ export function createWorld(canvas) {
     const h = window.innerHeight;
     // Grands écrans (tablettes) : on limite le nombre de pixels dessinés pour rester fluide.
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const ratio = w * h * dpr * dpr > 2.6e6 ? Math.max(1, Math.sqrt(2.6e6 / (w * h))) : dpr;
-    renderer.setPixelRatio(Math.max(1, ratio * quality.scale));
+    const ratio = Math.min(dpr, Math.max(1, Math.sqrt(1.5e6 / (w * h))));
+    renderer.setPixelRatio(Math.max(0.8, ratio * quality.scale));
     renderer.setSize(w, h, false);
     const aspect = w / h;
     const portrait = aspect < 1;
@@ -1281,11 +1591,21 @@ export function createWorld(canvas) {
 
   return {
     camera,
+    scene,
     puck,
     resize,
     getHfov: () => hfov,
     /** Statistiques de rendu (objets dessinés, triangles) : pour vérifier la fluidité. */
     renderInfo: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }),
+    /** Qualité d'image : 'auto', 'fluide' (la plus légère) ou 'belle'. */
+    setQuality(mode) {
+      quality.mode = mode;
+      quality.frozen = false;
+      quality.before = 0;
+      applyQuality(mode === 'fluide' ? 3 : 0);
+    },
+    /** Images par seconde mesurées. */
+    fps: () => Math.round(1000 / quality.ms),
     /** Active ou non la vue à la 3e personne. */
     setThirdPerson(on, isHigh = false) {
       third = !!on;
@@ -1327,7 +1647,7 @@ export function createWorld(canvas) {
       chase.speed += (Math.abs(speed) - chase.speed) * Math.min(1, dt * 3);
       const k = Math.min(1, chase.speed / 4.8);
       chase.bob += dt * (6 + chase.speed * 2);
-      const bob = Math.sin(chase.bob) * 0.05 * k;
+      const bob = 0; // pas de balancement : l'image reste parfaitement stable
       const yaw = chase.yaw;
       const portrait = camera.aspect < 1;
       // Vue de haut : en plongée, on voit les joueurs tout autour (même un peu derrière soi).
@@ -1371,38 +1691,16 @@ export function createWorld(canvas) {
       scene.add(myStick);
     },
     /** Place ma crosse avec mon corps (position et orientation du corps, pas de la tête). */
-    setBody(x, z, yaw) {
+    /** Ma crosse à la 1re personne : mêmes gestes que celle des autres joueurs. */
+    setBody(x, z, yaw, motion = null) {
+      const u = myStick.userData;
+      const t = motion ? motion.t : performance.now() / 1000;
+      const dt = Math.min(0.05, Math.max(0, t - (u.t ?? t)));
+      u.t = t;
+      gesture(u.pose, motion, dt);
+      applyStick(u.stick.userData.pivot, u.pose);
       myStick.position.set(x, 0, z);
-      // Petit geste de crosse au moment de la passe ou du tir (balayage coup droit ou revers).
-      let swing = 0;
-      if (stickSwing) {
-        const k = (performance.now() - stickSwing.t0) / 300;
-        if (k >= 1) stickSwing = null;
-        else swing = stickSwing.dir * Math.sin(k * Math.PI) * 0.45;
-      }
-      myStick.rotation.y = yaw + swing;
-    },
-    /** dir : +1 = balayage vers la gauche, -1 = vers la droite. */
-    swingStick(dir) {
-      stickSwing = { dir, t0: performance.now() };
-    },
-    /** Hauteur (en pixels) de la ligne d'horizon à l'écran. */
-    horizonY() {
-      const p = camera.position;
-      const dir = new THREE.Vector3();
-      camera.getWorldDirection(dir);
-      dir.y = 0;
-      dir.normalize();
-      const v = new THREE.Vector3(p.x + dir.x * 300, 0, p.z + dir.z * 300).project(camera);
-      return ((1 - v.y) / 2) * window.innerHeight;
-    },
-    /** Point de la glace sous un point de l'écran (en pixels), ou null. */
-    groundPoint(sx, sy) {
-      raycaster.setFromCamera(new THREE.Vector2((sx / window.innerWidth) * 2 - 1, -(sy / window.innerHeight) * 2 + 1), camera);
-      const r = raycaster.ray;
-      if (r.direction.y >= -1e-4) return null;
-      const t = -r.origin.y / r.direction.y;
-      return { x: r.origin.x + r.direction.x * t, z: r.origin.z + r.direction.z * t };
+      myStick.rotation.y = yaw;
     },
     setStickVisible(v) {
       myStickWanted = v;

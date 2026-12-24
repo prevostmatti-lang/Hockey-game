@@ -73,6 +73,7 @@ function setHand(hand, stay = false) {
 }
 
 // ---------- accueil et menus ----------
+const QUALITY_KEY = 'tetehaute.quality';
 const REC_KEY = 'tetehaute.records';
 const MENU_PHASES = ['menu', 'hand', 'program', 'hub', 'settings'];
 const getCat = () => loadProgram().cat || 'U9';
@@ -156,6 +157,8 @@ function renderHub() {
 function renderSettings() {
   for (const b of document.querySelectorAll('.view-btn')) b.classList.toggle('on', b.dataset.view === G.viewMode);
   for (const b of document.querySelectorAll('.hand-set')) b.classList.toggle('on', b.dataset.hand === G.hand);
+  for (const b of document.querySelectorAll('.q-set')) b.classList.toggle('on', b.dataset.q === load(QUALITY_KEY, 'auto'));
+  $('#fps').textContent = `Mesuré sur cet appareil : ${world.fps()} images par seconde.`;
   for (const b of document.querySelectorAll('.snd-set')) b.classList.toggle('on', (b.dataset.snd === '0') === isMuted());
 }
 
@@ -701,7 +704,6 @@ function tryFlick(p) {
   }
   const info = G.sim.release(aim, power, { lifted });
   if (!info) return false;
-  swingFor(info);
   sfx.puck();
   if (info.isShot && info.zone) setBanner(`🎯 Tir ${info.zoneLabel} !`, 'info');
   else if (info.lifted) setBanner('🪂 Passe levée !', 'info');
@@ -710,10 +712,6 @@ function tryFlick(p) {
 }
 
 /** Geste de la crosse : coup droit = balayage vers le côté du coup droit, revers = vers l'autre côté. */
-function swingFor(info) {
-  const fore = G.hand === 'L' ? -1 : 1; // droitier : coup droit vers la gauche
-  world.swingStick(info.backhand ? -fore : fore);
-}
 
 // ---------- cage et cibles de tir ----------
 // Quand on swipe vers le but, le jeu passe au ralenti et la cage apparaît avec 5 cibles :
@@ -750,7 +748,6 @@ function aimTimeout() {
   if (!G.sim) return;
   const info = G.sim.release(a.aim, a.power);
   if (!info) return;
-  swingFor(info);
   sfx.puck();
   setBanner('⏱️ Trop tard pour viser : tir au hasard !', 'info');
 }
@@ -854,7 +851,6 @@ for (const b of document.querySelectorAll('.zone-btn')) {
     stopAiming();
     const info = G.sim.release(0, Math.max(0.5, power), { zone: b.dataset.zone });
     if (!info) return;
-    swingFor(info);
     sfx.puck();
     setBanner(`🎯 Tir ${info.zoneLabel} !`, 'info');
   });
@@ -1227,25 +1223,49 @@ function flash(text) {
   f.classList.add('show');
 }
 
+/**
+ * Ce que fait un joueur en ce moment, vu depuis son propre corps, pour l'animer : palet porté ou qui
+ * arrive (la crosse va vers lui), palet adverse à portée (il tend la crosse), armé et frappe.
+ */
+function motionOf(a, st, yaw) {
+  const p = st.puck;
+  const side = (a.isMe ? G.hand : a.hand) === 'L' ? -1 : 1;
+  const m = { vx: a.vx, vz: a.vz, t: st.t + st.overT, stun: a.stunT || 0, load: a.load || 0, carry: p.owner === a, puck: null, strike: null };
+  if (a.strike) {
+    const t = m.t - a.strike.t;
+    if (t < 0.7) m.strike = { ...a.strike, t, aim: a.strike.aim * side };
+  }
+  if (a.goalie) return m;
+  const dx = p.x - a.x;
+  const dz = p.z - a.z;
+  const d = Math.hypot(dx, dz);
+  const lz = dx * Math.sin(yaw) + dz * Math.cos(yaw);
+  const coming = !p.owner && p.y < 0.4 && d < 2.8 && !(p.releasedBy === a && t0(m, p) < 0.5) && (p.vx - a.vx) * dx + (p.vz - a.vz) * dz < 0;
+  const check = p.owner && p.owner !== a && !p.owner.team === !!a.team && d < 2.1;
+  if (m.carry || ((coming || check) && lz > -0.1)) m.puck = { x: (dx * Math.cos(yaw) - dz * Math.sin(yaw)) * side, z: lz };
+  return m;
+}
+const t0 = (m, p) => m.t - p.releaseT;
+
 function syncRender() {
   const st = G.sim.state;
   const now = performance.now();
   const rdt = Math.min(0.1, (now - (syncRender.t || now)) / 1000);
   syncRender.t = now;
   st.actors.forEach((a, i) => {
-    G.meshes[i].setPos(a.x, a.z, { vx: a.vx, vz: a.vz, stun: a.stunT || 0 });
     // Le modèle tourne vers sa direction en douceur (≈ un demi-tour en 0,3 s), sans à-coups.
     const m = G.meshes[i].mesh;
     const diff = wrap(a.face - m.rotation.y);
     m.rotation.y = rdt > 0 ? m.rotation.y + clamp(diff, -11 * rdt, 11 * rdt) : a.face;
     // Gardien en papillon : à genoux, jambières écartées sur la glace (vraie posture, pas un écrasement).
     if (a.goalie) G.meshes[i].setButterfly(a.butterfly);
+    G.meshes[i].setPos(a.x, a.z, motionOf(a, st, m.rotation.y));
   });
   const p = st.puck;
   // Le palet a sa propre vie, même sur ta palette (réception amortie, dribble) : on dessine toujours le vrai.
   world.setHolding(false);
   world.puck.position.set(p.x, p.y, p.z);
-  const motion = { vx: st.me.vx, vz: st.me.vz };
+  const motion = motionOf(st.me, st, st.me.yaw);
   // Freinage ou dérapage : la neige des lames devant soi.
   const skid = Math.max(st.me.braking && Math.abs(st.me.speed) > 1 ? 1 : 0, Math.min(1, Math.abs(st.me.side) - 0.6));
   if (skid > 0.05) world.snow(st.me.x + Math.sin(st.me.yaw) * 0.5, st.me.z + Math.cos(st.me.yaw) * 0.5, motion.vx, motion.vz, skid);
@@ -1258,7 +1278,7 @@ function syncRender() {
     return;
   }
   world.showMe(false);
-  world.setBody(st.me.x, st.me.z, st.me.yaw);
+  world.setBody(st.me.x, st.me.z, st.me.yaw, motion);
   world.setView(st.me.x, st.me.z, st.me.yaw + st.me.head);
 }
 
@@ -1341,6 +1361,7 @@ function update(dt) {
       else if (G.aiming.t >= G.aiming.max) aimTimeout();
     }
     if (input.brake && Math.abs(G.sim.state.me.speed) > 1.5) sfx.stop();
+    input.load = !!G.aiming; // pendant la visée, le joueur arme son tir
     G.sim.step(G.aiming ? dt * AIM_SLOWMO : dt, input);
     if (G.radar == null) trackSeen();
     handleEvents();
@@ -1750,6 +1771,14 @@ for (const b of document.querySelectorAll('.hand-set')) {
     renderSettings();
   });
 }
+for (const b of document.querySelectorAll('.q-set')) {
+  b.addEventListener('click', () => {
+    save(QUALITY_KEY, b.dataset.q);
+    world.setQuality(b.dataset.q);
+    renderSettings();
+  });
+}
+world.setQuality(load(QUALITY_KEY, 'auto'));
 for (const b of document.querySelectorAll('.snd-set')) {
   b.addEventListener('click', () => {
     if ((b.dataset.snd === '0') !== isMuted()) toggleMute();

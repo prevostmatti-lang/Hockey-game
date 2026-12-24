@@ -106,7 +106,8 @@ Les lois du mouvement sont dans `src/physics.js` (sans aucune règle de jeu), te
 - **Chocs** : les corps ont une masse et se partagent l'élan.
 - **Gardien** : il doit pousser pour partir et freiner. Mitaine et plastron gardent le palet ; jambières et bouclier peuvent donner un **rebond**, et l'action continue.
 - Pas de temps fixe : le résultat est le même sur un téléphone lent ou rapide.
-- **Qualité automatique** : si l'appareil descend sous ~35 images/s, le jeu réduit la finesse de l'image puis coupe les ombres.
+- **Gestes** : foulée continue (glisse, poussée, retour), pas croisés en virage, bras articulés. La crosse suit réellement le palet (dribble, réception, crosse tendue vers le porteur) ; le tir s'arme, frappe, puis accompagne. Tout passe par des ressorts amortis (`gesture` dans `src/world.js`), sans saut d'une image à l'autre.
+- **Fluidité** : environ 85 000 triangles par image, public peint sauf aux premiers rangs. Réglages → Image : Auto (allège sous ~52 images/s), Fluide ou Belle ; les images par seconde mesurées y sont affichées.
 
 ## Mode Défense
 

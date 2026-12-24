@@ -368,6 +368,16 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     p.speed0 = speed;
     p.inNet = 0;
     p.off = null;
+    // Geste : frappe puis accompagnement (dessinés par world.js).
+    from.strike = { t: s.t, aim: wrap(aim - (from.isMe ? from.yaw : from.face)), shot, power: Math.min(1, speed / 26), high: vy > 1 };
+    from.load = 0;
+  }
+
+  /** Armé du tir : il ramène le palet derrière lui en ~0,2 s avant de frapper. Renvoie true quand il est prêt. */
+  function windup(a, dt) {
+    a.loading = true;
+    a.load = Math.min(1, (a.load || 0) + dt / 0.2);
+    return a.load >= 1;
   }
 
   function gain(a) {
@@ -511,7 +521,10 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     me.vx = f0.x * me.speed + r0.x * me.side;
     me.vz = f0.z * me.speed + r0.z * me.side;
     // On peut tourner même à l'arrêt (pivot sur les patins), pour faire demi-tour facilement.
-    me.yaw = wrap(me.yaw - turnRate(clamp(input.turn || 0, -1, 1)) * (input.turnBoost || 1) * dt);
+    // La rotation démarre et s'arrête en douceur (≈ 0,1 s) : plus de virage saccadé quand le pouce tremble.
+    const wantTurn = turnRate(clamp(input.turn || 0, -1, 1)) * (input.turnBoost || 1);
+    me.turnV = (me.turnV || 0) + (wantTurn - (me.turnV || 0)) * (1 - Math.exp(-dt * 13));
+    me.yaw = wrap(me.yaw - me.turnV * dt);
     splitMe();
     const side = Math.sign(me.side) * Math.max(0, Math.abs(me.side) - ME_GRIP * dt);
     // Un virage sur les carres garde presque toute la vitesse ; un dérapage en coûte.
@@ -589,6 +602,8 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
         }
       }
       if (a.hasT > 0.3 && toNet < 12 && facing(a, NET) && laneClear(a, NET, 1.1)) {
+        a.face = angleTo(a, NET);
+        if (!windup(a, dt)) return;
         shoot(21);
         emit('mateShot', { num: a.num });
         return;
@@ -602,6 +617,8 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
           return;
         }
         if (a.hasT > 2.2) {
+          a.face = angleTo(a, NET);
+          if (!windup(a, dt)) return;
           shoot(19);
           emit('mateShot', { num: a.num });
           return;
@@ -742,6 +759,8 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
         launch(a, angleTo(b, { x: tx, z: -GOAL_Z }), speed, a, true, liftFor(dist(b, { x: tx, z: -GOAL_Z }), speed, ty));
       };
       if (a.hasT > 0.35 && toNet < 11 && facing(a, OWN_NET) && laneClear(blade(a), OWN_NET, 1.1, false)) {
+        a.face = angleTo(a, OWN_NET);
+        if (!windup(a, dt)) return;
         keyMoment();
         shoot(19);
         emit('oppShot', { num: a.num });
@@ -774,6 +793,8 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
         }
       }
       if (a.hasT > 7) {
+        a.face = angleTo(a, OWN_NET);
+        if (!windup(a, dt)) return;
         keyMoment();
         shoot(17, true);
         emit('oppShot', { num: a.num });
@@ -882,12 +903,20 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
         p.off.z *= k;
         p.y = 0.02;
       }
-      // Dribble : le palet passe d'un côté à l'autre de la palette quand on patine.
+      // Dribble : le palet passe d'un côté à l'autre de la palette, plus large en patinant tranquillement,
+      // plus serré à pleine vitesse. En armant un tir, il est ramené en arrière, du côté de la palette.
       const v = Math.hypot(o.vx, o.vz);
-      const r = rightOf(o.isMe ? o.yaw : o.face);
-      const d = o.goalie ? 0 : 0.05 * Math.min(1, v / 3) * Math.sin(s.t * 9);
-      p.x = b.x + p.off.x + r.x * d;
-      p.z = b.z + p.off.z + r.z * d;
+      const yaw = o.isMe ? o.yaw : o.face;
+      const r = rightOf(yaw);
+      const f = fwd(yaw);
+      const sd = (o.isMe ? hand : o.hand) === 'L' ? -1 : 1;
+      const load = o.goalie ? 0 : o.load || 0;
+      p.dribT = (p.dribT || 0) + dt * (5.5 + 0.7 * v);
+      const amp = o.goalie ? 0 : (0.05 + 0.1 * Math.min(1, v / 2) - 0.05 * clamp((v - 3) / 2, 0, 1)) * (1 - load);
+      const lat = amp * Math.sin(p.dribT) + load * 0.22 * sd;
+      const lon = 0.35 * amp * Math.cos(2 * p.dribT) - load * 0.42;
+      p.x = b.x + p.off.x + r.x * lat + f.x * lon;
+      p.z = b.z + p.off.z + r.z * lat + f.z * lon;
       return;
     }
     const firstPass = p.releasedBy && p.releasedBy.role === 'passer' && !s.received;
@@ -1169,8 +1198,13 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     for (const a of actors) {
       a.steered = false;
       a.face0 = a.face;
+      a.loading = false;
       (a.team ? mateAI : oppAI)(a, dt);
     }
+    // Visée du joueur (cage affichée) : il arme son tir ; sinon la crosse revient en place.
+    me.loading = !!input.load;
+    if (me.loading) me.load = Math.min(1, (me.load || 0) + dt / 0.06); // le jeu est au ralenti pendant la visée
+    for (const a of [me, ...actors]) if (!a.loading && a.load) a.load = Math.max(0, a.load - dt / 0.25);
     stepContact();
     stepBodies(dt);
     if (s.over) return;
@@ -1371,6 +1405,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     me.yaw = yaw;
     me.speed = 0;
     me.side = 0;
+    me.turnV = 0;
     me.head = 0;
     s.over = null;
     s.overT = 0;
