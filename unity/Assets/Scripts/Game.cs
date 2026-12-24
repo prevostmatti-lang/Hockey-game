@@ -343,7 +343,9 @@ public class Game : MonoBehaviour
             want = move.y < -0.35f ? 0 : vmax * Mathf.Clamp01(0.45f + move.magnitude * 0.6f);
         }
         else { me.turn = 0; want = Mathf.Max(0, v - 0.6f); }
-        float acc = want > v ? 5.5f * (1 - 0.6f * v / vmax) : move.y < -0.35f ? 7 : 0.5f;
+        bool stop = move.y < -0.35f || state is State.Shot or State.Result; // après le tir on freine : on ne finit pas dans le gardien
+        if (stop) want = 0;
+        float acc = want > v ? 5.5f * (1 - 0.6f * v / vmax) : stop ? 7 : 0.5f;
         float sp = Mathf.MoveTowards(v, want, acc * dt);
         // la vitesse tourne vers l'avant du joueur, dans la limite de l'accroche des lames
         var goal = Forward * sp;
@@ -444,6 +446,7 @@ public class Game : MonoBehaviour
             f = 2 * Mathf.Atan(Mathf.Tan(half) / cam.aspect) * Mathf.Rad2Deg;
             f = Mathf.Clamp(f, 14, 62);
             k = 7;
+            if (state != State.Aim) k = 0; // la caméra ne bouge plus : on suit le palet des yeux
         }
         else
         {
@@ -460,7 +463,8 @@ public class Game : MonoBehaviour
         camPos = Vector3.Lerp(camPos, at, a);
         camLook = Vector3.Lerp(camLook, look, a);
         fov = Mathf.Lerp(fov, f, a);
-        me.Show(new Vector2(camPos.x - pos.x, camPos.z - pos.z).magnitude > 1.3f);
+        bool eyes = state == State.Aim || (state is State.Shot or State.Result && shotHole >= 0);
+        me.Show(!eyes || state == State.Aim && new Vector2(camPos.x - pos.x, camPos.z - pos.z).magnitude > 2);
         cam.transform.position = camPos;
         cam.transform.LookAt(camLook);
         cam.fieldOfView = fov;
