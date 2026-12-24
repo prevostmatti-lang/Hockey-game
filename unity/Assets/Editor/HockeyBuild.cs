@@ -47,7 +47,14 @@ public static class HockeyBuild
         Mat("Matte", 0.22f, 0, false, Color.white);
         Mat("Shiny", 0.72f, 0.1f, false, Color.white);
         Mat("Ice", 0.9f, 0, false, Color.white);
-        Mat("Glass", 0.95f, 0, true, new Color(0.75f, 0.88f, 1, 0.07f), true);
+        var glass = Mat("Glass", 0.35f, 0, true, new Color(0.7f, 0.85f, 1, 0.06f), true);
+        glass.SetFloat("_EnvironmentReflections", 0);
+        glass.SetFloat("_SpecularHighlights", 0);
+        glass.SetFloat("_BlendModePreserveSpecular", 0);
+        glass.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+        glass.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
+        glass.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+        glass.SetFloat("_SrcBlend", 5);
         Mat("Net", 0.1f, 0, true, Color.white, true);
         // garde la variante « lumineuse » (lampes, lampe de but) dans la version web
         var glow = Mat("Glow", 0.2f, 0, false, Color.white);
@@ -56,6 +63,7 @@ public static class HockeyBuild
         glow.SetColor("_EmissionColor", Color.white);
 
         var look = AssetDatabase.LoadAssetAtPath<VolumeProfile>("Assets/Resources/Look.asset");
+        if (look && look.TryGet<ColorAdjustments>(out var tone)) { tone.postExposure.value = 0.28f; tone.contrast.value = 12; EditorUtility.SetDirty(tone); }
         if (!look)
         {
             look = ScriptableObject.CreateInstance<VolumeProfile>();
@@ -64,7 +72,7 @@ public static class HockeyBuild
             Fx<Tonemapping>().mode.value = TonemappingMode.Neutral;
             var b = Fx<Bloom>(); b.intensity.value = 0.3f; b.threshold.value = 1.1f; b.scatter.value = 0.6f;
             Fx<Vignette>().intensity.value = 0.22f;
-            var ca = Fx<ColorAdjustments>(); ca.saturation.value = 10; ca.contrast.value = 8; ca.postExposure.value = 0.05f;
+            var ca = Fx<ColorAdjustments>(); ca.saturation.value = 10; ca.contrast.value = 12; ca.postExposure.value = 0.28f;
             EditorUtility.SetDirty(look);
         }
 
@@ -162,6 +170,19 @@ public static class HockeyBuild
         Close("joueur-face", "Joueur", new Vector3(0.5f, 1.3f, 3.3f), 0.8f);
         Close("joueur-cote", "Joueur", new Vector3(3.2f, 1.2f, 0.6f), 0.8f);
         Close("gardien-face", "Gardien", new Vector3(0.2f, 1.2f, 3), 0.7f);
+        g.cam.aspect = 0.56f;
+        for (int hole = 0; hole < 5; hole += 1)
+        {
+            g.Play(1);
+            for (int i = 0; i < 900 && g.state != Game.State.Aim; i++) g.Tick(1 / 60f, 1 / 60f, new Vector2(0, 1));
+            for (int i = 0; i < 30; i++) g.Tick(1 / 200f, 1 / 200f, Vector2.zero);
+            bool wide = g.Openness(hole) > 0.45f;
+            g.Shoot(hole);
+            for (int i = 0; i < 25; i++) g.Tick(1 / 60f, 1 / 60f, Vector2.zero);
+            if (hole == 3) Close("tir", "Joueur", new Vector3(2.4f, 1.4f, 2.6f), 0.8f);
+            for (int i = 0; i < 90 && g.state == Game.State.Shot; i++) g.Tick(1 / 60f, 1 / 60f, Vector2.zero);
+            Debug.Log($"HOCKEY: cible {hole} ouverte={wide} -> buts {g.goals}, état {g.state}");
+        }
         Debug.Log("HOCKEY: captures faites");
     }
 

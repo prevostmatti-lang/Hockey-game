@@ -114,7 +114,8 @@ public class Skater
         if (goalie) Mitt(team);
         else
         {
-            foreach (var l in new[] { legL, legR }) Blade(l.c);
+            Blade(legL.c, -1);
+            Blade(legR.c, 1);
             foreach (var a in new[] { armL, armR }) Glove(a.c, team);
             stick = Stick();
         }
@@ -129,14 +130,19 @@ public class Skater
         _ => throw new Exception("Os inconnu : " + name),
     };
 
-    static void Blade(Transform foot)
+    const float Ankle = 0.227f; // hauteur de la cheville au-dessus de la glace, lame comprise
+
+    static void Blade(Transform foot, int s)
     {
+        // sous le milieu de la chaussure, qui est décalée vers l'extérieur par rapport à la cheville
         var k = new MeshKit();
-        k.Box(new Vector3(0, -0.145f, 0.03f), new Vector3(0.022f, 0.04f, 0.25f), C.White);
-        k.Box(new Vector3(0, -0.12f, -0.07f), new Vector3(0.04f, 0.05f, 0.06f), C.White);
-        k.Box(new Vector3(0, -0.12f, 0.12f), new Vector3(0.04f, 0.05f, 0.07f), C.White);
-        k.Box(new Vector3(0, -0.18f, 0.03f), new Vector3(0.007f, 0.033f, 0.28f), C.Steel);
-        k.Spawn("Lame", foot, Mats.Shiny);
+        k.Box(new Vector3(0, -0.193f, 0.055f), new Vector3(0.016f, 0.022f, 0.24f), C.White);
+        k.Box(new Vector3(0, -0.176f, -0.02f), new Vector3(0.038f, 0.03f, 0.055f), C.White);
+        k.Box(new Vector3(0, -0.176f, 0.13f), new Vector3(0.038f, 0.03f, 0.065f), C.White);
+        k.Box(new Vector3(0, -0.214f, 0.055f), new Vector3(0.006f, 0.026f, 0.27f), C.Steel);
+        var t = k.Spawn("Lame", foot, Mats.Shiny).transform;
+        t.localPosition = new Vector3(s * 0.07f, 0, 0);
+        t.localRotation = Quaternion.Euler(0, s * 3.5f, 0);
     }
 
     static void Glove(Transform palm, string team)
@@ -158,7 +164,7 @@ public class Skater
         C main = team == "blue" ? C.Blue : C.Red;
         k.Ball(new Vector3(0, 0.07f, 0.03f), new Vector3(0.15f, 0.16f, 0.055f), C.White);
         k.Ball(new Vector3(0, 0.075f, 0.055f), new Vector3(0.115f, 0.12f, 0.045f), C.Dark);
-        k.Ball(new Vector3(0.11f, 0.15f, 0.05f), new Vector3(0.05f, 0.07f, 0.03f), main);
+        k.Ball(new Vector3(0.09f, 0.16f, 0.04f), new Vector3(0.06f, 0.06f, 0.03f), C.White);
         k.Box(new Vector3(0, -0.06f, 0.0f), new Vector3(0.17f, 0.12f, 0.07f), C.White);
         k.Box(new Vector3(0, -0.06f, 0.004f), new Vector3(0.175f, 0.04f, 0.074f), main);
         k.Spawn("Mitaine", armL.c, Mats.Matte);
@@ -169,10 +175,9 @@ public class Skater
         var pivot = new GameObject("Crosse").transform;
         pivot.SetParent(body, false);
         var k = new MeshKit();
-        Vector3 heel = Heel - TopHand, hosel = heel + Vector3.up * 0.09f, dir = (-hosel).normalized;
+        Vector3 heel = Heel - TopHand, dir = (-heel).normalized, hosel = heel + dir * 0.06f;
         k.Bar(hosel, dir * 0.07f, 0.021f, 0.029f, C.Dark);
         k.Bar(dir * -0.05f, dir * 0.08f, 0.028f, 0.036f, C.White);
-        k.Bar(heel + new Vector3(0, 0.03f, 0), hosel + dir * 0.03f, 0.016f, 0.032f, C.Dark);
         // palette : courbée vers le coup droit, ruban blanc au milieu
         var side = new Vector3(-U.z, 0, U.x);
         for (int i = 0; i < 9; i++)
@@ -256,22 +261,22 @@ public class Skater
             else push = 0;
             push *= go;
             yaw = s * (6 + 34 * push);
-            return new Vector3(s * (0.13f + 0.24f * push), y * go, 0.1f - 0.42f * push);
+            return new Vector3(s * (0.1f + 0.26f * push), y * go, 0.1f - 0.42f * push);
         }
         var fl = Foot(-1, out float pl, out float yl);
         var fr = Foot(1, out float pr, out float yr);
         sway = Follow(sway, (pl - pr) * 0.07f, 10, dt);
 
         body.localRotation = Quaternion.Euler(0, 0, -leanSide * 16);
-        float drop = 0.13f + 0.03f * go + 0.04f * load;
+        float drop = 0.17f + 0.03f * go + 0.04f * load;
         pelvis.position = body.TransformPoint(waist + new Vector3(sway, -drop, -0.06f));
-        float tilt = 27 + 9 * go;
+        float tilt = 35 + 6 * go;
         Rot(pelvis, Quaternion.Euler(tilt * 0.45f, twist * 15, -sway * 60));
-        var trunk = Quaternion.Euler(tilt, -13 + twist * 57, -5 + sway * 40);
+        var trunk = Quaternion.Euler(tilt, -21 + twist * 57, -8 + sway * 40);
         Rot(chest, trunk);
         Rot(head, Quaternion.Euler(4, twist * 8, 0)); // la tête reste levée : on regarde le jeu
 
-        Vector3 up = Vector3.up * 0.1966f;
+        Vector3 up = Vector3.up * Ankle;
         Reach(legL, fl + up, new Vector3(-0.18f, 0, 1));
         Reach(legR, fr + up, new Vector3(0.18f, 0, 1));
         Rot(legL.c, Quaternion.Euler(-fl.y * 160 + pl * 6, yl, -pl * 14));
@@ -282,10 +287,10 @@ public class Skater
         var flat = new Vector3(U.x, 0, U.z);
         stick.localRotation = turnQ * Quaternion.AngleAxis(-lift * Mathf.Rad2Deg, Vector3.Cross(Vector3.up, flat));
         stick.localPosition = TopHand + Vector3.down * 0.02f;
-        Vector3 axis = stick.localRotation * (Heel + Vector3.up * 0.09f - TopHand).normalized, top = stick.localPosition;
+        Vector3 axis = stick.localRotation * (Heel - TopHand).normalized, top = stick.localPosition;
         Reach(armL, top, new Vector3(-0.45f, -0.25f, -0.9f));
         Vector3 sh = At(armR.a);
-        float grip = 0.42f, max = (armR.la + armR.lb) * 0.985f;
+        float grip = 0.4f, max = (armR.la + armR.lb) * 0.985f;
         while (grip > 0.16f && (top + axis * grip - sh).magnitude > max) grip -= 0.01f;
         Reach(armR, top + axis * grip, new Vector3(0.6f, -0.75f, -0.35f));
         Grip(armL, axis);
