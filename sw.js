@@ -1,5 +1,5 @@
 // Service worker : le jeu fonctionne hors ligne (utile à la patinoire).
-const CACHE = 'tetehaute-v45';
+const CACHE = 'tetehaute-v46';
 const FILES = [
   './',
   'index.html',
@@ -14,7 +14,7 @@ const FILES = [
   'src/program.js',
   'src/drills.js',
   'src/generator.js',
-  'assets/logo-club-detoure.png',
+  'assets/logo-club-ecusson.png',
   'src/audio.js',
   'vendor/three.module.min.js',
   'manifest.webmanifest',

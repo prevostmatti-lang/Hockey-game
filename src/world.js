@@ -320,12 +320,15 @@ function screenMat(w, h, draw) {
   c.width = w;
   c.height = h;
   const g = c.getContext('2d');
-  g.fillStyle = '#071225';
-  g.fillRect(0, 0, w, h);
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  draw(g, w, h);
   const tex = new THREE.CanvasTexture(c);
+  paintWithLogo(() => {
+    g.fillStyle = '#071225';
+    g.fillRect(0, 0, w, h);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    draw(g, w, h);
+    tex.needsUpdate = true;
+  });
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   return new THREE.MeshBasicMaterial({ map: tex });
@@ -483,6 +486,7 @@ function buildArena(scene) {
     words.forEach((t, k) => {
       g.fillStyle = k % 2 ? '#ffd23f' : '#ffffff';
       g.fillText(t, ((k + 0.5) * w) / words.length, h / 2 + 2);
+      if (logoReady()) g.drawImage(LOGO.img, (k * w) / words.length - 31, 1, 62, 62);
     });
   });
   const rx = W / 2 + tiers[1].inset - 0.12;
@@ -500,20 +504,18 @@ function buildArena(scene) {
   }
   // Écran central suspendu, quatre faces
   const face = screenMat(512, 300, (g, w) => {
-    g.fillStyle = '#ffd23f';
-    g.font = '900 54px system-ui, sans-serif';
-    g.fillText('TÊTE HAUTE !', w / 2, 52);
+    if (logoReady()) g.drawImage(LOGO.img, w / 2 - 95, 4, 190, 190);
     g.fillStyle = '#ffffff';
     g.font = '900 120px system-ui, sans-serif';
-    g.fillText('0', 96, 188);
-    g.fillText('0', w - 96, 188);
+    g.fillText('0', 80, 110);
+    g.fillText('0', w - 80, 110);
     g.fillStyle = '#ff5a4d';
     g.font = '900 72px ui-monospace, monospace';
-    g.fillText('20:00', w / 2, 180);
+    g.fillText('20:00', w / 2, 246);
     g.fillStyle = '#9db7e6';
-    g.font = '700 30px system-ui, sans-serif';
-    g.fillText('BLEUS', 96, 268);
-    g.fillText('ROUGES', w - 96, 268);
+    g.font = '700 28px system-ui, sans-serif';
+    g.fillText('BLEUS', 80, 200);
+    g.fillText('ROUGES', w - 80, 200);
   });
   const dark = new THREE.MeshBasicMaterial({ color: 0x0a1322 });
   const cube = new THREE.Mesh(new THREE.BoxGeometry(5.2, 3, 5.2), [face, face, dark, dark, face, face]);
@@ -525,15 +527,17 @@ function buildArena(scene) {
   for (const x of [-8, 0, 8]) for (let z = -28; z <= 28; z += 8) lamps.setMatrixAt(k++, m4.makeTranslation(x, 15.5, z));
   scene.add(lamps);
   // Bannières suspendues aux deux bouts
-  const banner = screenMat(128, 200, (g, w, h) => {
-    g.fillStyle = '#1b4fc4';
+  const banner = screenMat(256, 400, (g, w, h) => {
+    g.fillStyle = '#123a94';
     g.fillRect(0, 0, w, h);
     g.fillStyle = '#ffd23f';
-    g.fillRect(0, h - 26, w, 12);
+    g.fillRect(0, h - 48, w, 14);
+    g.fillStyle = '#f07a00';
+    g.fillRect(0, h - 34, w, 10);
+    if (logoReady()) g.drawImage(LOGO.img, 10, 22, w - 20, w - 20);
     g.fillStyle = '#ffffff';
-    g.font = '900 26px system-ui, sans-serif';
-    g.fillText('TÊTE', w / 2, 74);
-    g.fillText('HAUTE', w / 2, 106);
+    g.font = 'italic 900 40px system-ui, sans-serif';
+    g.fillText('TÊTE HAUTE', w / 2, 302, w - 24);
   });
   banner.side = THREE.DoubleSide;
   for (const z of [-22, 22]) {
@@ -546,89 +550,110 @@ function buildArena(scene) {
   }
 }
 
-/**
- * Logo du club intégré comme dans une vraie patinoire :
- *  - peint sous la glace au centre (légèrement fondu, sous les lignes) ;
- *  - sur des panneaux aux couleurs du club, collés aux bandes (côtés et derrière les buts).
- */
-function addLogos(scene) {
-  const img = new Image();
-  img.src = new URL('../assets/logo-club-detoure.png', import.meta.url).href;
-
-  // --- Logo sous la glace, au centre
-  const iceTex = new THREE.Texture(img);
-  iceTex.colorSpace = THREE.SRGBColorSpace;
-  const iceLogo = new THREE.Mesh(
-    new THREE.PlaneGeometry(4.6, 4.6),
-    new THREE.MeshBasicMaterial({ map: iceTex, transparent: true, opacity: 0.55, depthWrite: false, ...decal(2) }),
-  );
-  iceLogo.rotation.x = -Math.PI / 2;
-  iceLogo.renderOrder = -3;
-  iceLogo.position.y = 0.002; // sous les lignes (0,004)
-  scene.add(iceLogo);
-
-  // --- Panneaux sur les bandes : bandeau bleu nuit, liseré flamme, logos répétés
-  const panelTex = (len) => {
-    const c = document.createElement('canvas');
-    const H = 128;
-    c.width = Math.round(H * (len / 0.7));
-    c.height = H;
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 4;
-    const paint = () => {
-      const g = c.getContext('2d');
-      const grad = g.createLinearGradient(0, 0, 0, H);
-      grad.addColorStop(0, '#0b2545');
-      grad.addColorStop(1, '#13315c');
-      g.fillStyle = grad;
-      g.fillRect(0, 0, c.width, H);
-      const fire = g.createLinearGradient(0, 0, c.width, 0);
-      fire.addColorStop(0, '#ffd23f');
-      fire.addColorStop(0.5, '#f07a00');
-      fire.addColorStop(1, '#e5484d');
-      g.fillStyle = fire;
-      g.fillRect(0, H - 14, c.width, 8);
-      g.fillStyle = 'rgba(255,255,255,0.15)';
-      g.fillRect(0, 6, c.width, 3);
-      if (img.complete && img.naturalWidth) {
-        const sz = H * 0.92;
-        const step = sz * 2.6;
-        for (let x = (c.width % step) / 2 + (step - sz) / 2; x + sz <= c.width + 1; x += step) g.drawImage(img, x, (H - sz) / 2 - 4, sz, sz);
-      }
-      t.needsUpdate = true;
-    };
-    paint();
-    img.addEventListener('load', paint);
-    return t;
-  };
-  img.addEventListener('load', () => {
-    iceTex.needsUpdate = true;
-  });
-
-  const H = 0.7;
-  const place = (len, x, z, rotY) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(len, H), new THREE.MeshStandardMaterial({ map: panelTex(len), roughness: 0.55 }));
-    m.position.set(x, 0.21 + H / 2 + 0.03, z);
-    m.rotation.y = rotY;
-    scene.add(m);
-  };
-  // Côtés : deux panneaux par côté, dans les zones droites de la bande (|z| < 21,5 m)
-  for (const [z0, z1] of [
-    [-19, -9],
-    [9, 19],
-  ]) {
-    const len = z1 - z0;
-    const zc = (z0 + z1) / 2;
-    place(len, -W / 2 + 0.006, zc, Math.PI / 2);
-    place(len, W / 2 - 0.006, zc, -Math.PI / 2);
+// ---------- logo du club ----------
+// Une seule image (écusson : le loup avec un contour blanc, lisible sur fond clair comme foncé), chargée
+// une fois et utilisée partout : centre de la glace, bandes, maillots, écran central, bannières.
+const LOGO = { img: null, tex: null, wait: [] };
+function logoImage() {
+  if (!LOGO.img) {
+    LOGO.img = new Image();
+    LOGO.img.addEventListener('load', () => {
+      if (LOGO.tex) LOGO.tex.needsUpdate = true;
+      for (const f of LOGO.wait) f();
+    });
+    LOGO.img.src = new URL('../assets/logo-club-ecusson.png', import.meta.url).href;
   }
-  // Derrière les buts (partie droite du fond, |x| < 4,5 m)
-  place(8.4, 0, -L / 2 + 0.006, 0);
-  place(8.4, 0, L / 2 - 0.006, Math.PI);
+  return LOGO.img;
+}
+const logoReady = () => logoImage().complete && LOGO.img.naturalWidth > 0;
+function logoTexture() {
+  if (!LOGO.tex) {
+    LOGO.tex = new THREE.Texture(logoImage());
+    LOGO.tex.colorSpace = THREE.SRGBColorSpace;
+    LOGO.tex.anisotropy = 8;
+    if (logoReady()) LOGO.tex.needsUpdate = true;
+  }
+  return LOGO.tex;
+}
+/** Dessine maintenant, puis encore quand le logo est chargé. */
+function paintWithLogo(paint) {
+  logoImage();
+  paint();
+  if (!logoReady()) LOGO.wait.push(paint);
 }
 
-/** But. `dir` = +1 pour le but adverse (z = +26), ouvert vers -z. Renvoie la zone cliquable. */
+/** Centre de la glace et bandes. */
+function addLogos(scene) {
+  // Grand logo dans le cercle central, à l'endroit quand on attaque. La ligne rouge s'arrête autour de lui.
+  const ice = new THREE.Mesh(new THREE.PlaneGeometry(7.8, 7.8), new THREE.MeshBasicMaterial({ map: logoTexture(), transparent: true, opacity: 0.94, depthWrite: false, ...decal(6) }));
+  ice.rotation.set(-Math.PI / 2, 0, Math.PI);
+  ice.position.y = 0.005;
+  ice.renderOrder = -1;
+  scene.add(ice);
+
+  // Bandes : le loup posé sur le blanc de la bande, entre des blocs aux couleurs du club.
+  const H = 0.84;
+  const panel = (len) => {
+    const c = document.createElement('canvas');
+    c.height = 192;
+    const k = c.height / H;
+    c.width = Math.round(len * k);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    paintWithLogo(() => {
+      const g = c.getContext('2d');
+      const h = c.height;
+      g.fillStyle = '#f7f9fb';
+      g.fillRect(0, 0, c.width, h);
+      const n = Math.max(2, Math.round(len / 4)); // un motif tous les 4 m environ
+      const w = c.width / n;
+      for (let i = 0; i < n; i++) {
+        const x = i * w;
+        // bloc bleu nuit, bord incliné et liseré de flammes
+        const slab = (a, b, col) => {
+          g.fillStyle = col;
+          g.beginPath();
+          g.moveTo(x + a + 26, 0);
+          g.lineTo(x + b + 26, 0);
+          g.lineTo(x + b - 26, h);
+          g.lineTo(x + a - 26, h);
+          g.fill();
+        };
+        const fire = g.createLinearGradient(0, 0, 0, h);
+        fire.addColorStop(0, '#ffd23f');
+        fire.addColorStop(0.55, '#f07a00');
+        fire.addColorStop(1, '#e5382f');
+        slab(w * 0.4, w * 0.97, fire);
+        slab(w * 0.425, w * 0.945, '#0b2545');
+        g.fillStyle = '#ffffff';
+        g.font = `italic 900 ${Math.round(h * 0.36)}px system-ui, sans-serif`;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText('TÊTE HAUTE !', x + w * 0.685, h / 2 + 4, w * 0.44);
+        if (logoReady()) g.drawImage(LOGO.img, x + w * 0.19 - h * 0.49, h * 0.01, h * 0.98, h * 0.98);
+      }
+      t.needsUpdate = true;
+    });
+    return new THREE.MeshLambertMaterial({ map: t });
+  };
+  const place = (len, x, z, rotY, m) => {
+    const q = new THREE.Mesh(new THREE.PlaneGeometry(len, H), m);
+    q.position.set(x, 0.2 + H / 2, z);
+    q.rotation.y = rotY;
+    scene.add(q);
+  };
+  // Côtés : quatre panneaux dans les parties droites (|z| < 21,5 m), sans couvrir les lignes ; et les bouts.
+  const side = panel(12);
+  for (const z of [-14.2, 14.2]) {
+    place(12, -W / 2 + 0.006, z, Math.PI / 2, side);
+    place(12, W / 2 - 0.006, z, -Math.PI / 2, side);
+  }
+  const end = panel(8.4);
+  place(8.4, 0, -L / 2 + 0.006, 0, end);
+  place(8.4, 0, L / 2 - 0.006, Math.PI, end);
+}
+
 function buildNet(scene, z, dir) {
   const red = std(0xd7263d, { roughness: 0.4 });
   const w = 1.83 / 2;
@@ -974,6 +999,27 @@ function shadowMat() {
   return MAT.shadow;
 }
 const BACK_TEX = new Map();
+const CREST = {};
+/** Petit carré bombé qui épouse la poitrine. */
+function crestGeometry(goalie) {
+  const key = goalie ? 'g' : 's';
+  if (!CREST[key]) {
+    const w = 0.29;
+    const geo = new THREE.PlaneGeometry(w, w, 6, 4);
+    const P = geo.attributes.position;
+    const rx = goalie ? 0.33 : 0.325;
+    const rz = goalie ? 0.27 : 0.232;
+    for (let i = 0; i < P.count; i++) {
+      const x = P.getX(i);
+      const y = P.getY(i);
+      const dy = Math.min(1, Math.abs(y + 0.33 - 0.38) / 0.4);
+      P.setXYZ(i, x, y + 0.33, 0.012 + rz * Math.sqrt(Math.max(0, 1 - (x / rx) ** 2)) * Math.sqrt(1 - dy * dy * 0.5) + 0.004);
+    }
+    geo.computeVertexNormals();
+    CREST[key] = geo;
+  }
+  return CREST[key];
+}
 const GRID = {}; // grilles de casque (matériaux partagés)
 /** Numéro imprimé dans le dos du maillot. */
 function backNumber(num) {
@@ -1197,6 +1243,13 @@ function makePlayer({ team, num, goalie, hand = 'R', me = false }) {
   back.rotation.x = -0.06;
   at(upper, back, 0, 0.34, goalie ? -0.262 : -0.222);
 
+  // Écusson du club sur la poitrine (équipe bleue)
+  let crest = null;
+  if (team) {
+    crest = new THREE.Mesh(crestGeometry(goalie), CREST.m || (CREST.m = new THREE.MeshLambertMaterial({ map: logoTexture(), transparent: true, depthWrite: false, ...decal(2) })));
+    upper.add(crest);
+  }
+
   // --- Bras : bras et avant-bras articulés ; les mains tiennent la crosse, qui suit le palet.
   // Tout est construit pour un droitier ; un gaucher est le miroir (le numéro, lui, reste lisible).
   const rig = new THREE.Group();
@@ -1205,6 +1258,7 @@ function makePlayer({ team, num, goalie, hand = 'R', me = false }) {
   body.add(rig);
   rig.add(upper);
   back.scale.x = side;
+  if (crest) crest.scale.x = side;
   const arms = [1, -1].map((sx) => {
     const up = new THREE.Group();
     at(up, cyl(0.088, 0.076, ARM.up, jersey), 0, -ARM.up / 2, 0);

@@ -1163,7 +1163,7 @@ p {
   color: #fff;
 }
 .home-logo {
-  width: clamp(90px, 26vmin, 170px);
+  width: clamp(130px, 38vmin, 240px);
   height: auto;
   filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.45));
   animation: logoin 0.7s ease-out both;
@@ -1460,7 +1460,7 @@ p {
   }
   .home-logo {
     grid-area: logo;
-    width: clamp(80px, 30vh, 140px);
+    width: clamp(110px, 44vh, 190px);
   }
   .home-title {
     grid-area: title;
