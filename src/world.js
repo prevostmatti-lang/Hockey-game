@@ -1951,7 +1951,7 @@ export function createWorld(canvas) {
   let high = false; // « vue de haut » : caméra en hauteur, en plongée sur la glace
   let plainLens = false; // objectif : false (jeu), 'drill' (exercices) ou true (centré, voir setPlainLens)
   let baseFov3 = 60;
-  const chase = { yaw: null, speed: 0, t: performance.now(), bob: 0 };
+  const chase = { yaw: null, speed: 0, t: performance.now(), bob: 0, near: 0, shot: null, look: new THREE.Vector3(), v: new THREE.Vector3() };
   let meMesh = null;
   let meHand = 'R';
   const meGroup = new THREE.Group();
@@ -2100,7 +2100,7 @@ export function createWorld(canvas) {
     /** Neige des patins, pour la vue à la 1re personne. */
     snow: (x, z, vx, vz, amount) => snow.emit(x, z, vx, vz, amount),
     /** Caméra 3e personne : derrière et au-dessus du joueur, dans la direction du regard. */
-    setChase(x, z, bodyYaw, viewYaw, speed = 0, motion = null) {
+    setChase(x, z, bodyYaw, viewYaw, speed = 0, motion = null, shot = null) {
       if (meMesh) {
         meMesh.rotation.y = bodyYaw;
         animateTo(meMesh, x, z, motion);
@@ -2141,8 +2141,21 @@ export function createWorld(canvas) {
       }
       camera.up.set(0, 1, 0);
       camera.position.set(x - Math.sin(yaw) * back, height, z - Math.cos(yaw) * back);
-      camera.lookAt(x + Math.sin(yaw) * ahead, high ? 0 : 0.6, z + Math.cos(yaw) * ahead);
-      const fov = baseFov3 * (1 + 0.14 * k);
+      const look = chase.look.set(x + Math.sin(yaw) * ahead, high ? 0 : 0.6, z + Math.cos(yaw) * ahead);
+      let fov = baseFov3 * (1 + 0.14 * k);
+      // Tir : la caméra file du côté visé, pour voir le palet passer le gardien et finir dans le filet ; puis elle revient.
+      if (shot) chase.shot = shot;
+      chase.near += ((shot ? shot.near : 0) - chase.near) * (1 - Math.exp(-dt * 8));
+      if (chase.near > 0.001) {
+        const { side: s, legs } = chase.shot;
+        const at = legs ? [s * 1.9, 2.1, 23.8] : [s * 1.6, 1.7, 23.4];
+        const to = legs ? [0, 0.4, 25.4] : [s * 0.25, 0.55, 25.9];
+        const half = (portrait ? 1 : 2.2) / Math.hypot(at[0] - to[0], at[1] - to[1], at[2] - to[2]); // demi-largeur vue, en tangente
+        camera.position.lerp(chase.v.set(...at), chase.near);
+        look.lerp(chase.v.set(...to), chase.near);
+        fov += (Math.min(62, (2 * Math.atan(half / camera.aspect)) / DEG) - fov) * chase.near;
+      }
+      camera.lookAt(look);
       if (Math.abs(camera.fov - fov) > 0.05) {
         camera.fov = fov;
         camera.updateProjectionMatrix();

@@ -12,7 +12,7 @@
 import { evaluate, gradeDecision, NET } from './evaluate.js';
 import { GRAVITY, PUCK, rinkEdge, stepPuckFree, deflect, steerVelocity, collideBodies, confineSkater } from './physics.js';
 
-const GOAL_Z = 26;
+export const GOAL_Z = 26;
 const OWN_NET = { x: 0, z: -26 };
 
 /** Distance d'un point à la bande (m), coins arrondis compris. */
@@ -1378,10 +1378,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
         const bites = rand() < (level.bite ?? 0.6) * (a.goalie ? 0.65 : 1) * (0.35 + 0.85 * q) * 0.6 ** (a.tricks || 0);
         a.tricks = (a.tricks || 0) + 1; // il se méfie
         cuts.delete(a);
-        if (!bites) {
-          if (a.goalie) emit('feint', { goalie: true, bites, again: a.tricks > 1 });
-          continue;
-        }
+        if (!bites) continue;
         a.beat = 0.3 + 0.7 * (level.coverLag ?? 0.5); // les plus petits ont plus de temps pour en profiter
         a.beatDir = { x: -side * n.z, z: side * n.x };
         if (a.goalie && a.style && a.style.open) {
@@ -1389,7 +1386,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
           a.style.open = [free[Math.floor(rand() * free.length)]];
           a.style.next = a.beat + HOLE_T * 0.5;
         }
-        emit('feint', { goalie: a.goalie, num: a.num, bites });
+        emit('feint', { goalie: a.goalie, num: a.num });
       } else if (Math.abs(lat) > 1.2 && (!c || back <= 0 || s.t - c.t >= 0.8)) cuts.set(a, { side: Math.sign(lat), cap, t: s.t });
     }
   }

@@ -50,7 +50,7 @@ test('une feinte ne marche pas à tous les coups', () => {
   const sharp = [[1, 0.35], [-1, 0.45]];
   const rate = (level, turns) => {
     let ok = 0;
-    for (let i = 0; i < 20; i++) ok += play(level, turns, { luck: (i + 0.5) / 20 }).feints.some((e) => e.bites) ? 1 : 0;
+    for (let i = 0; i < 20; i++) ok += play(level, turns, { luck: (i + 0.5) / 20 }).feints.length ? 1 : 0;
     return ok / 20;
   };
   const [u9, u11, u13] = LEVELS.map((l) => rate(l, sharp));

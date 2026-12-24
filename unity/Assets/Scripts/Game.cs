@@ -50,7 +50,7 @@ public class Game : MonoBehaviour
     readonly float[] age = new float[5];
     int shotHole = -1;
     bool shotOpen, saved, caught, rang, carrying = true, struck;
-    float shotPower = 1;
+    float shotPower = 1, shotZ, near; // départ du tir ; avancée de la caméra derrière lui (0..1)
     int cut; // dernier côté pris en patinant (-1 gauche, 1 droite)
     float cutT, beat; // moment de ce crochet ; temps pendant lequel le gardien reste à contre-pied
     bool deked;
@@ -251,16 +251,14 @@ public class Game : MonoBehaviour
                 int hole = (s > 0 ? 1 : 0) + (rand.Next(2) == 0 ? 0 : 2);
                 for (int i = 0; i < 5; i++) { open[i] = i == hole; age[i] = 0; }
                 sfx?.Tap();
+                hud?.Say("⭐ Feinte !", false);
             }
-            hud?.Say(bites ? "⭐ Feinte ! Le gardien a mordu" : tricks > 0 ? "👀 Il s'y attend maintenant" : q < 0.55f ? "👀 Il n'a pas mordu : coupe plus vif" : "👀 Bien lu par le gardien", false);
             tricks++;
         }
         cut = s;
         cutT = stateT;
     }
     public bool Deked => deked;
-    public bool Tricked => tricks > 0;
-    public bool Far => (pos - keep).magnitude > 9;
 
     void OpenOne(int not)
     {
@@ -352,6 +350,8 @@ public class Game : MonoBehaviour
     {
         struck = true;
         carrying = false;
+        shotZ = Mathf.Min(puck.pos.z, Rink.GoalZ - 2);
+        near = 0;
         puck.pos.y = 0.05f;
         puck.hit = null;
         puck.vel = Puck.Aim(puck.pos, shotAt, level.shotMax * Mathf.Lerp(0.8f, 1, shotPower));
@@ -614,13 +614,14 @@ public class Game : MonoBehaviour
             float wide = tall ? 1.35f : 2.7f; // la cage occupe les deux tiers de la largeur sur un téléphone tenu droit
             if (state != State.Aim)
             {
-                // le tir est parti : la caméra file du côté visé pour voir le palet passer le gardien et finir au filet
+                // le tir est parti : la caméra avance derrière le palet, du côté visé, pour voir le palet passer le gardien et finir au filet
                 bool legs = shotHole == 4; // entre les jambes : de plus en côté, sinon le gardien cache le palet derrière lui
                 float side = Mathf.Sign(legs ? pos.x : Holes[shotHole].x);
-                at = goal + (legs ? new Vector3(side * 1.9f, 1.35f, -2.2f) : new Vector3(side * 1.6f, 0.95f, -2.6f));
-                look = goal + (legs ? new Vector3(0, -0.35f, -0.6f) : new Vector3(side * 0.4f, -0.2f, -0.1f));
-                k = struck ? 4 : 0;
-                wide = tall ? 1 : 2.2f;
+                if (struck) near = Mathf.Max(near, Mathf.Clamp01((puck.pos.z - shotZ) / (Rink.GoalZ - 1 - shotZ)));
+                at = Vector3.Lerp(at, goal + (legs ? new Vector3(side * 1.9f, 1.35f, -2.2f) : new Vector3(side * 1.6f, 0.95f, -2.6f)), near);
+                look = Vector3.Lerp(look, goal + (legs ? new Vector3(0, -0.35f, -0.6f) : new Vector3(side * 0.25f, -0.2f, -0.1f)), near);
+                k = struck ? 8 : 0;
+                wide = Mathf.Lerp(wide, tall ? 1 : 2.2f, near);
             }
             float dist = Mathf.Max(3, (goal - at).magnitude);
             float half = Mathf.Atan(wide / dist);

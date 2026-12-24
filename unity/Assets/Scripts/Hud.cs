@@ -104,7 +104,7 @@ public class Hud : MonoBehaviour
         info.goals = g.goals;
         info.marks = g.marks;
         info.aim = aim ? g.level.shotTime * 1.6f : 0;
-        info.hint = aim ? "🎯 Touche une cible verte !" : g.state != Game.State.Skate ? "" : !g.InRange ? "🕹️ Glisse ton pouce pour patiner" : g.tryNo > 1 && !g.Tricked && g.Far ? "↔️ Feinte : change vite de côté !" : "⬆️ Swipe vers le haut pour tirer";
+        info.hint = aim ? "🎯 Touche une cible verte !" : g.state != Game.State.Skate || g.tryNo > 1 ? "" : !g.InRange ? "🕹️ Glisse ton pouce pour patiner" : "⬆️ Swipe vers le haut pour tirer"; // consignes au premier essai seulement
         var json = JsonUtility.ToJson(info);
         if (json != sent) HudSet(sent = json);
 

@@ -5,7 +5,7 @@
 //   - lâcher l'écran : glisser ; double tap : freiner
 import { LEVELS, SCENARIOS, DEFENSE_SCENARIOS } from './scenarios.js';
 import { evaluate, explain, describeOption } from './evaluate.js';
-import { createSim, angleTo, wrap, goalieShape, boardDist } from './sim.js';
+import { createSim, angleTo, wrap, goalieShape, boardDist, GOAL_Z } from './sim.js';
 import { createWorld, loadModels } from './world.js';
 import { drawReplay } from './diagram.js';
 import { sfx, speak, unlockAudio, toggleMute, isMuted, setAmbience } from './audio.js';
@@ -656,7 +656,6 @@ function endPointer(e, isUp) {
         brakePulse = true;
         if (G.tuto) G.tuto.braked = true;
         lastTap = 0;
-        setBanner('🛑 Freinage !', 'info');
       } else lastTap = now;
     }
   }
@@ -712,9 +711,7 @@ function tryFlick(p) {
   const info = G.sim.release(aim, power, { lifted });
   if (!info) return false;
   sfx.puck();
-  if (info.isShot && info.zone) setBanner(`🎯 Tir ${info.zoneLabel} !`, 'info');
-  else if (info.lifted) setBanner('🪂 Passe levée !', 'info');
-  else if (info.backhand) setBanner('Revers !', 'info');
+  if (info.lifted) setBanner('🪂 Passe levée !', 'info');
   return true;
 }
 
@@ -865,7 +862,6 @@ for (const b of document.querySelectorAll('.zone-btn')) {
     const info = G.sim.release(0, Math.max(0.5, power), { zone: b.dataset.zone });
     if (!info) return;
     sfx.puck();
-    setBanner(`🎯 Tir ${info.zoneLabel} !`, 'info');
   });
 }
 
@@ -907,7 +903,6 @@ function handleEvents() {
     if (ev.type === 'oppPass' || ev.type === 'oppShot') sfx.puck();
     else if (ev.type === 'call') sfx.call();
     else if (ev.type === 'pass' && st.passer && ev.from === st.passer.num && !st.received) {
-      setBanner('🏒 Le palet arrive…', 'info');
       sfx.puck();
     } else if (ev.type === 'receive' && !st.defense) {
       sfx.puck();
@@ -915,20 +910,17 @@ function handleEvents() {
         // Du temps et de l'espace vers la cage ? On l'encourage à avancer.
         const ev0 = evaluate({ me: st.me, teammates: st.actors.filter((a) => a.team && !a.goalie), opponents: st.actors.filter((a) => !a.team).map((a) => ({ x: a.x, z: a.z, goalie: a.goalie })) });
         if (ev0.options.some((o) => o.type === 'skate' && o.reason === 'space')) {
-          setBanner('⛸️ Tu as de l’espace : patine vers la cage !', 'decide');
+          setBanner('⛸️ De l’espace : patine !', 'decide');
           speak('Tu as de l’espace, patine !');
         } else {
-          setBanner('👉 À toi ! Swipe pour passer ou tirer', 'decide');
+          setBanner('👉 À toi !', 'decide');
           speak('À toi !');
         }
       }
     } else if (ev.type === 'mateReceive' && st.scn.giveGo && st.lastPassFromMe === ev.num && !st.returned) {
       sfx.puck();
       setBanner('🔁 Démarque-toi : il peut te la rendre !', 'scan');
-    } else if (ev.type === 'pass' && ev.giveGo) {
-      sfx.puck();
-      setBanner('🔁 Une-deux !', 'decide');
-    } else if (ev.type === 'mateReceive' || ev.type === 'mateShot') sfx.puck();
+    } else if ((ev.type === 'pass' && ev.giveGo) || ev.type === 'mateReceive' || ev.type === 'mateShot') sfx.puck();
     else if (ev.type === 'bounce') {
       if (ev.kind === 'post') sfx.post(ev.impact);
       else if (ev.kind === 'board') sfx.board(ev.impact);
@@ -949,11 +941,8 @@ function handleEvents() {
       setBanner(ev.kind === 'pin' ? '🧱 Coincé à la bande ! Prends le palet !' : '💪 Contact ! Prends le palet !', 'decide');
       sfx.cheer();
     } else if (ev.type === 'feint') {
-      if (!ev.bites) setBanner(ev.again ? '👀 Il s’y attend maintenant' : '👀 Le gardien n’a pas mordu', 'info');
-      else {
-        setBanner(ev.goalie ? '⚡ Feinte ! Le gardien a mordu !' : '⚡ Feinte ! Prends l’espace !', 'decide');
-        sfx.good();
-      }
+      setBanner('⚡ Feinte !', 'decide');
+      sfx.good();
     } else if (ev.type === 'over') onOver(ev.over);
   }
 }
@@ -1292,6 +1281,33 @@ function motionOf(a, st, yaw) {
 }
 const t0 = (m, p) => m.t - p.releaseT;
 
+/** Mon tir vole vers la cage : ralenti, encore plus quand il arrive au gardien et entre (mêmes valeurs que l'essai Unity). */
+function shotSlow() {
+  const st = G.sim.state;
+  const p = st.puck;
+  if (st.over) return st.over.type === 'goal' && st.overT < 0.25 ? 0.3 : 1;
+  if (!p.shot || p.owner || p.releasedBy !== st.me || p.vz < 4) return 1;
+  return GOAL_Z - p.z < 2.5 ? 0.2 : 0.55;
+}
+
+/** De quel côté regarder la cage pendant mon tir et après un but (null : vue normale). */
+function shotSide() {
+  const st = G.sim.state;
+  const p = st.puck;
+  const goal = st.over && st.over.type === 'goal';
+  const done = goal || (st.over && st.over.type === 'save' && G.shotSide);
+  if (!done && shotSlow() === 1) G.shotSide = null;
+  else if (!G.shotSide) {
+    const x = goal ? p.x : p.x + (p.vx * (GOAL_Z - p.z)) / p.vz;
+    const legs = Math.abs(x) < 0.3; // entre les jambes : de plus en côté, sinon le gardien cache le palet derrière lui
+    G.shotSide = { legs, side: Math.sign(legs ? st.me.x : x) || 1, from: Math.min(p.z, GOAL_Z - 2), near: 0 };
+  }
+  // La caméra avance avec le palet, toujours derrière lui.
+  const S = G.shotSide;
+  if (S) S.near = done ? 1 : Math.max(S.near, clamp((p.z - S.from) / (GOAL_Z - 1 - S.from), 0, 1));
+  return S;
+}
+
 function syncRender() {
   const st = G.sim.state;
   const now = performance.now();
@@ -1319,7 +1335,7 @@ function syncRender() {
   if (G.view3) {
     // 3e personne : ton joueur est visible, le palet est dessiné sur sa palette.
     world.showMe(true);
-    world.setChase(st.me.x, st.me.z, st.me.yaw, st.me.yaw + st.me.head, st.me.speed, motion);
+    world.setChase(st.me.x, st.me.z, st.me.yaw, st.me.yaw + st.me.head, st.me.speed, motion, shotSide());
     // Lignes de vitesse sur les bords de l'écran quand on va vite
     $('#speedfx').style.opacity = String(Math.max(0, Math.min(0.6, (Math.abs(st.me.speed) - 3) / 2)));
     return;
@@ -1409,7 +1425,7 @@ function update(dt) {
     }
     if (input.brake && Math.abs(G.sim.state.me.speed) > 1.5) sfx.stop();
     input.load = !!G.aiming; // pendant la visée, le joueur arme son tir
-    G.sim.step(G.aiming ? dt * (G.level.aimSlow ?? AIM_SLOWMO) : dt, input);
+    G.sim.step(dt * (G.aiming ? G.level.aimSlow ?? AIM_SLOWMO : shotSlow()), input);
     if (G.radar == null) trackSeen();
     handleEvents();
     const st = G.sim.state;

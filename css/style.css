@@ -421,7 +421,7 @@ p {
 #flash {
   position: fixed;
   left: 50%;
-  top: 40%;
+  top: 22%; /* au-dessus de la cage : on voit le palet dans le filet */
   transform: translate(-50%, -50%) scale(0.5);
   font-size: clamp(48px, 14vw, 110px);
   font-weight: 900;
