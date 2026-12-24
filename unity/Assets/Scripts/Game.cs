@@ -334,7 +334,7 @@ public class Game : MonoBehaviour
     void Update()
     {
         float dt = Mathf.Min(Time.deltaTime, 0.05f);
-        fingers.canSteer = state == State.Skate;
+        fingers.canSteer = state != State.Aim; // poser le pouce avant le début de l'essai suivant marche aussi
         fingers.Read();
         var move = fingers.Move;
         float slow = state == State.Aim ? level.aimSlow : state == State.Shot && struck ? 0.55f : 1;
