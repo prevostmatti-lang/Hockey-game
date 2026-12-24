@@ -278,11 +278,11 @@ public static class HockeyBuild
                 g.cam.aspect = 390 / 700f;
                 g.Shoot(hole);
                 float t = 0;
-                for (int i = 0, n = 0; i < 260 && n < 5; i++)
+                for (int i = 0, n = 0; i < 260 && n < 8; i++)
                 {
                     g.Tick(g.Slow / 60, 1 / 60f, Vector2.zero);
                     t += 1 / 60f;
-                    if (g.Slow is 0.2f or 0.3f && i % 14 == 0) Save($"v{hole}-{n++}", 390, 700);
+                    if (g.Slow is 0.2f or 0.3f && i % 8 == 0) Save($"v{hole}-{n++}", 390, 700);
                 }
                 Debug.Log($"HOCKEY: tir trou {hole} : {g.state}, buts {g.goals}, {t:0.0} s");
             }
