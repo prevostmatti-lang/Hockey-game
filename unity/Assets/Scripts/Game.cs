@@ -433,7 +433,7 @@ public class Game : MonoBehaviour
             look = new Vector3(tall ? -1.6f : 0.2f, tall ? 0.2f : 0.8f, 18);
             f = tall ? 58 : 40;
         }
-        else if (state is State.Aim or State.Shot or State.Result && shotHole >= 0)
+        else if (state == State.Aim || (state is State.Shot or State.Result && shotHole >= 0))
         {
             // par-dessus l'épaule, avec un zoom : on voit vraiment ce que le gardien laisse ouvert
             var d = (goal - pos).normalized;

@@ -138,11 +138,11 @@ public static class Rink
             Vector3 a = edge[i], b = edge[j], A = outer[i], B = outer[j];
             if ((b - a).sqrMagnitude < 1e-6f) continue;
             Vector3 Y(Vector3 p, float y) => new(p.x, y, p.z);
-            void Wall(float y0, float y1, C c) => kit.Quad(Y(b, y0), Y(b, y1), Y(a, y1), Y(a, y0), c);
+            void Wall(float y0, float y1, C c) => kit.Quad(Y(a, y0), Y(a, y1), Y(b, y1), Y(b, y0), c);
             Wall(0, 0.2f, C.Yellow);
             Wall(0.2f, 1.02f, C.White);
             Wall(1.02f, 1.1f, C.Blue);
-            kit.Quad(Y(a, 1.1f), Y(b, 1.1f), Y(B, 1.1f), Y(A, 1.1f), C.Blue);
+            kit.Quad(Y(a, 1.1f), Y(A, 1.1f), Y(B, 1.1f), Y(b, 1.1f), C.Blue);
             glass.Quad(Y(b, 1.1f), Y(b, 2.6f), Y(a, 2.6f), Y(a, 1.1f), C.White);
             int posts = Mathf.Max(1, Mathf.RoundToInt((b - a).magnitude / 2.4f));
             for (int k = 0; k < posts; k++)
@@ -164,8 +164,8 @@ public static class Rink
                 int j = (i + 1) % lo.Count;
                 Vector3 a = lo[i], b = lo[j], A = hi[i], B = hi[j], u = Vector3.up * y, d = Vector3.up * (y - 0.6f);
                 if ((b - a).sqrMagnitude < 1e-6f) continue;
-                kit.Quad(b + d, b + u, a + u, a + d, row % 2 == 0 ? C.Concrete : C.Seat);
-                kit.Quad(a + u, b + u, B + u, A + u, C.Concrete);
+                kit.Quad(a + d, a + u, b + u, b + d, row % 2 == 0 ? C.Concrete : C.Seat);
+                kit.Quad(a + u, A + u, B + u, b + u, C.Concrete);
                 int seats = Mathf.FloorToInt((b - a).magnitude / 0.62f);
                 var face = Quaternion.LookRotation(Vector3.Cross(b - a, Vector3.up));
                 for (int k = 0; k < seats; k++)
@@ -183,7 +183,7 @@ public static class Rink
         for (int i = 0; i < wall.Count; i++)
         {
             Vector3 a = wall[i], b = wall[(i + 1) % wall.Count], h = Vector3.up * 14;
-            if ((b - a).sqrMagnitude > 1e-6f) kit.Quad(b, b + h, a + h, a, C.Navy);
+            if ((b - a).sqrMagnitude > 1e-6f) kit.Quad(a, a + h, b + h, b, C.Navy);
         }
         for (int z = -36; z <= 36; z += 9)
         {

@@ -133,6 +133,7 @@ public static class HockeyBuild
             RenderTexture.active = null;
         }
         Snap("menu", 390, 700);
+        Snap("menu", 390, 700); // la première image part avant les textures
         g.Play(0);
         for (int i = 0; i < 80; i++) g.Tick(1 / 60f, 1 / 60f, new Vector2(0.2f, 1));
         Snap("patine", 390, 700);
@@ -141,7 +142,26 @@ public static class HockeyBuild
         Snap("vise", 390, 700);
         Debug.Log($"HOCKEY: état {g.state}, ouverture {g.Openness(0):0.0} {g.Openness(1):0.0} {g.Openness(2):0.0} {g.Openness(3):0.0} {g.Openness(4):0.0}");
         // vue de près, pour juger la tenue de crosse et les visages
-        g.cam.transform.position = g.cam.transform.position;
+        void Close(string name, string who, Vector3 from, float h)
+        {
+            var t = GameObject.Find(who).transform;
+            var rt = new RenderTexture(390, 520, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
+            g.cam.targetTexture = rt;
+            g.cam.aspect = 0.75f;
+            g.cam.fieldOfView = 38;
+            g.cam.transform.position = t.TransformPoint(from);
+            g.cam.transform.LookAt(t.position + Vector3.up * h);
+            g.cam.Render();
+            RenderTexture.active = rt;
+            var tx = new Texture2D(390, 520, TextureFormat.RGB24, false);
+            tx.ReadPixels(new Rect(0, 0, 390, 520), 0, 0);
+            tx.Apply();
+            File.WriteAllBytes($"Captures/{name}.jpg", tx.EncodeToJPG(88));
+            RenderTexture.active = null;
+        }
+        Close("joueur-face", "Joueur", new Vector3(0.5f, 1.3f, 3.3f), 0.8f);
+        Close("joueur-cote", "Joueur", new Vector3(3.2f, 1.2f, 0.6f), 0.8f);
+        Close("gardien-face", "Gardien", new Vector3(0.2f, 1.2f, 3), 0.7f);
         Debug.Log("HOCKEY: captures faites");
     }
 
