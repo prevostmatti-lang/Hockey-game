@@ -34,7 +34,9 @@ public class Skater : Rig
         var dark = new Material(Mats.Steel);
         dark.SetColor("_BaseColor", new Color(0.3f, 0.3f, 0.31f)); // acier noirci
         Gear.Spawn("joueur/grille", head, dark, false, false);
-        Gear.Spawn("visage", head, Mats.Relief("gardien"));
+        var skin = Mats.Relief("gardien");
+        skin.SetColor("_BaseColor", Color.white * 1.6f); // ses ombres ont été calculées sous le masque du gardien, plus fermé
+        Gear.Spawn("visage", head, skin);
         stick = Gear.Spawn("joueur/crosse", body, gear);
         Pose(0);
         // maillot et culotte ont été modelés dans cette posture de base : on les attache aux os maintenant

@@ -34,7 +34,7 @@ Shader "Hockey/Glace"
                 float2 l = p / 6.8 + 0.5;
                 half4 logo = SAMPLE_TEXTURE2D(_Logo, sampler_Logo, l);
                 c = lerp(c, logo.rgb, logo.a * all(abs(l - 0.5) < 0.495));
-                c = lerp(c * 0.62, half3(0.93, 0.96, 1), m.z * 0.55); // plus claire, elle frôlerait le blanc pur : ombres et rayures disparaîtraient
+                c = lerp(c * 0.76, half3(0.93, 0.96, 1), m.z * 0.55); // plus claire, elle frôlerait le blanc pur : ombres et rayures disparaîtraient
 
                 Light sun = GetMainLight(TransformWorldToShadowCoord(i.ws));
                 half3 n = normalize(half3(m.x * 0.5, 1, m.y * 0.5));
