@@ -70,7 +70,7 @@ Shader "Hockey/Tenue"
                 d.shadowMask = half4(1, 1, 1, 1);
 
                 SurfaceData s = (SurfaceData)0;
-                s.albedo = tex.rgb * lerp(1, ao, 0.4);
+                s.albedo = tex.rgb * lerp(1, ao, 0.3);
                 s.smoothness = tex.a;
                 s.occlusion = ao;
                 s.alpha = 1;

@@ -5,7 +5,8 @@ from b import *; import voir
 from voir import P, OUT, gardien, cuir
 H = pickle.load(open(f'{OUT}/habit.pkl', 'rb')); somme = {}
 for d in (0, 1):
-    s = reset(); studio(s); gardien(cuir(), d); s.cycles.samples = 48; s.world.light_settings.distance = .45; bpy.context.view_layer.update()
+    s = reset(); studio(s, ice=False); gardien(cuir(), d)  # sans la glace : elle renvoie la lumière
+    s.cycles.samples = 48; s.world.light_settings.distance = .45; bpy.context.view_layer.update()
     for o in [o for o in bpy.data.objects if o.type == 'MESH']:
         n = {'Crosse': 'crosse', 'Maillot': 'maillot'}.get(o.name.split('.')[0], o.name.split('.')[0])
         if n not in P and n != 'maillot': continue

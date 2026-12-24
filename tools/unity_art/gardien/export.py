@@ -8,7 +8,7 @@ P = pickle.load(open(f'{OUT}/pieces.pkl', 'rb')); P['maillot'] = pickle.load(ope
 for n, q in P.items():
     assert abs(q['v']).max() < 2 and len(q['v']) < 65536 and q['t'].max() < len(q['v']), n
     parts.append(dict(name=n, nv=len(q['v']), nt=len(q['t']), at=len(raw), skin='w' in q))
-    raw += np.round(q['v'] * 16000).astype('<i2').tobytes() + np.round(q['n'] * 127).astype('i1').tobytes() + np.round(np.clip(q['uv'], 0, 1) * 65535).astype('<u2').tobytes() + np.round(np.clip(O[n] * 1.3, 0, 1) * 255).astype('u1').tobytes()
+    raw += np.round(q['v'] * 16000).astype('<i2').tobytes() + np.round(q['n'] * 127).astype('i1').tobytes() + np.round(np.clip(q['uv'], 0, 1) * 65535).astype('<u2').tobytes() + np.round(np.clip(O[n] * 1.2, 0, 1) * 255).astype('u1').tobytes()
     if 'w' in q: raw += np.round(q['w'] * 255).astype('u1').tobytes()
     raw += q['t'].astype('<u2').tobytes()
 j = json.dumps(dict(parts=parts), separators=(',', ':')).encode(); open(f'{RES}/Models/gardien.bytes', 'wb').write(struct.pack('<i', len(j)) + j + raw)
