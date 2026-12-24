@@ -421,9 +421,10 @@ p {
 #flash {
   position: fixed;
   left: 50%;
-  top: 22%; /* au-dessus de la cage : on voit le palet dans le filet */
+  top: 78%; /* sous la cage : on voit le palet dans le filet */
   transform: translate(-50%, -50%) scale(0.5);
-  font-size: clamp(48px, 14vw, 110px);
+  font-size: clamp(40px, min(12vw, 18vh), 110px);
+  white-space: nowrap;
   font-weight: 900;
   color: var(--yellow);
   text-shadow: 0 4px 0 var(--red), 0 8px 24px rgba(0, 0, 0, 0.5);
