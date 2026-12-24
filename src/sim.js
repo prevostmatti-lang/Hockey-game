@@ -844,6 +844,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
       if (a.style && Math.abs(p.x) > 1) tx += Math.sign(p.x) * a.style.cheat * Math.min(1, Math.abs(p.x) / 5);
     }
     if (a.post && !reacting) tx = a.post * 0.75; // collé au poteau proche
+    if (a.beat > 0 && !reacting && p.owner) tx += a.beatDir.x * 0.5; // à contre-pied
     tx = clamp(tx, -0.8, 0.8);
     // Il doit pousser pour partir et freiner pour s'arrêter (≈ 0,1 s pour lancer une glissade).
     const want = clamp((tx - a.x) * 12, -speed, speed);
@@ -917,6 +918,10 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
       if (loose && dist(a, p) < 4) target = p;
       else target = { x: a.to.x + (p.x - a.to.x) * 0.25, z: a.to.z };
       speed = 3;
+    }
+    if (a.beat > 0) {
+      target = { x: a.x + a.beatDir.x * 1.5, z: a.z + a.beatDir.z * 1.5 };
+      speed = 2.2;
     }
     moveTo(a, target, speed, dt);
     a.face = angleTo(a, p);
@@ -1342,6 +1347,42 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     splitMe();
   }
 
+  /**
+   * Feinte : un vrai changement de côté devant un adversaire le met à contre-pied. Il part du côté où tu allais,
+   * ne peut plus te prendre le palet un instant, et l'espace s'ouvre de l'autre côté. Pareil pour le gardien.
+   */
+  const cuts = new Map(); // adversaire → course la plus franche sur un côté : côté (par rapport à lui), cap, moment
+  function stepFeint(dt) {
+    for (const a of actors) if (a.beat > 0) a.beat -= dt;
+    if (defense || s.puck.owner !== me) return cuts.clear();
+    const f = fwd(me.yaw);
+    for (const a of actors) {
+      if (a.team || a.beat > 0) continue;
+      const d = dist(me, a) || 1;
+      const n = { x: (a.x - me.x) / d, z: (a.z - me.z) / d };
+      if (d > (a.goalie ? 12 : 7) || f.x * n.x + f.z * n.z < 0) {
+        cuts.delete(a);
+        continue;
+      }
+      const lat = me.vx * n.z - me.vz * n.x;
+      const cap = Math.atan2(me.vx, me.vz);
+      const c = cuts.get(a);
+      // Tu partais d'un côté et tu as coupé de l'autre d'au moins 23°, en moins de 0,8 s.
+      const back = c ? wrap(c.cap - cap) * c.side : 0;
+      if (c && s.t - c.t < 0.8 && back > 0.4) {
+        const side = -c.side;
+        a.beat = 0.5 + (level.coverLag ?? 0.5); // les plus petits ont plus de temps pour en profiter
+        a.beatDir = { x: -side * n.z, z: side * n.x };
+        if (a.goalie && a.style && a.style.open) {
+          a.style.open = LIMBS.filter((k) => limbSide(k, a.style.glove) * a.beatDir.x < 0);
+          a.style.next = a.beat + HOLE_T * 0.5;
+        }
+        emit('feint', { goalie: a.goalie, num: a.num });
+        cuts.delete(a);
+      } else if (Math.abs(lat) > 1.2 && (!c || back <= 0 || s.t - c.t >= 0.8)) cuts.set(a, { side: Math.sign(lat), cap, t: s.t });
+    }
+  }
+
   function stepSteal(dt) {
     const p = s.puck;
     if (defense) {
@@ -1365,7 +1406,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
       return;
     }
     const c = p.owner;
-    const thief = actors.find((o) => !o.team && !o.goalie && dist(o, c) < 1.0);
+    const thief = actors.find((o) => !o.team && !o.goalie && !(o.beat > 0) && dist(o, c) < 1.0);
     if (thief) {
       s.stealT += dt;
       if (s.stealT >= level.steal) {
@@ -1426,6 +1467,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     const prevPuckZ = puckZ();
     stepPuck(dt);
     if (!s.over) checkOffside(prevPuckZ);
+    stepFeint(dt);
     stepSteal(dt);
     if (defense && !s.over) {
       const st = dutyState();

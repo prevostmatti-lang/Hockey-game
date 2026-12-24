@@ -941,6 +941,9 @@ function handleEvents() {
     } else if (ev.type === 'contact') {
       setBanner(ev.kind === 'pin' ? '🧱 Coincé à la bande ! Prends le palet !' : '💪 Contact ! Prends le palet !', 'decide');
       sfx.cheer();
+    } else if (ev.type === 'feint') {
+      setBanner(ev.goalie ? '⚡ Feinte ! Le gardien est à contre-pied : tire !' : '⚡ Feinte ! Il est à contre-pied : prends l’espace !', 'decide');
+      sfx.good();
     } else if (ev.type === 'over') onOver(ev.over);
   }
 }
