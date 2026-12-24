@@ -14,9 +14,11 @@ public class Cage
     readonly bool[] pin;
     readonly float[] lenU, lenV;
     readonly Mesh mesh;
-    /// Plus grand mouvement d'un nœud à la dernière image (mètres), pour les contrôles.
+    /// Pour les contrôles (mètres) : gonflement du filet, et plus grand mouvement d'un nœud à la dernière image.
+    public float Bulge { get { float m = 0; for (int i = 0; i < p.Length; i++) m = Mathf.Max(m, (p[i] - home[i]).magnitude); return m; } }
+    public bool BottleOff => bottleOff;
     public float Stir { get { float m = 0; if (awake > 0) for (int i = 0; i < p.Length; i++) m = Mathf.Max(m, (p[i] - old[i]).magnitude); return m; } }
-    float awake;
+    float awake, kick;
     Vector3 bottlePos, bottleVel, bottleSpin;
     bool bottleOff;
 
@@ -192,7 +194,7 @@ public class Cage
         if (d <= 0) return false;
         float vn = Vector3.Dot(vel, n);
         // souple au milieu de la toile, presque dur contre le socle, la barre du haut et les montants
-        float give = Mathf.Min(1, 0.22f + 1.6f * Mathf.Min(Mathf.Max(0, at.y - 0.06f), Mathf.Min(Mathf.Max(0, H - at.y), Mathf.Max(0, at.z))));
+        float give = Mathf.Min(1, 0.26f + 2.2f * Mathf.Min(Mathf.Max(0, at.y - 0.06f), Mathf.Min(Mathf.Max(0, H - at.y), Mathf.Max(0, at.z))));
         float hard = 1 / (give * give);
         vel -= n * ((3400 * hard * d + (vn > 0 ? 52 : 90) / give * vn) * h);
         var side = vel - Vector3.Dot(vel, n) * n;
@@ -207,8 +209,11 @@ public class Cage
         pushing = true;
         pushAt = at + n * 0.045f;
         pushN = n;
+        // un tir : la toile part avec le palet, puis ondule
+        float into = Vector3.Dot(vel, n);
+        if (into > 5) kick = Mathf.Min(5, into * 0.22f);
         awake = 3.2f;
-        if (n.y > 0.8f || at.y > H - 0.25f) Pop(Vector3.up);
+        if (n.y > 0.8f || at.y > 0.78f && into > 2) Pop(Vector3.up); // lucarne : la gourde saute
     }
 
     public void Step(float dt)
@@ -229,6 +234,12 @@ public class Cage
             bottle.localRotation *= Quaternion.Euler(bottleSpin * dt);
         }
         if (awake <= 0) return;
+        if (kick > 0)
+        {
+            // elle ne s'ajoute qu'une fois, à l'image de l'impact
+            for (int i = 0; i < p.Length; i++) if (!pin[i]) old[i] -= pushN * (kick * 0.01f * Mathf.Exp(-(p[i] - pushAt).sqrMagnitude / 0.09f));
+            kick = 0;
+        }
         awake -= dt;
         int n = Mathf.Max(1, Mathf.CeilToInt(dt / 0.0101f));
         for (int i = 0; i < n; i++) Cloth(dt / n, pushing, pushAt, pushN);
