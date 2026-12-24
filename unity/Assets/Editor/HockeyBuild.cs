@@ -269,6 +269,22 @@ public static class HockeyBuild
                 Debug.Log($"HOCKEY: feinte {first} -> réussie={g.Deked}, trous {g.Openness(0):0.0} {g.Openness(1):0.0} {g.Openness(2):0.0} {g.Openness(3):0.0}, gardien x={g.keeper.root.position.x:0.00}");
                 Snap("d" + first);
             }
+            foreach (var (nom, pas) in new[] { ("vive", 32), ("molle", 60) })
+                for (int lv = 0; lv < 3; lv++)
+                {
+                    int ok = 0, encore = 0;
+                    for (int n = 0; n < 40; n++)
+                    {
+                        g.Play(lv);
+                        Run(100, new Vector2(0, 1));
+                        Run(pas, new Vector2(1, 0.6f));
+                        Run(50, new Vector2(-1, 0.6f));
+                        if (g.Deked) { ok++; continue; }
+                        Run(pas, new Vector2(1, 0.6f));
+                        if (g.Deked) encore++;
+                    }
+                    Debug.Log($"HOCKEY: feinte {nom} niveau {lv} : {ok * 100 / 40} % du premier coup, {encore * 100 / Mathf.Max(1, 40 - ok)} % en répétant");
+                }
             g.Play(1);
             Run(200, new Vector2(0, 1));
             Debug.Log($"HOCKEY: tout droit -> feinte={g.Deked}");

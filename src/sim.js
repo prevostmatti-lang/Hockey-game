@@ -844,7 +844,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
       if (a.style && Math.abs(p.x) > 1) tx += Math.sign(p.x) * a.style.cheat * Math.min(1, Math.abs(p.x) / 5);
     }
     if (a.post && !reacting) tx = a.post * 0.75; // collé au poteau proche
-    if (a.beat > 0 && !reacting && p.owner) tx += a.beatDir.x * 0.5; // à contre-pied
+    if (a.beat > 0 && !reacting && p.owner) tx += a.beatDir.x * 0.3; // à contre-pied
     tx = clamp(tx, -0.8, 0.8);
     // Il doit pousser pour partir et freiner pour s'arrêter (≈ 0,1 s pour lancer une glissade).
     const want = clamp((tx - a.x) * 12, -speed, speed);
@@ -920,7 +920,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
       speed = 3;
     }
     if (a.beat > 0) {
-      target = { x: a.x + a.beatDir.x * 1.5, z: a.z + a.beatDir.z * 1.5 };
+      target = { x: a.x + a.beatDir.x, z: a.z + a.beatDir.z };
       speed = 2.2;
     }
     moveTo(a, target, speed, dt);
@@ -1348,8 +1348,9 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
   }
 
   /**
-   * Feinte : un vrai changement de côté devant un adversaire le met à contre-pied. Il part du côté où tu allais,
+   * Feinte : un vrai changement de côté devant un adversaire peut le mettre à contre-pied. S'il mord, il part du côté où tu allais,
    * ne peut plus te prendre le palet un instant, et l'espace s'ouvre de l'autre côté. Pareil pour le gardien.
+   * Il mord plus souvent si on coupe vif, franchement et à la bonne distance ; moins aux grands niveaux et si on répète.
    */
   const cuts = new Map(); // adversaire → course la plus franche sur un côté : côté (par rapport à lui), cap, moment
   function stepFeint(dt) {
@@ -1371,14 +1372,24 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
       const back = c ? wrap(c.cap - cap) * c.side : 0;
       if (c && s.t - c.t < 0.8 && back > 0.4) {
         const side = -c.side;
-        a.beat = 0.5 + (level.coverLag ?? 0.5); // les plus petits ont plus de temps pour en profiter
+        const ideal = a.goalie ? [3, 9, 12] : [1.5, 4.5, 7]; // trop près, il te tient ; trop loin, il a le temps de voir
+        const reach = Math.min(1, d / ideal[0]) * Math.min(1, (ideal[2] - d) / (ideal[2] - ideal[1]));
+        const q = 0.4 * clamp((0.8 - (s.t - c.t)) / 0.5, 0, 1) + 0.3 * clamp((back - 0.3) / 0.5, 0, 1) + 0.3 * reach;
+        const bites = rand() < (level.bite ?? 0.6) * (0.35 + 0.85 * q) * 0.6 ** (a.tricks || 0);
+        a.tricks = (a.tricks || 0) + 1; // il se méfie
+        cuts.delete(a);
+        if (!bites) {
+          if (a.goalie) emit('feint', { goalie: true, bites, again: a.tricks > 1 });
+          continue;
+        }
+        a.beat = 0.3 + 0.7 * (level.coverLag ?? 0.5); // les plus petits ont plus de temps pour en profiter
         a.beatDir = { x: -side * n.z, z: side * n.x };
         if (a.goalie && a.style && a.style.open) {
-          a.style.open = LIMBS.filter((k) => limbSide(k, a.style.glove) * a.beatDir.x < 0);
+          const free = LIMBS.filter((k) => limbSide(k, a.style.glove) * a.beatDir.x < 0);
+          a.style.open = [free[Math.floor(rand() * free.length)]];
           a.style.next = a.beat + HOLE_T * 0.5;
         }
-        emit('feint', { goalie: a.goalie, num: a.num });
-        cuts.delete(a);
+        emit('feint', { goalie: a.goalie, num: a.num, bites });
       } else if (Math.abs(lat) > 1.2 && (!c || back <= 0 || s.t - c.t >= 0.8)) cuts.set(a, { side: Math.sign(lat), cap, t: s.t });
     }
   }

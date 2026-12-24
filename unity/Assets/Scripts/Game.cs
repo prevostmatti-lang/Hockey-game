@@ -12,14 +12,14 @@ public class Game : MonoBehaviour
     public class Level
     {
         public string name, ages;
-        public float goalie, shotTime, holeTime, aimSlow, shotMax, size, target, exact, scatter;
+        public float goalie, shotTime, holeTime, aimSlow, shotMax, size, target, exact, scatter, bite; // bite : à quel point le gardien mord aux feintes
     }
 
     public static readonly Level[] Levels =
     {
-        new() { name = "U9", ages = "6-8 ans", goalie = 2.2f, shotTime = 3, holeTime = 1.1f, aimSlow = 0.3f, shotMax = 20, size = 0.85f, target = 62, exact = 0.35f, scatter = 0.06f },
-        new() { name = "U11", ages = "9-10 ans", goalie = 3, shotTime = 2, holeTime = 0.8f, aimSlow = 0.35f, shotMax = 24, size = 1, target = 52, exact = 0.65f, scatter = 0.12f },
-        new() { name = "U13", ages = "11-12 ans", goalie = 3.8f, shotTime = 1.2f, holeTime = 0.6f, aimSlow = 0.42f, shotMax = 28, size = 1.12f, target = 44, exact = 0.95f, scatter = 0.18f },
+        new() { name = "U9", ages = "6-8 ans", goalie = 2.2f, shotTime = 3, holeTime = 1.1f, aimSlow = 0.3f, shotMax = 20, size = 0.85f, target = 62, exact = 0.35f, scatter = 0.06f, bite = 0.75f },
+        new() { name = "U11", ages = "9-10 ans", goalie = 3, shotTime = 2, holeTime = 0.8f, aimSlow = 0.35f, shotMax = 24, size = 1, target = 52, exact = 0.65f, scatter = 0.12f, bite = 0.6f },
+        new() { name = "U13", ages = "11-12 ans", goalie = 3.8f, shotTime = 1.2f, holeTime = 0.6f, aimSlow = 0.42f, shotMax = 28, size = 1.12f, target = 44, exact = 0.95f, scatter = 0.18f, bite = 0.45f },
     };
 
     public const int Tries = 5;
@@ -53,6 +53,7 @@ public class Game : MonoBehaviour
     int cut; // dernier côté pris en patinant (-1 gauche, 1 droite)
     float cutT, beat; // moment de ce crochet ; temps pendant lequel le gardien reste à contre-pied
     bool deked;
+    int tricks; // feintes déjà tentées pendant cette montée : il se méfie
     Vector3 shotAt, stopAt; // point visé dans la cage ; point où le gardien doit l'arrêter
     public Fingers Fingers => fingers;
 
@@ -175,7 +176,7 @@ public class Game : MonoBehaviour
         keeper.wantL = keeper.wantR = 0;
         keeper.saveHole = -1;
         caught = rang = deked = false;
-        cut = 0;
+        cut = tricks = 0;
         beat = 0;
         puck.rot = Quaternion.identity;
         puck.spin = Vector3.zero;
@@ -219,7 +220,8 @@ public class Game : MonoBehaviour
         stateT = 0;
     }
 
-    /// Vrai changement de direction devant la cage : le gardien part du mauvais côté et laisse l'autre ouvert.
+    /// Changement de direction devant la cage : si le gardien mord, il part un peu du mauvais côté et un trou s'ouvre de l'autre.
+    /// Il mord plus souvent si on coupe vif, franchement et à la bonne distance ; moins si on répète.
     void Feints(float dt)
     {
         beat -= dt;
@@ -230,17 +232,24 @@ public class Game : MonoBehaviour
         int s = side > 0 ? 1 : -1;
         if (cut == -s && stateT - cutT < 1.1f)
         {
-            beat = 1.6f;
-            deked = true;
-            for (int i = 0; i < 5; i++) { open[i] = i == (s > 0 ? 1 : 0) || i == (s > 0 ? 3 : 2); age[i] = 0; }
-            hud?.Say("⭐ Feinte ! Le gardien est à contre-pied", false);
-            sfx?.Tap();
-            Rink.crowd.Cheer(0.9f);
+            float far = (pos - keep).magnitude, q = 0.4f * Mathf.InverseLerp(1.1f, 0.4f, stateT - cutT) + 0.3f * Mathf.InverseLerp(1.6f, 3.2f, Mathf.Abs(side)) + 0.3f * Mathf.InverseLerp(14, 9, far) * Mathf.InverseLerp(2, 4, far);
+            bool bites = rand.NextDouble() < level.bite * (0.35f + 0.85f * q) * Mathf.Pow(0.6f, tricks);
+            if (bites)
+            {
+                beat = 0.6f + 0.5f * level.bite;
+                deked = true;
+                int hole = (s > 0 ? 1 : 0) + (rand.Next(2) == 0 ? 0 : 2);
+                for (int i = 0; i < 5; i++) { open[i] = i == hole; age[i] = 0; }
+                sfx?.Tap();
+            }
+            hud?.Say(bites ? "⭐ Feinte ! Le gardien a mordu" : tricks > 0 ? "👀 Il s'y attend maintenant" : q < 0.55f ? "👀 Il n'a pas mordu : coupe plus vif" : "👀 Bien lu par le gardien", false);
+            tricks++;
         }
         cut = s;
         cutT = stateT;
     }
     public bool Deked => deked;
+    public bool Tricked => tricks > 0;
     public bool Far => (pos - keep).magnitude > 9;
 
     void OpenOne(int not)
@@ -553,7 +562,7 @@ public class Game : MonoBehaviour
         var to = new Vector3(puck.pos.x, 0, Mathf.Min(puck.pos.z, Rink.GoalZ - 0.9f)) - line;
         float wide = Mathf.Abs(to.x) / Mathf.Max(0.1f, -to.z), out_ = Mathf.Lerp(1.05f, 0.62f, Mathf.Clamp01((wide - 0.8f) / 1.6f)); // angle fermé : il recule contre son poteau
         var spot = line + to.normalized * out_;
-        if (beat > 0) spot.x -= cut * 0.42f;
+        if (beat > 0) spot.x -= cut * 0.24f;
         var was = keep;
         keep = dt <= 0 ? spot : Vector3.MoveTowards(keep, spot, level.goalie * dt);
         var face = new Vector3(puck.pos.x, 0, Mathf.Min(puck.pos.z, keep.z - 0.7f)) - keep;

@@ -942,8 +942,11 @@ function handleEvents() {
       setBanner(ev.kind === 'pin' ? '🧱 Coincé à la bande ! Prends le palet !' : '💪 Contact ! Prends le palet !', 'decide');
       sfx.cheer();
     } else if (ev.type === 'feint') {
-      setBanner(ev.goalie ? '⚡ Feinte ! Le gardien s’ouvre !' : '⚡ Feinte ! Prends l’espace !', 'decide');
-      sfx.good();
+      if (!ev.bites) setBanner(ev.again ? '👀 Il s’y attend maintenant' : '👀 Le gardien n’a pas mordu', 'info');
+      else {
+        setBanner(ev.goalie ? '⚡ Feinte ! Le gardien a mordu !' : '⚡ Feinte ! Prends l’espace !', 'decide');
+        sfx.good();
+      }
     } else if (ev.type === 'over') onOver(ev.over);
   }
 }

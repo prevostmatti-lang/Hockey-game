@@ -7,8 +7,8 @@ const DT = 1 / 60;
 const scn = SCENARIOS.find((s) => s.id === 'u9-1');
 
 /** Joueur lancé vers la cage avec le palet, un seul défenseur devant lui ; `turns` = virages successifs. */
-function play(level, turns, { gap = 5, z = 5 } = {}) {
-  const sim = createSim(scn, level, 'R', () => 0.5);
+function play(level, turns, { gap = 5, z = 5, luck = 0 } = {}) {
+  const sim = createSim(scn, level, 'R', () => luck); // luck = 0 : l'adversaire mord toujours, 0,99 : jamais
   const s = sim.state;
   for (let i = 0; i < 400 && s.puck.owner !== s.me; i++) sim.step(DT, {});
   const foe = s.actors.find((a) => a.role === 'presser');
@@ -42,6 +42,28 @@ test('devant la cage, le gardien part du mauvais côté et ouvre l’autre', () 
   const { s, feints } = play(level, [[-1, 0.35], [1, 0.45]], { z: 15, gap: -9 });
   assert.ok(feints.some((e) => e.goalie), 'gardien pas feinté');
   const g = s.goalie;
-  assert.equal(g.style.open.length, 2);
+  assert.equal(g.style.open.length, 1, 'un seul trou s’ouvre');
   assert.ok(g.beatDir.x > 0, 'le gardien doit partir du côté de la feinte');
+});
+
+test('une feinte ne marche pas à tous les coups', () => {
+  const sharp = [[1, 0.35], [-1, 0.45]];
+  const rate = (level, turns) => {
+    let ok = 0;
+    for (let i = 0; i < 20; i++) ok += play(level, turns, { luck: (i + 0.5) / 20 }).feints.some((e) => e.bites) ? 1 : 0;
+    return ok / 20;
+  };
+  const [u9, u11, u13] = LEVELS.map((l) => rate(l, sharp));
+  assert.ok(u9 > u11 && u11 > u13, `plus dur en grandissant : ${u9} ${u11} ${u13}`);
+  assert.ok(u9 <= 0.9 && u13 >= 0.25, `${u9} ${u13}`);
+});
+
+test('en répétant, l’adversaire se méfie', () => {
+  // La même chance suffit la première fois, plus la deuxième.
+  const level = LEVELS[1];
+  const luck = 0.45;
+  assert.equal(play(level, [[1, 0.35], [-1, 0.45]], { luck }).feints.length, 1);
+  const { foe } = play(level, [[1, 0.35], [-1, 0.45], [0, 1.2]], { luck });
+  assert.equal(foe.tricks, 1);
+  assert.ok(level.bite * 1.2 * 0.6 < luck, 'une feinte parfaite répétée ne passe plus avec cette chance');
 });

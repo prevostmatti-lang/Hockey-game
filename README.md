@@ -50,7 +50,9 @@ Dans les **Réglages**, **Vue : 👁️ 1re personne / 🎥 3e personne / 🛰�
 - **En portrait**, la 1re personne utilise un objectif « décentré » : le regard reste horizontal (pas de déformation), mais l'horizon est remonté dans le quart supérieur de l'écran et le champ est de 85° au lieu d'une vue « fish-eye » de 110°. Les joueurs paraissent environ 1,5 fois plus grands. En 3e personne, la caméra est juste derrière le joueur, à hauteur d'homme (≈ 4,3 m derrière, 2,2 à 2,6 m de haut) (repéré par un anneau jaune), qui est visible avec sa crosse et le palet ; la zone de vision fait tourner la caméra autour de lui. Les contrôles sont les mêmes. Les exercices courts du programme restent en 1re personne.
 
 ### Feintes
-Partir d'un côté puis couper vite de l'autre devant un adversaire (à moins de 7 m) le met à contre-pied : il part du mauvais côté et ne peut plus prendre le palet pendant ≈ 1 s (plus long en U9). Devant le gardien (à moins de 12 m), il se décale du mauvais côté et les deux trous de l'autre côté s'ouvrent.
+Partir d'un côté puis couper vite de l'autre devant un adversaire (à moins de 7 m) peut le mettre à contre-pied : il part du mauvais côté et ne peut plus prendre le palet pendant ≈ 0,7 s (plus long en U9). Devant le gardien (à moins de 12 m), il se décale un peu du mauvais côté et un trou de l'autre côté s'ouvre.
+
+Ça ne marche pas à tous les coups : l'adversaire mord plus souvent si la coupe est vive, franche et à la bonne distance, moins souvent quand le niveau monte (`bite` dans `src/scenarios.js`), et de moins en moins si on répète la même feinte.
 
 ### Tutoriel
 À l'accueil, **🎓 Tutoriel** : un parcours guidé de 2 minutes. Chaque étape est validée automatiquement quand le geste est réussi : avancer, tourner, reculer, freiner (double tap), regarder autour, faire une passe, tirer dans une cible verte. Le bouton est mis en avant tant que le tutoriel n'a pas été fait.
