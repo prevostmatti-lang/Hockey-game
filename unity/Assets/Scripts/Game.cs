@@ -76,7 +76,7 @@ public class Game : MonoBehaviour
         RenderSettings.ambientMode = AmbientMode.Trilight;
         RenderSettings.ambientSkyColor = new Color(0.62f, 0.7f, 0.82f);
         RenderSettings.ambientEquatorColor = new Color(0.5f, 0.54f, 0.6f);
-        RenderSettings.ambientGroundColor = new Color(0.52f, 0.55f, 0.6f); // la glace renvoie la lumière
+        RenderSettings.ambientGroundColor = new Color(0.78f, 0.82f, 0.9f); // la glace renvoie la lumière
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.Linear;
         RenderSettings.fogColor = new Color(0.05f, 0.09f, 0.18f);

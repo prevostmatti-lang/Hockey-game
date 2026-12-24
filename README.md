@@ -219,7 +219,7 @@ unity/Assets/Scripts/Rink.cs      glace, bandes, gradins ; Crowd.cs : public
 unity/Assets/WebGLTemplates/      page web : menu, score, messages, lecture des gestes
 unity/Assets/Editor/HockeyBuild.cs  Setup (réglages), Shots (captures et test des tirs), Web (fabrication)
 unity/Assets/Scripts/Gear.cs      lecture des pièces fabriquées sous Blender
-tools/unity_art/                  dessins : public, panneaux
+tools/unity_art/                  dessins : panneaux (signs.html), public (public.py : personnes CC0 de mint.gg rendues sous Blender)
 tools/unity_art/gardien/          gardien fabriqué sous Blender (module Python `bpy`), dans l'ordre :
                                   tenue.py .016 6 .08 maillot (tissu), habit.py (dessin du maillot),
                                   atelier.py (pièces et planche), voir.py debout (image de contrôle), verif.py (rien ne traverse ni ne dépasse),
