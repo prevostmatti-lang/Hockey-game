@@ -591,67 +591,72 @@ function addLogos(scene) {
   ice.renderOrder = -1;
   scene.add(ice);
 
-  // Bandes : le loup posé sur le blanc de la bande, entre des blocs aux couleurs du club.
+  // Bandes : un ruban d'annonces sur tout le tour. Le loup posé sur le blanc, puis un mot entre des flammes, tous les 4 m environ.
+  const WORDS = ['TÊTE HAUTE !', 'REGARDE', 'FAIR-PLAY', 'DÉCIDE'];
+  const TURNS = 10; // la série de quatre mots tient 10 fois dans le tour (157 m)
   const H = 0.84;
-  const panel = (len) => {
-    const c = document.createElement('canvas');
-    c.height = 192;
-    const k = c.height / H;
-    c.width = Math.round(len * k);
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 8;
-    paintWithLogo(() => {
-      const g = c.getContext('2d');
-      const h = c.height;
-      g.fillStyle = '#f7f9fb';
-      g.fillRect(0, 0, c.width, h);
-      const n = Math.max(2, Math.round(len / 4)); // un motif tous les 4 m environ
-      const w = c.width / n;
-      for (let i = 0; i < n; i++) {
-        const x = i * w;
-        // bloc bleu nuit, bord incliné et liseré de flammes
-        const slab = (a, b, col) => {
-          g.fillStyle = col;
-          g.beginPath();
-          g.moveTo(x + a + 26, 0);
-          g.lineTo(x + b + 26, 0);
-          g.lineTo(x + b - 26, h);
-          g.lineTo(x + a - 26, h);
-          g.fill();
-        };
-        const fire = g.createLinearGradient(0, 0, 0, h);
-        fire.addColorStop(0, '#ffd23f');
-        fire.addColorStop(0.55, '#f07a00');
-        fire.addColorStop(1, '#e5382f');
-        slab(w * 0.4, w * 0.97, fire);
-        slab(w * 0.425, w * 0.945, '#0b2545');
-        g.fillStyle = '#ffffff';
-        g.font = `italic 900 ${Math.round(h * 0.36)}px system-ui, sans-serif`;
-        g.textAlign = 'center';
-        g.textBaseline = 'middle';
-        g.fillText('TÊTE HAUTE !', x + w * 0.685, h / 2 + 4, w * 0.44);
-        if (logoReady()) g.drawImage(LOGO.img, x + w * 0.19 - h * 0.49, h * 0.01, h * 0.98, h * 0.98);
-      }
-      t.needsUpdate = true;
+  const c = document.createElement('canvas');
+  c.width = 3600;
+  c.height = 192;
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  paintWithLogo(() => {
+    const g = c.getContext('2d');
+    const h = c.height;
+    g.fillStyle = '#f7f9fb';
+    g.fillRect(0, 0, c.width, h);
+    const w = c.width / WORDS.length;
+    WORDS.forEach((word, i) => {
+      const x = i * w;
+      // bloc bleu nuit, bord incliné et liseré de flammes
+      const slab = (a, b, col) => {
+        g.fillStyle = col;
+        g.beginPath();
+        g.moveTo(x + a + 26, 0);
+        g.lineTo(x + b + 26, 0);
+        g.lineTo(x + b - 26, h);
+        g.lineTo(x + a - 26, h);
+        g.fill();
+      };
+      const fire = g.createLinearGradient(0, 0, 0, h);
+      fire.addColorStop(0, '#ffd23f');
+      fire.addColorStop(0.55, '#f07a00');
+      fire.addColorStop(1, '#e5382f');
+      slab(w * 0.4, w * 0.965, fire);
+      slab(w * 0.425, w * 0.94, i % 2 ? '#1747ad' : '#0b2545');
+      g.fillStyle = '#ffffff';
+      g.font = `italic 900 ${Math.round(h * 0.36)}px system-ui, sans-serif`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(word, x + w * 0.685, h / 2 + 4, w * 0.44);
+      if (logoReady()) g.drawImage(LOGO.img, x + w * 0.19 - h * 0.49, h * 0.01, h * 0.98, h * 0.98);
     });
-    return new THREE.MeshLambertMaterial({ map: t });
-  };
-  const place = (len, x, z, rotY, m) => {
-    const q = new THREE.Mesh(new THREE.PlaneGeometry(len, H), m);
-    q.position.set(x, 0.2 + H / 2, z);
-    q.rotation.y = rotY;
-    scene.add(q);
-  };
-  // Côtés : quatre panneaux dans les parties droites (|z| < 21,5 m), sans couvrir les lignes ; et les bouts.
-  const side = panel(12);
-  for (const z of [-14.2, 14.2]) {
-    place(12, -W / 2 + 0.006, z, Math.PI / 2, side);
-    place(12, W / 2 - 0.006, z, -Math.PI / 2, side);
+    t.needsUpdate = true;
+  });
+  const edge = rinkOutline(12); // même contour que les bandes
+  edge.push(edge[0]);
+  const at = [0];
+  for (let i = 1; i < edge.length; i++) at.push(at[i - 1] + Math.hypot(edge[i].x - edge[i - 1].x, edge[i].z - edge[i - 1].z));
+  const pos = [];
+  const uv = [];
+  for (let i = 1; i < edge.length; i++) {
+    const [a, b] = [edge[i - 1], edge[i]];
+    const len = at[i] - at[i - 1];
+    if (len < 1e-3) continue;
+    const nx = (-(b.z - a.z) / len) * 0.006; // 6 mm devant la bande
+    const nz = ((b.x - a.x) / len) * 0.006;
+    for (const [p, u, y] of [[a, i - 1, 0], [b, i, 0], [b, i, 1], [a, i - 1, 0], [b, i, 1], [a, i - 1, 1]]) {
+      pos.push(p.x + nx, 0.2 + y * H, p.z + nz);
+      uv.push((at[u] / at[at.length - 1]) * TURNS, y);
+    }
   }
-  const end = panel(8.4);
-  place(8.4, 0, -L / 2 + 0.006, 0, end);
-  place(8.4, 0, L / 2 - 0.006, Math.PI, end);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.computeVertexNormals();
+  scene.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: t })));
 }
 
 function buildNet(scene, z, dir) {

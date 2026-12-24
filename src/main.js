@@ -9,7 +9,7 @@ import { createSim, angleTo, wrap, goalieShape, boardDist } from './sim.js';
 import { createWorld, loadModels } from './world.js';
 import { drawReplay } from './diagram.js';
 import { sfx, speak, unlockAudio, toggleMute, isMuted, setAmbience } from './audio.js';
-import { BLOCKS, calendar, weekOf, blockOf, isHoliday, sessionPlan, scaledLevel, PROGRAM_WEEKS } from './program.js';
+import { BLOCKS, calendar, weekOf, blockOf, isHoliday, sessionPlan, scaledLevel, PROGRAM_WEEKS, trainReminder } from './program.js';
 import { createDrill, closeDrillUI } from './drills.js';
 import { makeVariant } from './generator.js';
 
@@ -19,6 +19,7 @@ const world = createWorld(canvas);
 
 const STORE_KEY = 'tetehaute.v1';
 const HAND_KEY = 'tetehaute.hand';
+const COUNT_KEY = 'tetehaute.parties';
 const END_DELAY = 1.5;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -63,6 +64,12 @@ const SCREENS = ['#hand', '#home', '#hub', '#settings', '#intro', '#result', '#s
 function showScreen(id) {
   for (const s of SCREENS) $(s).hidden = s !== id;
   $('#hud').hidden = id !== null;
+  if (id === '#summary' || id === '#session-end') {
+    // une partie de finie
+    const n = load(COUNT_KEY, 0) + 1;
+    save(COUNT_KEY, n);
+    $(`${id} .stick-note`).hidden = !trainReminder(n);
+  }
 }
 
 function setHand(hand, stay = false) {

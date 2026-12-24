@@ -34,11 +34,11 @@ Shader "Hockey/Glace"
                 float2 l = p / 6.8 + 0.5;
                 half4 logo = SAMPLE_TEXTURE2D(_Logo, sampler_Logo, l);
                 c = lerp(c, logo.rgb, logo.a * all(abs(l - 0.5) < 0.495));
-                c = lerp(c * (1 - 0.10 * m.z), half3(0.93, 0.96, 1), m.z * 0.5);
+                c = lerp(c * 0.62, half3(0.93, 0.96, 1), m.z * 0.55); // plus claire, elle frôlerait le blanc pur : ombres et rayures disparaîtraient
 
                 Light sun = GetMainLight(TransformWorldToShadowCoord(i.ws));
                 half3 n = normalize(half3(m.x * 0.5, 1, m.y * 0.5));
-                half3 lit = SampleSH(n) + sun.color * (sun.shadowAttenuation * saturate(dot(n, sun.direction)));
+                half3 lit = SampleSH(n) * 0.8 + sun.color * (sun.shadowAttenuation * saturate(dot(n, sun.direction)));
                 half glint = pow(saturate(dot(n, normalize(sun.direction + view))), 90) * m.z * 1.5; // les rayures accrochent la lumière
                 c = c * lit + sun.color * (glint * sun.shadowAttenuation);
 

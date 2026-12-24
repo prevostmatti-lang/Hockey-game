@@ -111,6 +111,9 @@ export function sessionPlan(week, letter) {
 }
 
 /** Résumé de toutes les semaines (pour l'écran du programme et la documentation). */
+/** Rappel « va t’entraîner avec ta crosse » : à la 4e partie, puis aux 9e, 13e, 18e… donc toutes les 4 ou 5 parties. Même règle dans l’essai Unity (index.html). */
+export const trainReminder = (n) => n % 9 === 4 || n % 9 === 0;
+
 export function calendar() {
   const weeks = [];
   for (let w = 1; w <= PROGRAM_WEEKS; w++) {

@@ -34,6 +34,7 @@ h1{margin:0;font-size:clamp(36px,9vmin,64px);letter-spacing:.5px;text-shadow:0 4
 .card{width:min(440px,100%);margin:auto;background:#f6f8fb;color:#13233a;border-radius:24px;padding:20px;text-align:center;box-shadow:0 14px 40px rgba(0,0,0,.4)}
 .card h2{margin:0 0 6px;font-size:clamp(26px,7vmin,34px);color:var(--navy)}
 .card p{margin:6px 0 14px;font-weight:600;color:#3b4c63}
+.card #stick{background:#ffd23f;color:#0b2545;border-radius:16px;padding:12px;font-weight:800}
 .card ul{list-style:none;margin:10px 0 16px;padding:0;text-align:left;display:grid;gap:12px;font-size:16px;line-height:1.35}
 .card li{display:grid;grid-template-columns:38px 1fr;align-items:center}.card li i{font-style:normal;font-size:26px}
 .row{display:flex;gap:10px}.btn{flex:1;border-radius:16px;padding:13px 16px;font-weight:800;font-size:18px;background:var(--blue);color:#fff;box-shadow:0 4px 0 #0d47b8}.btn:active{transform:translateY(3px);box-shadow:0 1px 0 #0d47b8}
@@ -100,6 +101,7 @@ h1{margin:0;font-size:clamp(36px,9vmin,64px);letter-spacing:.5px;text-shadow:0 4
     <h2 id="end-title"></h2>
     <div class="pucks" id="end-marks"></div>
     <p id="end-txt"></p>
+    <p id="stick" hidden>🏒 Rien ne remplace le vrai entraînement ! Éteins l’écran et va jouer avec ta vraie crosse.</p>
     <div class="row"><button class="btn ghost" id="end-menu">Menu</button><button class="btn" id="end-again">Rejouer</button></div>
   </div>
 </section>
@@ -149,6 +151,8 @@ window.hudSet = (h) => {
       // une étoile par but, une par essai avec une feinte
       const won = [...h.marks].reduce((n, m) => n + (m & 1) + (m >> 1), 0);
       store.set('stars', +store.get('stars', 0) + won); pick();
+      // toutes les 4 ou 5 parties (même règle que src/program.js)
+      const n = +store.get('games', 0) + 1; store.set('games', n); $('stick').hidden = ![0, 4].includes(n % 9);
       $('end-title').textContent = `${h.goals} but${h.goals > 1 ? 's' : ''} sur ${h.tries} · +${won} ⭐`;
       $('end-marks').innerHTML = pucks(h);
       $('end-txt').textContent = h.goals >= 4 ? 'Quel œil ! Essaie la catégorie au-dessus.' : h.goals >= 2 ? 'Bien joué. Regarde le gardien avant de tirer : vert, c’est ouvert.' : 'Patine de côté pour faire bouger le gardien, puis tire dans le trou vert.';

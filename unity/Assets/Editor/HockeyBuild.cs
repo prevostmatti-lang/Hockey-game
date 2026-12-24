@@ -244,6 +244,10 @@ public static class HockeyBuild
             g.Play(0);
             Run(80, new Vector2(0.2f, 1));
             Snap("j2-patine");
+            Close("k1-joueur-face", "Joueur", new Vector3(0.7f, 1.2f, 3.2f), 0.75f, 34, 600, 700);
+            Close("k2-joueur-dos", "Joueur", new Vector3(-1.2f, 1.7f, -3f), 0.75f, 34, 600, 700);
+            Close("k3-mains", "Joueur", new Vector3(-0.6f, 1.2f, 2f), 0.85f, 26, 600, 600);
+            Close("k4-tete", "Joueur", new Vector3(0.5f, 1.4f, 1.6f), 1.3f, 24, 600, 600);
             Approach(0);
             Snap("j3-vise");
             Snap("j4-paysage", 760, 350);

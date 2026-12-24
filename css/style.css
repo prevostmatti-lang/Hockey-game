@@ -521,6 +521,13 @@ p {
   padding: 8px 10px;
   font-weight: 700;
 }
+.stick-note {
+  background: #ffd23f;
+  color: #0b2545;
+  border-radius: 12px;
+  padding: 10px;
+  font-weight: 800;
+}
 .result-diagram {
   display: flex;
   flex-direction: column;
