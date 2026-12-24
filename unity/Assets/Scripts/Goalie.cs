@@ -38,25 +38,37 @@ public class Goalie : Rig
         }
         blocker = Gear.Spawn("bouclier", body, gear);
         mitt = Gear.Spawn("mitaine", body, gear);
-        shaft = Gear.Spawn("crosse", body, gear);
-        blade = Gear.Spawn("palette", body, gear);
+        shaft = Bone("Manche");
+        blade = Bone("Palette");
         Gear.Spawn("culotte", pelvis, gear);
         foreach (var n in new[] { "masque", "visage", "cou" }) Gear.Spawn(n, head, gear);
         Gear.Spawn("grille_acier", head, Mats.Steel, false, false);
         Pose(0);
-        // le maillot a été drapé dans cette posture de base : on l'attache aux os maintenant
-        var bones = new[] { pelvis, chest, armL.a, armL.b, armR.a, armR.b };
-        var mesh = Gear.Mesh("maillot");
-        mesh.bindposes = System.Array.ConvertAll(bones, b => b.worldToLocalMatrix * body.localToWorldMatrix);
-        var shirt = new GameObject("Maillot").AddComponent<SkinnedMeshRenderer>();
-        shirt.transform.SetParent(body, false);
-        shirt.sharedMesh = mesh;
-        shirt.bones = bones;
-        shirt.rootBone = pelvis;
-        shirt.updateWhenOffscreen = true;
+        // maillot et crosse ont été modelés dans cette posture de base : on les attache aux os maintenant
         var cloth = Mats.Relief("maillot");
         cloth.SetFloat("_Cull", 0); // on voit l'intérieur du col et des manches
-        shirt.sharedMaterial = cloth;
+        Skin("maillot", cloth, pelvis, chest, armL.a, armL.b, armR.a, armR.b);
+        Skin("crosse", gear, shaft, blade); // d'une seule pièce : le talon plie un peu, la palette reste à plat
+    }
+
+    Transform Bone(string name)
+    {
+        var t = new GameObject(name).transform;
+        t.SetParent(body, false);
+        return t;
+    }
+
+    void Skin(string name, Material mat, params Transform[] bones)
+    {
+        var mesh = Gear.Mesh(name);
+        mesh.bindposes = System.Array.ConvertAll(bones, b => b.worldToLocalMatrix * body.localToWorldMatrix);
+        var r = new GameObject(name).AddComponent<SkinnedMeshRenderer>();
+        r.transform.SetParent(body, false);
+        r.sharedMesh = mesh;
+        r.bones = bones;
+        r.rootBone = bones[0];
+        r.updateWhenOffscreen = true;
+        r.sharedMaterial = mat;
     }
 
     // ---------- postures ----------

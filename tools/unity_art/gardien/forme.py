@@ -58,7 +58,9 @@ class Piece:
         n = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]); ok = np.linalg.norm(n, axis=1) > 1e-12; T, n = T[ok], n[ok]
         _, w = np.unique(np.round(V * 1e5).astype(int), axis=0, return_inverse=True); w = w.ravel(); N = np.zeros((w.max() + 1, 3))
         for k in range(3): np.add.at(N, w[T[:, k]], n)
-        N = N[w]; N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-12; return dict(v=V, uv=UV, t=T, n=N)
+        N = N[w]; N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-12; q = dict(v=V, uv=UV, t=T, n=N)
+        if hasattr(s, 'poids'): q.update(w=s.poids, os=s.os)
+        return q
 
 def grille(larg, y0, y1, r0, r1, nx, ny):
     """Rectangle aux coins ronds, de demi-largeur larg(y) : points, faces, contour."""

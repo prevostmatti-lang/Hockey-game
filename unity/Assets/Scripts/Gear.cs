@@ -41,7 +41,7 @@ public static class Gear
             var w = new float[6];
             for (int i = 0; i < p.nv; i++, at += 6)
             {
-                for (int k = 0; k < 6; k++) { order[k] = k; w[k] = -data[at + k]; }
+                for (int k = 0; k < 6; k++) { order[k] = data[at + k] > 0 ? k : 0; w[k] = -data[at + k]; }
                 Array.Sort(w, order); // les quatre os les plus forts
                 float sum = -(w[0] + w[1] + w[2] + w[3]);
                 bw[i] = new BoneWeight { boneIndex0 = order[0], boneIndex1 = order[1], boneIndex2 = order[2], boneIndex3 = order[3], weight0 = -w[0] / sum, weight1 = -w[1] / sum, weight2 = -w[2] / sum, weight3 = -w[3] / sum };

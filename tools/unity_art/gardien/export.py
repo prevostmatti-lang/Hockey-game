@@ -1,6 +1,6 @@
 """Écrit le gardien pour Unity : Resources/Models/gardien.bytes + 4 images dans Resources/Art.
 bytes : int32 longueur du JSON, JSON {parts: [{name, nv, nt, at, skin}]}, puis par pièce :
-position int16 x3 (1/16000 m), normale int8 x3, uv uint16 x2, [poids uint8 x6 : pelvis chest upL foreL upR foreR], triangles uint16 x3."""
+position int16 x3 (1/16000 m), normale int8 x3, uv uint16 x2, [poids uint8 x6 ; os du maillot : pelvis chest upL foreL upR foreR, de la crosse : crosse palette], triangles uint16 x3."""
 import json, os, pickle, struct, numpy as np
 from PIL import Image
 OUT = os.environ.get('SORTIE', '/tmp/claude-0/s/383232972230/scratchpad/gardien'); RES = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../unity/Assets/Resources')

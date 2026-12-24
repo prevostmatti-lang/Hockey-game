@@ -215,22 +215,33 @@ def crosse():
     t.panneau([(-h, h * 9), (h, h * 9), (h, .56), (-h, .62)], NOIR, 0, .72, None); t.panneau([(-h, .62), (h, .56), (h, .545), (-h, .605)], ROUGE, 0, .72, None)
     t.image(texte('TÊTE HAUTE', SANS, 150, NOIR).transpose(Image.ROTATE_90).transpose(Image.FLIP_LEFT_RIGHT), 0, .36, .046, 0, 0)
     f = atlas('crosse', 1656, 0, t); p = Piece()
-    larg = lambda y: keys(y, 0, .044, .5, .046, .63, .046, .72, .0155, 1.3, .0155); ep = lambda y: keys(y, 0, .0125, .63, .0125, .72, .0115, 1.3, .0115)
-    def m(u, v): y = .02 + v * .68; r = rond(u, larg(y), ep(y), 7); return r[0], y, r[1]
-    p.nappe(m, 28, 26, lambda u, v, P: f(P[:, 0], np.clip(P[:, 1], .005, .695)))
-    p.nappe(lambda u, v: (lambda y, r: (r[0], y, r[1]))(.7 + v * .42, rond(u, larg(.7 + v * .42), ep(1), 6)), 20, 8, lambda u, v, P: np.broadcast_to(pt('noirbrillant'), (len(P), 2)))
-    # ruban enroulé en haut du manche, embout
-    p.nappe(lambda u, v: (lambda e, r: (r[0], 1.115 + v * .14, r[1]))(0, rond(u, .0175 + .0012 * np.abs(np.sin(v * 38 + u * 3.14)), .0137 + .0012 * np.abs(np.sin(v * 38 + u * 3.14)), 5)), 16, 34, lambda u, v, P: np.broadcast_to(pt('lacet'), (len(P), 2)))
-    p.boule((0, 1.262, 0), (.0225, .017, .0185), pt('lacet'), 14); return p
-def palette():
-    t = Toile(-.38, -.004, .06, .115, ppm=1600, fond=BLANC * .97, brillance=.72); t.fil[0] = None
-    t.panneau([(.2, -.1), (.2, .3), (-.03, .3), (-.055, -.1)], ROUGE, 0, .72, None); t.panneau([(-.055, -.1), (-.03, .3), (-.04, .3), (-.065, -.1)], NOIR, 0, .72, None)
-    m = t.panneau([(-.085, -.1), (-.075, .3), (-.5, .3), (-.5, -.1)], NOIR * 1.1, .0, .22, None)  # ruban, spires qui se chevauchent
-    t.relief(lambda x, y: np.where(x < -.08, .0007 * ((x * 1.0 + y * .12) / .017 % 1), 0))
-    f = atlas('palette', 1328, 1736, t); p = Piece()
-    def g(u, v):
-        x = .05 - .41 * serre(v) * .35 - .41 * v * .65; k = np.clip((.05 - x) / .41, 0, 1); e = fin(k, 9); r = rond(u, .0125 * (.5 + .5 * e), .045 * (.25 + .75 * e), 5); return x, .046 * (1 + .1 * k) + r[1] * (1 + .1 * k), r[0] + .024 * k * k
-    p.nappe(g, 22, 40, lambda u, v, P: f(P[:, 0], P[:, 1])); return p
+    t = Toile(-.40, -.052, .10, .052, ppm=1430, fond=BLANC * .97, brillance=.72); t.fil[0] = None
+    t.panneau([(.2, -.1), (.2, .1), (-.045, .1), (-.07, -.1)], ROUGE, 0, .72, None); t.panneau([(-.07, -.1), (-.045, .1), (-.055, .1), (-.08, -.1)], NOIR, 0, .72, None)
+    t.panneau([(-.1, -.1), (-.09, .1), (-.5, .1), (-.5, -.1)], NOIR * 1.1, .0, .22, None); t.relief(lambda x, y: np.where(x < -.095, .0007 * ((x + y * .12) / .017 % 1), 0))  # ruban, spires qui se chevauchent
+    g = atlas('palette', 1328, 1736, t)
+    # une seule pièce, construite dans la posture debout : la partie large descend, tourne en arrondi au talon et devient la palette.
+    # Poids : os 0 = crosse, os 1 = palette ; le talon se plie un peu quand la main bouge et la palette reste à plat.
+    from pose import pose
+    (R, o), (Rb, ob) = pose(0)['shaft'], pose(0)['blade']; d = R[:, 1]; b = -Rb[:, 0]; K = o + d * (.047 - o[1]) / d[1]; k0 = (K - o) @ d; L = .355; a_, c_ = .115, .125
+    q = np.linspace(0, 1, 60)[:, None]; A_, C_ = K + d * a_, K + b * c_; arc = (1 - q)**2 * A_ + 2 * q * (1 - q) * K + q * q * C_
+    haut = K + d * np.linspace(.72 - k0, a_, 80, endpoint=False)[:, None]; bas = K + b * np.linspace(c_, L, 60)[1:, None]; c = np.vstack([haut, arc, bas]); S = np.r_[0, np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))]; mil = S[80 + 30]; fin_ = S[-1]
+    s_ = np.r_[np.linspace(0, S[80], 26, endpoint=False), np.linspace(S[80], S[139], 24, endpoint=False), np.linspace(S[139], fin_ - .05, 10, endpoint=False), fin_ - .05 * (1 - np.sin(np.linspace(0, np.pi / 2, 12)))]; s_ = np.sort(np.r_[s_, mil]); at = lambda M, x: np.stack([np.interp(x, S, M[:, i]) for i in range(3)], -1)
+    pt_ = at(c, s_); tg = np.gradient(c, S, axis=0); tg = at(tg, s_); tg /= np.linalg.norm(tg, axis=1, keepdims=True); pb = np.clip((s_ - S[80]) / (S[139] - S[80]), 0, 1); pb = pb * pb * (3 - 2 * pb)
+    N = R[:, 2] * (1 - pb[:, None]) + Rb[:, 2] * pb[:, None]; N -= tg * (N * tg).sum(1, keepdims=True); N /= np.linalg.norm(N, axis=1, keepdims=True); W = np.cross(N, tg)
+    y = .72 - s_; bl = np.clip((s_ - S[139]) / (fin_ - S[139]), 0, 1); w = np.where(s_ < mil, keys(y, .2, .0465, .5, .0465, .62, .046, .705, .0155), .0465 + .001 * bl); bout = np.clip((s_ - fin_ + .05) / .05, 0, 1); w = w * np.sqrt(np.maximum(0, 1 - bout**2.4)) ; pt_ = pt_ + Rb[:, 2] * (.028 * bl**2)[:, None] + [0, 1, 0] * (.007 * bl**2)[:, None]
+    e = np.where(s_ < mil, keys(y, 0, .0125, .62, .0125, .705, .0115), .0125) * (1 - .45 * bout**3)
+    u = np.linspace(0, 1, 29); poids = []
+    for k in (np.where(s_ <= mil)[0], np.where(s_ >= mil)[0]):  # deux dessins, une coupe au milieu du talon
+        r = np.array([np.stack(rond(u, 1, 1, 7), -1) for _ in k]); V = pt_[k][:, None] + W[k][:, None] * (r[..., :1] * w[k][:, None, None]) + N[k][:, None] * (r[..., 1:] * e[k][:, None, None]); la = r[..., 0] * w[k][:, None]
+        sens = 1 if W[0] @ R[:, 0] > 0 else -1; U = f(sens * la, np.clip(np.broadcast_to(y[k][:, None], la.shape), .004, .696)) if k[0] == 0 else g(np.broadcast_to(np.clip(.02 + mil - s_[k], -.395, .09)[:, None], la.shape), np.clip(-sens * la, -.05, .05))
+        i = np.arange(len(k) * 29).reshape(len(k), 29); F = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4); V = V.reshape(-1, 3); fc = V[F].mean(1); n = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]); ax = np.repeat(pt_[k][:-1], 28, 0)
+        p.add(V, U.reshape(-1, 2), F if ((fc - ax) * n).sum() > 0 else F[:, ::-1]); poids.append(np.repeat(pb[k], 29))
+    # manche, ruban enroulé en haut, embout : en repère de la crosse
+    n0 = len(p.V); p.nappe(lambda u, v: (lambda y, r: (r[0], y, r[1]))(.715 + v * .42, rond(u, .0155 + 0 * v, .0115 + 0 * v, 6)), 20, 4, lambda u, v, P: np.broadcast_to(pt('noirbrillant'), (len(P), 2)))
+    p.nappe(lambda u, v: (lambda r: (r[0], 1.115 + v * .14, r[1]))(rond(u, .0175 + .0012 * np.abs(np.sin(v * 38 + u * 3.14)), .0137 + .0012 * np.abs(np.sin(v * 38 + u * 3.14)), 5)), 16, 34, lambda u, v, P: np.broadcast_to(pt('lacet'), (len(P), 2)))
+    p.boule((0, 1.262, 0), (.0225, .017, .0185), pt('lacet'), 14)
+    for k in range(n0, len(p.V)): p.V[k] = p.V[k] @ R.T + o; poids.append(np.zeros(len(p.V[k])))
+    b1 = np.concatenate(poids); p.poids = np.column_stack([1 - b1, b1] + [0 * b1] * 4); p.os = ['shaft', 'blade']; return p
 
 # ---------- patin, cuisse, culotte, cou ----------
 def patin():
@@ -272,4 +283,4 @@ def visage():
     for q, c in ((.0074, NOIR), (.0066, hexa('4f3420')), (.0034, NOIR * .3)): o.panneau(r(q), c, 0, .92, None)
     for vv, ff, c in (gl, gr): d = vv - c; p.add(vv, fo(np.clip(d[:, 0], -.0165, .0165), np.clip(d[:, 1], -.0165, .0165)), ff, c)
     return p
-PIECES = ['visage', 'jambiere', 'bouclier', 'mitaine', 'masque', 'grille_acier', 'crosse', 'palette', 'patin', 'cuisse', 'culotte', 'cou']
+PIECES = ['visage', 'jambiere', 'bouclier', 'mitaine', 'masque', 'grille_acier', 'crosse', 'patin', 'cuisse', 'culotte', 'cou']
