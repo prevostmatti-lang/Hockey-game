@@ -2127,8 +2127,7 @@ export function createWorld(canvas) {
       const yaw = chase.yaw;
       const portrait = camera.aspect < 1;
       // Vue de haut : en plongée, on voit les joueurs tout autour (même un peu derrière soi).
-      // 3e personne en portrait : plus haut et plus incliné qu'en paysage, pour remplir l'écran
-      // de glace plutôt que de plafond.
+      // 3e personne : juste derrière le joueur, à hauteur d'homme (mêmes distances que la version Unity).
       let back;
       let height;
       let ahead;
@@ -2137,17 +2136,17 @@ export function createWorld(canvas) {
         height = (portrait ? 8.4 : 8) + 0.6 * k + bob;
         ahead = portrait ? 3.5 : 8;
       } else if (portrait) {
-        back = 5 + 1.1 * k;
-        height = 5.6 - 0.4 * k + bob;
-        ahead = 5.5;
+        back = 4.4 + 0.7 * k;
+        height = 2.6 + bob;
+        ahead = 5;
       } else {
-        back = 4.6 + 1.1 * k;
-        height = 3.9 - 0.5 * k + bob;
-        ahead = 6.5;
+        back = 4.2 + 0.7 * k;
+        height = 2.2 + bob;
+        ahead = 5;
       }
       camera.up.set(0, 1, 0);
       camera.position.set(x - Math.sin(yaw) * back, height, z - Math.cos(yaw) * back);
-      camera.lookAt(x + Math.sin(yaw) * ahead, 0, z + Math.cos(yaw) * ahead);
+      camera.lookAt(x + Math.sin(yaw) * ahead, high ? 0 : 0.6, z + Math.cos(yaw) * ahead);
       const fov = baseFov3 * (1 + 0.14 * k);
       if (Math.abs(camera.fov - fov) > 0.05) {
         camera.fov = fov;

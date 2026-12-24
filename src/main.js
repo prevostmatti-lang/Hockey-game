@@ -483,7 +483,7 @@ let skateId = null;
 let brakePulse = false;
 let lastTap = 0;
 const keys = new Set();
-const VIEW_KEY = 'tetehaute.view';
+const VIEW_KEY = 'tetehaute.vue'; // l'ancienne clé « view » contenait « H » chez tout le monde, choisi ou non
 
 function resetInput() {
   pointers.clear();
@@ -1764,12 +1764,12 @@ function updateTuto(dt) {
 
 // ---------- boutons ----------
 $('#btn-tuto').addEventListener('click', startTuto);
-// Vues : '1' = 1re personne, '3' = 3e personne, 'H' = vue de haut (conseillée en portrait).
+// Vues : '1' = 1re personne, '3' = 3e personne, 'H' = vue de haut.
 function applyView() {
   world.setThirdPerson(G.viewMode !== '1', G.viewMode === 'H');
 }
 function setViewMode(mode) {
-  G.viewMode = ['1', '3', 'H'].includes(mode) ? mode : 'H';
+  G.viewMode = ['1', '3', 'H'].includes(mode) ? mode : '3';
   G.view3 = G.viewMode !== '1';
   save(VIEW_KEY, G.viewMode);
   applyView();
@@ -1780,7 +1780,7 @@ for (const b of document.querySelectorAll('.view-btn')) {
     renderSettings();
   });
 }
-setViewMode(load(VIEW_KEY, 'H'));
+setViewMode(load(VIEW_KEY, load('tetehaute.view', '3') === '1' ? '1' : '3'));
 $('#tuto-skip').addEventListener('click', () => {
   if (!G.tuto || G.tuto.done) goHome();
   else nextTutoStep();

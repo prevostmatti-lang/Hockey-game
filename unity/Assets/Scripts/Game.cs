@@ -29,7 +29,7 @@ public class Game : MonoBehaviour
     [NonSerialized] public State state = State.Menu;
     [NonSerialized] public Level level = Levels[0];
     [NonSerialized] public int tryNo, goals;
-    [NonSerialized] public string marks = ""; // un caractère par essai : 1 but, 0 raté
+    [NonSerialized] public string marks = ""; // un chiffre par essai : 1 pour un but, plus 2 pour une feinte
     [NonSerialized] public float aimLeft; // 1..0
     [NonSerialized] public Camera cam;
 
@@ -50,6 +50,9 @@ public class Game : MonoBehaviour
     int shotHole = -1;
     bool shotOpen, saved, caught, rang, carrying = true, struck;
     float shotPower = 1, shakeT;
+    int cut; // dernier côté pris en patinant (-1 gauche, 1 droite)
+    float cutT, beat; // moment de ce crochet ; temps pendant lequel le gardien reste à contre-pied
+    bool deked;
     Vector3 shotAt, stopAt; // point visé dans la cage ; point où le gardien doit l'arrêter
     public Fingers Fingers => fingers;
 
@@ -150,11 +153,9 @@ public class Game : MonoBehaviour
     {
         Time.timeScale = 1;
         state = State.Menu;
-        Place(new Vector3(-2.2f, 0, 13.5f), 8);
-        pos = me.root.position;
-        camPos = new Vector3(-4.6f, 1.5f, 10.6f);
-        camLook = new Vector3(0.4f, 0.9f, 19);
-        fov = 42;
+        Place(new Vector3(-6, 0, 0), 0);
+        vel = Forward * 6;
+        camPos = Vector3.zero; // la vue se place d'un coup (voir View)
     }
 
     void Place(Vector3 p, float angle)
@@ -173,7 +174,9 @@ public class Game : MonoBehaviour
         aimLeft = 1;
         keeper.wantL = keeper.wantR = 0;
         keeper.saveHole = -1;
-        caught = rang = false;
+        caught = rang = deked = false;
+        cut = 0;
+        beat = 0;
         puck.rot = Quaternion.identity;
         puck.spin = Vector3.zero;
         puck.hit = null;
@@ -215,6 +218,30 @@ public class Game : MonoBehaviour
         state = s;
         stateT = 0;
     }
+
+    /// Vrai changement de direction devant la cage : le gardien part du mauvais côté et laisse l'autre ouvert.
+    void Feints(float dt)
+    {
+        beat -= dt;
+        if (beat > 0 || state != State.Skate || !InRange) return;
+        var d = (new Vector3(0, 0, Rink.GoalZ) - pos).normalized;
+        float side = Vector3.Dot(vel, Vector3.Cross(Vector3.up, d));
+        if (Mathf.Abs(side) < 1.6f) return;
+        int s = side > 0 ? 1 : -1;
+        if (cut == -s && stateT - cutT < 1.1f)
+        {
+            beat = 1.6f;
+            deked = true;
+            for (int i = 0; i < 5; i++) { open[i] = i == (s > 0 ? 1 : 0) || i == (s > 0 ? 3 : 2); age[i] = 0; }
+            hud?.Say("⭐ Feinte ! Le gardien est à contre-pied", false);
+            sfx?.Tap();
+            Rink.crowd.Cheer(0.9f);
+        }
+        cut = s;
+        cutT = stateT;
+    }
+    public bool Deked => deked;
+    public bool Far => (pos - keep).magnitude > 9;
 
     void OpenOne(int not)
     {
@@ -325,9 +352,9 @@ public class Game : MonoBehaviour
     {
         if (state == State.Result) return;
         if (goal) { goals++; lamp = 2.6f; sfx?.Horn(); Rink.crowd.Cheer(2.6f); }
-        marks += goal ? "1" : "0";
+        marks += (goal ? 1 : 0) + (deked ? 2 : 0);
         Go(State.Result);
-        hud?.Say(goal ? "BUT !" : shotHole < 0 ? why : rang ? "POTEAU !" : shotOpen ? "Raté de peu !" : caught ? "Attrapé ! Ce trou était fermé" : "Arrêt ! Ce trou était fermé", goal);
+        hud?.Say(goal ? deked ? "BUT ! ⭐" : "BUT !" : shotHole < 0 ? why : rang ? "POTEAU !" : shotOpen ? "Raté de peu !" : caught ? "Attrapé ! Ce trou était fermé" : "Arrêt ! Ce trou était fermé", goal);
     }
 
     // ---------- à chaque image ----------
@@ -349,7 +376,8 @@ public class Game : MonoBehaviour
         stateT += real;
         lamp -= real;
         lampMat.SetColor("_EmissionColor", lamp > 0 && Mathf.Repeat(lamp, 0.4f) < 0.22f ? new Color(6, 0.3f, 0.2f) : Color.black);
-        if (state is State.Skate or State.Aim or State.Shot or State.Result) Skate(dt, state is State.Skate or State.Aim ? move : Vector2.zero);
+        if (state == State.Menu) { camYaw += 0.95f * dt; Skate(dt, new Vector2(0, 1)); } // au menu, il tourne autour du logo
+        else if (state is State.Skate or State.Aim or State.Shot or State.Result) Skate(dt, state is State.Skate or State.Aim ? move : Vector2.zero);
         else me.speed = Mathf.MoveTowards(me.speed, 0, dt * 3);
         me.load = Mathf.MoveTowards(me.load, state == State.Aim ? 1 : 0, dt * 6);
 
@@ -386,6 +414,7 @@ public class Game : MonoBehaviour
             if (stateT > 2.7f) NextTry();
         }
 
+        Feints(dt);
         if (carrying) PuckOnStick();
         Keep(dt);
         Rink.goal.Step(dt);
@@ -441,7 +470,7 @@ public class Game : MonoBehaviour
         }
         me.speed = Mathf.Max(want > v - 0.05f ? vel.magnitude : vel.magnitude * 0.35f, 0);
         me.root.SetPositionAndRotation(pos, Quaternion.Euler(0, yaw * Mathf.Rad2Deg, 0));
-        sfx?.Glide(vel.magnitude / vmax);
+        sfx?.Glide(state == State.Menu ? 0 : vel.magnitude / vmax);
     }
 
     void FlyShot(float dt)
@@ -486,7 +515,7 @@ public class Game : MonoBehaviour
     void Keep(float dt)
     {
         bool frozen = state is State.Shot or State.Result;
-        if (state is State.Skate or State.Aim or State.Menu)
+        if (beat <= 0 && (state is State.Skate or State.Aim or State.Menu))
         {
             holeT += dt;
             for (int i = 0; i < 5; i++) if (open[i]) age[i] += dt;
@@ -525,6 +554,7 @@ public class Game : MonoBehaviour
         var to = new Vector3(puck.pos.x, 0, Mathf.Min(puck.pos.z, Rink.GoalZ - 0.9f)) - line;
         float wide = Mathf.Abs(to.x) / Mathf.Max(0.1f, -to.z), out_ = Mathf.Lerp(1.05f, 0.62f, Mathf.Clamp01((wide - 0.8f) / 1.6f)); // angle fermé : il recule contre son poteau
         var spot = line + to.normalized * out_;
+        if (beat > 0) spot.x -= cut * 0.42f;
         var was = keep;
         keep = dt <= 0 ? spot : Vector3.MoveTowards(keep, spot, level.goalie * dt);
         var face = new Vector3(puck.pos.x, 0, Mathf.Min(puck.pos.z, keep.z - 0.7f)) - keep;
@@ -544,9 +574,12 @@ public class Game : MonoBehaviour
         float f = tall ? 64 : 46, k = 5;
         if (state is State.Menu or State.End)
         {
-            at = new Vector3(tall ? -4.4f : -5.2f, 1.45f, tall ? 9.6f : 10.6f);
-            look = new Vector3(tall ? -1.6f : 0.2f, tall ? 0.2f : 0.8f, 18);
-            f = tall ? 58 : 40;
+            // toute la patinoire, qui balance doucement : le logo et le titre tombent sur le plafond sombre
+            float w = Mathf.Sin(Time.unscaledTime * 0.12f);
+            at = new Vector3(w * 3, 2.8f, -19);
+            look = new Vector3(w * -2, 2.8f, 0);
+            f = tall ? 64 : 50;
+            if (camPos == Vector3.zero) { camPos = at; camLook = look; fov = f; }
         }
         else if (state == State.Aim || (state is State.Shot or State.Result && shotHole >= 0))
         {

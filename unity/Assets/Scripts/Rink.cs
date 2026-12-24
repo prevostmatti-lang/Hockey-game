@@ -7,7 +7,7 @@ public static class Rink
 {
     public const float HX = 13, HZ = 30, R = 8.5f, GoalZ = 26, PostX = 0.915f, NetH = 1.22f, NetD = 1f;
 
-    static List<Vector3> Outline(float grow, int steps = 10)
+    static List<Vector3> Outline(float grow, int steps = 16)
     {
         var o = new List<Vector3>();
         float cx = HX - R, cz = HZ - R;
@@ -165,16 +165,16 @@ public static class Rink
                 kit.Box(new Vector3(p.x, 1.85f, p.z), new Vector3(0.05f, 1.5f, 0.05f), C.Steel);
             }
         }
-        // Panneaux des bandes : 8,3 m d'annonces, puis 4 m de blanc
+        // Panneaux des bandes : 20 pas d'annonces (8,3 m), 9 pas de blanc, 13 fois : le tour (377 pas) tombe juste
         var signs = Resources.Load<Texture2D>("Art/signs");
         var ads = new Sheet();
-        Along(0, (a, b, sa, sb) =>
+        Along(0, (a, b, i) =>
         {
-            float q = Mathf.Repeat(sa + 0.05f, 12.4f), len = sb - sa;
-            if (q + len > 8.31f) return;
+            float q = i % 29;
+            if (q >= 20) return;
             var o = -Out(a, b) * 0.012f;
-            ads.Quad(a + o + Vector3.up * 0.225f, a + o + Vector3.up * 0.995f, b + o + Vector3.up * 0.995f, b + o + Vector3.up * 0.225f, q / 8.3f, (q + len) / 8.3f, 1 - 192 / 1024f, 1);
-        }, 0.415f);
+            ads.Quad(a + o + Vector3.up * 0.225f, a + o + Vector3.up * 0.995f, b + o + Vector3.up * 0.995f, b + o + Vector3.up * 0.225f, q / 20, (q + 1) / 20, 1 - 192 / 1024f, 1);
+        }, 0.4172f);
         ads.Spawn("Annonces", root, Mats.Cloth(signs));
 
         // Gradins : deux étages, escaliers, garde-corps, et le public (des silhouettes dessinées, tournées vers la glace)
@@ -195,7 +195,7 @@ public static class Rink
                 kit.Quad(a + d, a + u, b + u, b + d, C.Concrete);
                 kit.Quad(a + u, A + u, B + u, b + u, row % 2 == 0 ? C.Concrete : C.Dark);
             }
-            Along(off + 0.42f, (a, b, sa, sb) =>
+            Along(off + 0.42f, (a, b, _) =>
             {
                 var up = Vector3.up * y;
                 if (Aisle((a + b) * 0.5f, off))
@@ -211,17 +211,17 @@ public static class Rink
                 crowd.Add((a + b) * 0.5f + up, Out(a, b), rand);
             }, 0.66f);
             if (row is 0 or 10)
-                Along(off - 0.03f, (a, b, _, _) =>
+                Along(off - 0.03f, (a, b, _) =>
                 {
                     kit.Bar(a + Vector3.up * (y + 0.72f), b + Vector3.up * (y + 0.72f), 0.045f, 0.045f, C.Steel);
                     kit.Bar(a + Vector3.up * y, a + Vector3.up * (y + 0.72f), 0.03f, 0.03f, C.Steel);
                 }, 2.4f);
             if (row == 10)
-                Along(off - 0.06f, (a, b, sa, sb) =>
+                Along(off - 0.06f, (a, b, i) =>
                 {
-                    float q = Mathf.Repeat(sa, 19.2f), len = Mathf.Min(sb - sa, 0.6f);
-                    led.Quad(a + Vector3.up * (y - 0.95f), a + Vector3.up * (y - 0.05f), b + Vector3.up * (y - 0.05f), b + Vector3.up * (y - 0.95f), q / 19.2f, (q + len) / 19.2f, 1 - 296 / 1024f, 1 - 200 / 1024f);
-                }, 0.6f);
+                    float q = i % 32; // 12 tours de texte de 32 pas
+                    led.Quad(a + Vector3.up * (y - 0.95f), a + Vector3.up * (y - 0.05f), b + Vector3.up * (y - 0.05f), b + Vector3.up * (y - 0.95f), q / 32, (q + 1) / 32, 1 - 296 / 1024f, 1 - 200 / 1024f);
+                }, 0.5925f);
         }
         crowd.Spawn();
         // dessous de l'étage, murs, plafond, charpente
@@ -278,10 +278,10 @@ public static class Rink
     public static Crowd crowd;
     public static Cage goal;
 
-    /// Parcourt la patinoire (contour agrandi de `grow`) par pas réguliers : début, fin, distances parcourues.
-    static void Along(float grow, System.Action<Vector3, Vector3, float, float> go, float pas)
+    /// Parcourt la patinoire (contour agrandi de `grow`) par pas réguliers : début, fin, numéro du pas.
+    static void Along(float grow, System.Action<Vector3, Vector3, int> go, float pas)
     {
-        var o = Outline(grow, 16);
+        var o = Outline(grow); // même contour que les murs : sinon ils passent devant les panneaux dans les coins
         float total = 0;
         for (int i = 0; i < o.Count; i++) total += (o[(i + 1) % o.Count] - o[i]).magnitude;
         int n = Mathf.FloorToInt(total / pas), at = 0;
@@ -292,7 +292,7 @@ public static class Rink
             return Vector3.Lerp(o[at], o[(at + 1) % o.Count], seg > 0 ? (s - done) / seg : 0);
         }
         var a = Point(0);
-        for (int i = 0; i < n; i++) { var b = Point((i + 1) * each); go(a, b, i * pas, (i + 1) * pas); a = b; }
+        for (int i = 0; i < n; i++) { var b = Point((i + 1) * each); go(a, b, i); a = b; }
     }
 
     /// Escaliers : aux mêmes endroits à chaque rang, bien droits du bas vers le haut.

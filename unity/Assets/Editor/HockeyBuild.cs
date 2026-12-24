@@ -21,7 +21,8 @@ public static class HockeyBuild
             var ti = (TextureImporter)AssetImporter.GetAtPath(path);
             bool alpha = path.Contains("logo") || path.Contains("back9") || path.Contains("crowd"), big = path.Contains("crowd") || path.Contains("signs");
             ti.maxTextureSize = big ? 2048 : 1024;
-            ti.anisoLevel = 4;
+            ti.anisoLevel = 8;
+            ti.filterMode = FilterMode.Trilinear;
             ti.alphaIsTransparency = alpha;
             ti.mipmapEnabled = true;
             ti.mipMapsPreserveCoverage = path.Contains("crowd"); // sinon le public maigrit au loin
@@ -223,7 +224,9 @@ public static class HockeyBuild
         if (what.Contains("jeu"))
         {
             g.Demo();
+            Run(70, Vector2.zero);
             Snap("j1-menu");
+            Snap("j1-menu-paysage", 760, 350);
             g.Play(0);
             Run(80, new Vector2(0.2f, 1));
             Snap("j2-patine");
@@ -235,6 +238,31 @@ public static class HockeyBuild
             g.cam.transform.LookAt(new Vector3(0, 6.5f, 26));
             g.cam.fieldOfView = 60;
             Save("j5-arena", 760, 430);
+        }
+        if (what.Contains("bandes"))
+        {
+            // tour complet des balustrades, à hauteur d'homme
+            for (int i = 0; i < 6; i++)
+            {
+                float t = i * 60 * Mathf.Deg2Rad;
+                g.cam.transform.position = new Vector3(Mathf.Sin(t) * 3, 1.7f, Mathf.Cos(t) * 14);
+                g.cam.transform.LookAt(new Vector3(Mathf.Sin(t) * 13, 0.7f, Mathf.Cos(t) * 30));
+                g.cam.fieldOfView = 40;
+                Save("b" + i, 760, 260);
+            }
+            // feinte : gauche puis droite vers la cage, le gardien doit partir du mauvais côté
+            foreach (int first in new[] { -1, 1 })
+            {
+                g.Play(1);
+                Run(100, new Vector2(0, 1));
+                Run(32, new Vector2(first, 0.6f));
+                Run(50, new Vector2(-first, 0.6f));
+                Debug.Log($"HOCKEY: feinte {first} -> réussie={g.Deked}, trous {g.Openness(0):0.0} {g.Openness(1):0.0} {g.Openness(2):0.0} {g.Openness(3):0.0}, gardien x={g.keeper.root.position.x:0.00}");
+                Snap("d" + first);
+            }
+            g.Play(1);
+            Run(200, new Vector2(0, 1));
+            Debug.Log($"HOCKEY: tout droit -> feinte={g.Deked}");
         }
         if (what.Contains("filet"))
             for (int hole = 0; hole < 5; hole++)
