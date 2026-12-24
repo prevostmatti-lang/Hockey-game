@@ -275,13 +275,14 @@ public static class HockeyBuild
             {
                 // le tir vu par la caméra du jeu, ralenti compris
                 for (int essai = 0; essai < 30; essai++) { Approach(0); if (g.Openness(hole) > 0.45f) break; }
+                g.cam.aspect = 390 / 700f;
                 g.Shoot(hole);
                 float t = 0;
                 for (int i = 0, n = 0; i < 260 && n < 5; i++)
                 {
                     g.Tick(g.Slow / 60, 1 / 60f, Vector2.zero);
                     t += 1 / 60f;
-                    if (g.Slow is 0.2f or 0.3f && i % 14 == 0) Snap($"v{hole}-{n++}");
+                    if (g.Slow is 0.2f or 0.3f && i % 14 == 0) Save($"v{hole}-{n++}", 390, 700);
                 }
                 Debug.Log($"HOCKEY: tir trou {hole} : {g.state}, buts {g.goals}, {t:0.0} s");
             }
