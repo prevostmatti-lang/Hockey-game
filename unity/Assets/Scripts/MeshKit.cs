@@ -105,6 +105,52 @@ public class MeshKit
         }
     }
 
+    /// Point d'un « carré arrondi » : n = 2 donne une ellipse, n grand une planche aux bords doux.
+    public static Vector2 Round(float u, float a, float b, float n)
+    {
+        float c = Mathf.Cos(u * Mathf.PI * 2), s = Mathf.Sin(u * Mathf.PI * 2);
+        return new Vector2(a * Mathf.Sign(c) * Mathf.Pow(Mathf.Abs(c), 2 / n), b * Mathf.Sign(s) * Mathf.Pow(Mathf.Abs(s), 2 / n));
+    }
+
+    /// Répartit les anneaux plus serrés aux deux bouts, et arrondit ces bouts.
+    public static float Tight(float v) => 0.5f - 0.5f * Mathf.Cos(v * Mathf.PI);
+    public static float End(float v, float n = 8) => Mathf.Pow(Mathf.Max(0, 1 - Mathf.Pow(Mathf.Abs(2 * v - 1), n)), 1 / n);
+
+    /// Surface lisse f(u, v) : u fait le tour, v avance. `col` rend null là où il y a un trou ; `tex` donne le point de la planche de textures.
+    public void Surf(int nu, int nv, System.Func<float, float, Vector3> f, System.Func<float, float, C?> col, System.Func<Vector3, Vector3, Vector2> tex = null)
+    {
+        var p = new Vector3[nu + 1, nv + 1];
+        var m = new Vector3[nu + 1, nv + 1];
+        const float e = 0.004f;
+        var mid = Vector3.zero;
+        for (int i = 0; i <= nu; i++) for (int j = 0; j <= nv; j++) { p[i, j] = f(i / (float)nu, j / (float)nv); mid += p[i, j]; }
+        mid /= (nu + 1) * (nv + 1);
+        float vote = 0;
+        for (int i = 0; i <= nu; i++)
+        for (int j = 0; j <= nv; j++)
+        {
+            float u = i / (float)nu, w = Mathf.Clamp(j / (float)nv, e * 2, 1 - e * 2);
+            m[i, j] = Vector3.Cross(f(u, w + e) - f(u, w - e), f(u + e, w) - f(u - e, w)).normalized;
+            vote += Vector3.Dot(m[i, j], p[i, j] - mid);
+        }
+        if (vote < 0) for (int i = 0; i <= nu; i++) for (int j = 0; j <= nv; j++) m[i, j] = -m[i, j];
+        for (int i = 0; i < nu; i++)
+        for (int j = 0; j < nv; j++)
+        {
+            var c = col((i + 0.5f) / nu, (j + 0.5f) / nv);
+            if (c == null) continue;
+            int k = v.Count;
+            foreach (var (a, b) in new[] { (i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j) })
+            {
+                Add(p[a, b], m[a, b], c.Value);
+                if (tex != null) uv[^1] = tex(p[a, b], m[a, b]);
+            }
+            var face = Vector3.Cross(v[k + 1] - v[k], v[k + 2] - v[k]) + Vector3.Cross(v[k + 2] - v[k], v[k + 3] - v[k]);
+            bool ok = Vector3.Dot(face, m[i, j] + m[i + 1, j + 1]) >= 0;
+            t.AddRange(ok ? new[] { k, k + 1, k + 2, k, k + 2, k + 3 } : new[] { k, k + 2, k + 1, k, k + 3, k + 2 });
+        }
+    }
+
     public Mesh Build(string name)
     {
         var m = new Mesh { name = name, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
@@ -147,4 +193,6 @@ public static class Mats
     public static Material Net(Texture t) => Get("Net", t);
     public static Material Decal(Texture t) => Get("Net", t);
     public static Material Cloth(Texture t) => Get("Matte", t);
+    public static Material Crowd(Texture t) => Get("Crowd", t);
+    public static Material Sign(Texture t) => Get("Sign", t);
 }

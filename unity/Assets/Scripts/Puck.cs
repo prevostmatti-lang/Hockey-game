@@ -1,18 +1,37 @@
 using UnityEngine;
 
-/// Palet : glisse, air, rebonds sur les bandes, poteaux, filet. Mêmes lois que la version web.
+/// Palet : glisse, air, rebonds sur les bandes, les poteaux, la barre et le filet.
 public class Puck
 {
     public Vector3 pos, vel;
     public bool inNet;
-    public string hit; // dernier choc : "post", "board", "net"
-    const float G = 9.81f, R = 0.038f, Post = 0.03f;
+    public string hit; // dernier choc : "post", "bar", "board", "net"
+    public Vector3 hitVel;
+    public Quaternion rot = Quaternion.identity;
+    public Vector3 spin; // degrés par seconde
+    public Cage cage; // le but attaqué
+    bool wasNet;
+    const float G = 9.81f, R = 0.038f, T = 0.0127f, Post = Cage.Tube;
 
     public void Step(float dt)
     {
-        int n = Mathf.Max(1, Mathf.CeilToInt(vel.magnitude * dt / 0.03f));
+        if (dt <= 0) return;
+        bool near = Mathf.Abs(pos.x) < 1.4f && pos.z > Rink.GoalZ - 0.4f && pos.z < Rink.GoalZ + 1.7f;
+        // tout près de la cage on découpe finement : rien n'est traversé et le filet reste stable
+        int n = Mathf.Max(1, Mathf.CeilToInt(Mathf.Max(vel.magnitude * dt / 0.025f, near ? dt / 0.003f : 0)));
         float h = dt / n;
+        wasNet = false;
         for (int i = 0; i < n; i++) Small(h);
+        // il tourne à plat ; après un choc il voltige, puis se recouche sur la glace
+        rot = Quaternion.Euler(spin * dt) * rot;
+        spin *= Mathf.Exp(-0.9f * dt);
+        if (pos.y < 0.03f)
+        {
+            var flat = Quaternion.FromToRotation(rot * Vector3.up, Vector3.up * Mathf.Sign((rot * Vector3.up).y + 1e-4f)) * rot;
+            rot = Quaternion.Slerp(rot, flat, 1 - Mathf.Exp(-14 * dt));
+            spin.x *= Mathf.Exp(-12 * dt);
+            spin.z *= Mathf.Exp(-12 * dt);
+        }
     }
 
     void Small(float h)
@@ -22,7 +41,6 @@ public class Puck
         float sp = flat.magnitude;
         if (sp > 0) flat *= Mathf.Max(0, sp - (0.0034f * sp * sp + (air ? 0 : 0.7f)) * h) / sp;
         float vy = vel.y, was = pos.z - Rink.GoalZ;
-        var prev = pos;
         pos += flat * h;
         if (air)
         {
@@ -37,27 +55,29 @@ public class Puck
         }
         vel = new Vector3(flat.x, vy, flat.z);
 
-        // poteaux, puis barre
-        if (pos.y < Rink.NetH + Post)
-            foreach (float px in new[] { -(Rink.PostX + Post), Rink.PostX + Post })
+        // poteaux (cylindres), puis barre : l'angle de sortie dépend de l'endroit exact du choc
+        if (pos.y < Cage.H)
+            foreach (float px in new[] { -Cage.X, Cage.X })
             {
                 var d = new Vector3(pos.x - px, 0, pos.z - Rink.GoalZ);
-                if (d.magnitude < Post + R && d.magnitude > 1e-6f) Bounce(d.normalized, 0.7f, Post + R - d.magnitude, "post");
+                float m = d.magnitude;
+                if (m < Post + R && m > 1e-6f) Bounce(d / m, 0.62f, Post + R - m, "post");
             }
-        if (Mathf.Abs(pos.x) < Rink.PostX + Post)
+        if (Mathf.Abs(pos.x) < Cage.X)
         {
-            var d = new Vector3(0, pos.y - Rink.NetH - Post, pos.z - Rink.GoalZ);
-            if (d.magnitude < Post + 0.02f && d.magnitude > 1e-6f) Bounce(d.normalized, 0.7f, Post + 0.02f - d.magnitude, "post");
+            var d = new Vector3(0, pos.y - Cage.H, pos.z - Rink.GoalZ);
+            float m = d.magnitude, r = Post + Mathf.Lerp(T, R, Mathf.Abs(d.z) / Mathf.Max(m, 1e-6f));
+            if (m < r && m > 1e-6f) Bounce(d / m, 0.62f, r - m, "bar");
         }
         float z = pos.z - Rink.GoalZ;
         if (!inNet && was <= 0 && z > 0 && Mathf.Abs(pos.x) < Rink.PostX && pos.y < Rink.NetH) inNet = true;
-        if (inNet)
+        if (cage != null && z > 0 && z < 1.7f && Mathf.Abs(pos.x) < 1.5f)
         {
-            if (z > Rink.NetD - 0.1f) { pos.z = Rink.GoalZ + Rink.NetD - 0.1f; vel = new Vector3(vel.x * 0.2f, Mathf.Min(vel.y, 0), -vel.z * 0.04f); hit = "net"; }
-            if (Mathf.Abs(pos.x) > Rink.PostX - R) { pos.x = Mathf.Sign(pos.x) * (Rink.PostX - R); vel.x *= -0.05f; vel.z *= 0.5f; }
-            if (pos.y > Rink.NetH - 0.03f) { pos.y = Rink.NetH - 0.03f; vel.y = Mathf.Min(vel.y, 0); }
+            var at = pos - new Vector3(0, 0, Rink.GoalZ);
+            float v0 = vel.magnitude;
+            if (cage.Hold(ref at, ref vel, inNet, h) && !wasNet) { wasNet = true; if (v0 > 5) { hit = "net"; hitVel = vel; } }
         }
-        else if (z > 0 && z < Rink.NetD && Mathf.Abs(pos.x) < Rink.PostX && pos.y < Rink.NetH) { pos = prev; vel *= -0.15f; hit = "net"; }
+        if (inNet && z < 0.05f && vel.z < 0) { vel.z *= -0.1f; pos.z = Rink.GoalZ + 0.05f; } // un but reste un but
         float gap = Rink.Edge(pos, out var o);
         if (gap < R) Bounce(-o, 0.55f, R - gap, "board");
     }
@@ -67,8 +87,12 @@ public class Puck
         pos += n * push;
         float vn = Vector3.Dot(vel, n);
         if (vn >= 0) return;
+        var before = vel;
         vel -= (1 + e) * vn * n;
-        if (vn < -1) hit = kind;
+        if (vn > -1) return;
+        hit = kind;
+        hitVel = before;
+        if (kind != "board") spin += new Vector3(vel.z * 60, 500, -vel.x * 60);
     }
 
     /// Vitesse de départ pour toucher `target` à la vitesse horizontale `speed` (gravité et air compris).

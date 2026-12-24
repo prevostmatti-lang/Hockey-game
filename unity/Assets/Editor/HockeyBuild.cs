@@ -19,12 +19,16 @@ public static class HockeyBuild
         {
             var path = AssetDatabase.GUIDToAssetPath(guid);
             var ti = (TextureImporter)AssetImporter.GetAtPath(path);
-            ti.maxTextureSize = 1024;
+            bool alpha = path.Contains("logo") || path.Contains("back9") || path.Contains("crowd"), big = path.Contains("crowd") || path.Contains("signs");
+            ti.maxTextureSize = big ? 2048 : 1024;
             ti.anisoLevel = 4;
-            ti.alphaIsTransparency = path.Contains("logo");
+            ti.alphaIsTransparency = alpha;
+            ti.mipmapEnabled = true;
+            ti.mipMapsPreserveCoverage = path.Contains("crowd"); // sinon le public maigrit au loin
+            ti.alphaTestReferenceValue = 0.5f;
             ti.textureCompression = TextureImporterCompression.CompressedHQ;
             // ASTC : le format des téléphones et tablettes
-            ti.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "WebGL", overridden = true, maxTextureSize = 1024, format = path.Contains("logo") ? TextureImporterFormat.ASTC_5x5 : TextureImporterFormat.ASTC_6x6 });
+            ti.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "WebGL", overridden = true, maxTextureSize = big ? 2048 : 1024, format = path.Contains("logo") || path.Contains("gear") ? TextureImporterFormat.ASTC_5x5 : TextureImporterFormat.ASTC_6x6 });
             ti.SaveAndReimport();
         }
 
@@ -56,6 +60,23 @@ public static class HockeyBuild
         glass.DisableKeyword("_ALPHAPREMULTIPLY_ON");
         glass.SetFloat("_SrcBlend", 5);
         Mat("Net", 0.1f, 0, true, Color.white, true);
+        // dessins sans éclairage : public (découpé) et écrans lumineux
+        Material Flat(string name, bool cut, Color col)
+        {
+            var path = $"Assets/Resources/Mats/{name}.mat";
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (!m) { m = new Material(Shader.Find("Universal Render Pipeline/Unlit")); AssetDatabase.CreateAsset(m, path); }
+            m.SetColor("_BaseColor", col);
+            m.SetFloat("_Surface", 0);
+            m.SetFloat("_AlphaClip", cut ? 1 : 0);
+            m.SetFloat("_Cutoff", 0.5f);
+            BaseShaderGUI.SetupMaterialBlendMode(m);
+            if (cut) { m.EnableKeyword("_ALPHATEST_ON"); m.SetFloat("_AlphaToMask", 1); m.renderQueue = 2450; }
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+        Flat("Crowd", true, new Color(0.5f, 0.53f, 0.62f));
+        Flat("Sign", false, new Color(1.25f, 1.25f, 1.3f));
         // garde la variante « lumineuse » (lampes, lampe de but) dans la version web
         var glow = Mat("Glow", 0.2f, 0, false, Color.white);
         glow.EnableKeyword("_EMISSION");
@@ -121,20 +142,22 @@ public static class HockeyBuild
         Debug.Log("HOCKEY: projet prêt");
     }
 
-    /// Captures de contrôle, sans ouvrir de fenêtre.
+    /// Captures de contrôle, sans ouvrir de fenêtre : -quoi gardien,jeu,filet
     public static void Shots()
     {
+        var args = System.Environment.GetCommandLineArgs();
+        int at = System.Array.IndexOf(args, "-quoi");
+        string what = at >= 0 ? args[at + 1] : "gardien,jeu,filet";
         EditorSceneManager.OpenScene(ScenePath);
         Directory.CreateDirectory("Captures");
         var g = Object.FindFirstObjectByType<Game>();
         g.Build();
         g.Demo();
-        void Snap(string name, int w, int h)
+        void Save(string name, int w, int h)
         {
             var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
             g.cam.targetTexture = rt;
             g.cam.aspect = w / (float)h;
-            for (int i = 0; i < 40; i++) g.Tick(0, 0.05f, Vector2.zero);
             g.cam.Render();
             RenderTexture.active = rt;
             var t = new Texture2D(w, h, TextureFormat.RGB24, false);
@@ -143,49 +166,87 @@ public static class HockeyBuild
             File.WriteAllBytes($"Captures/{name}.jpg", t.EncodeToJPG(88));
             RenderTexture.active = null;
         }
-        Snap("menu", 390, 700);
-        Snap("menu", 390, 700); // la première image part avant les textures
-        g.Play(0);
-        for (int i = 0; i < 80; i++) g.Tick(1 / 60f, 1 / 60f, new Vector2(0.2f, 1));
-        Snap("patine", 390, 700);
-        for (int i = 0; i < 600 && g.state != Game.State.Aim; i++) g.Tick(1 / 60f, 1 / 60f, new Vector2(0, 1));
-        for (int i = 0; i < 20; i++) g.Tick(1 / 200f, 1 / 200f, Vector2.zero);
-        Snap("vise", 390, 700);
-        Debug.Log($"HOCKEY: état {g.state}, ouverture {g.Openness(0):0.0} {g.Openness(1):0.0} {g.Openness(2):0.0} {g.Openness(3):0.0} {g.Openness(4):0.0}");
-        // vue de près, pour juger la tenue de crosse et les visages
-        void Close(string name, string who, Vector3 from, float h)
+        void Snap(string name, int w = 390, int h = 700)
+        {
+            g.cam.aspect = w / (float)h;
+            for (int i = 0; i < 40; i++) g.Tick(0, 0.05f, Vector2.zero);
+            Save(name, w, h);
+        }
+        void Close(string name, string who, Vector3 from, float high, float zoom = 38, int w = 390, int h = 520)
         {
             var t = GameObject.Find(who).transform;
-            var rt = new RenderTexture(390, 520, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
-            g.cam.targetTexture = rt;
-            g.cam.aspect = 0.75f;
-            g.cam.fieldOfView = 38;
+            g.cam.fieldOfView = zoom;
             g.cam.transform.position = t.TransformPoint(from);
-            g.cam.transform.LookAt(t.position + Vector3.up * h);
-            g.cam.Render();
-            RenderTexture.active = rt;
-            var tx = new Texture2D(390, 520, TextureFormat.RGB24, false);
-            tx.ReadPixels(new Rect(0, 0, 390, 520), 0, 0);
-            tx.Apply();
-            File.WriteAllBytes($"Captures/{name}.jpg", tx.EncodeToJPG(88));
-            RenderTexture.active = null;
+            g.cam.transform.LookAt(t.position + Vector3.up * high);
+            Save(name, w, h);
         }
-        Close("joueur-face", "Joueur", new Vector3(0.5f, 1.3f, 3.3f), 0.8f);
-        Close("joueur-cote", "Joueur", new Vector3(3.2f, 1.2f, 0.6f), 0.8f);
-        Close("gardien-face", "Gardien", new Vector3(0.2f, 1.2f, 3), 0.7f);
-        g.cam.aspect = 0.56f;
-        for (int hole = 0; hole < 5; hole += 1)
+        void Run(int n, Vector2 move, float dt = 1 / 60f) { for (int i = 0; i < n; i++) g.Tick(dt, dt, move); }
+        void Approach(int lv)
         {
-            g.Play(1);
-            for (int i = 0; i < 900 && g.state != Game.State.Aim; i++) g.Tick(1 / 60f, 1 / 60f, new Vector2(0, 1));
-            for (int i = 0; i < 30; i++) g.Tick(1 / 200f, 1 / 200f, Vector2.zero);
-            bool wide = g.Openness(hole) > 0.45f;
-            g.Shoot(hole);
-            for (int i = 0; i < 25; i++) g.Tick(1 / 60f, 1 / 60f, Vector2.zero);
-            if (hole == 3) Close("tir", "Joueur", new Vector3(2.4f, 1.4f, 2.6f), 0.8f);
-            for (int i = 0; i < 90 && g.state == Game.State.Shot; i++) g.Tick(1 / 60f, 1 / 60f, Vector2.zero);
-            Debug.Log($"HOCKEY: cible {hole} ouverte={wide} -> buts {g.goals}, état {g.state}");
+            g.Play(lv);
+            for (int i = 0; i < 900 && Rink.GoalZ - GameObject.Find("Joueur").transform.position.z > 10; i++) g.Tick(1 / 60f, 1 / 60f, new Vector2(0, 1));
+            g.Swipe(0, 0.8f);
+            Run(30, Vector2.zero, 1 / 200f);
         }
+        Save("rien", 390, 700); // la première image part avant les textures
+        if (what.Contains("gardien"))
+        {
+            var k = g.keeper;
+            void Hold(float b, float[] cover, int hole = -1, Vector3 to = default)
+            {
+                k.wantL = k.wantR = b;
+                cover.CopyTo(k.cover, 0);
+                k.saveHole = hole;
+                k.savePoint = to;
+                k.slide = 0;
+                k.look = 0;
+                for (int i = 0; i < 60; i++) k.Pose(1 / 60f);
+            }
+            float[] all = { 1, 1, 1, 1, 1 };
+            Hold(0, all);
+            Close("g1-debout-face", "Gardien", new Vector3(0, 1.1f, 3.6f), 0.68f);
+            Close("g2-debout-cote", "Gardien", new Vector3(-3.4f, 1.1f, 0.7f), 0.68f);
+            Close("g3-debout-34", "Gardien", new Vector3(2.4f, 1.3f, 2.6f), 0.68f);
+            Hold(1, all);
+            Close("g4-papillon-face", "Gardien", new Vector3(0, 1.1f, 3.6f), 0.55f);
+            Close("g5-papillon-34", "Gardien", new Vector3(-2.4f, 1.3f, 2.6f), 0.5f);
+            Hold(0.45f, all, 1, new Vector3(-0.62f, 1.02f, 0.33f));
+            Close("g6-mitaine", "Gardien", new Vector3(0, 1.1f, 3.6f), 0.68f);
+            Hold(0.45f, all, 0, new Vector3(0.6f, 1.0f, 0.33f));
+            Close("g7-bouclier", "Gardien", new Vector3(0, 1.1f, 3.6f), 0.68f);
+            Hold(0, new float[] { 0, 1, 1, 0, 0 });
+            Close("g8-trous", "Gardien", new Vector3(0, 1.1f, 3.6f), 0.68f);
+            Close("g9-masque", "Gardien", new Vector3(0.35f, 1.35f, 1.5f), 1.15f, 26);
+        }
+        if (what.Contains("jeu"))
+        {
+            g.Demo();
+            Snap("j1-menu");
+            g.Play(0);
+            Run(80, new Vector2(0.2f, 1));
+            Snap("j2-patine");
+            Approach(0);
+            Snap("j3-vise");
+            Snap("j4-paysage", 760, 350);
+            Debug.Log($"HOCKEY: état {g.state}, ouverture {g.Openness(0):0.0} {g.Openness(1):0.0} {g.Openness(2):0.0} {g.Openness(3):0.0} {g.Openness(4):0.0}");
+            g.cam.transform.position = new Vector3(0, 3, -2);
+            g.cam.transform.LookAt(new Vector3(0, 6.5f, 26));
+            g.cam.fieldOfView = 60;
+            Save("j5-arena", 760, 430);
+        }
+        if (what.Contains("filet"))
+            for (int hole = 0; hole < 5; hole++)
+            {
+                Approach(1);
+                bool wide = g.Openness(hole) > 0.45f;
+                g.Shoot(hole);
+                int n = 0;
+                for (; n < 200 && g.state == Game.State.Shot; n++) g.Tick(1 / 120f, 1 / 120f, Vector2.zero);
+                Run(6, Vector2.zero, 1 / 120f);
+                Snap2($"f{hole}-{(wide ? "but" : "arret")}");
+                Debug.Log($"HOCKEY: cible {hole} ouverte={wide} -> buts {g.goals}, état {g.state}, {n} images");
+            }
+        void Snap2(string name) { g.cam.aspect = 390 / 520f; Save(name, 390, 520); }
         Debug.Log("HOCKEY: captures faites");
     }
 

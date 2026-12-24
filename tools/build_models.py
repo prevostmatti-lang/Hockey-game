@@ -168,13 +168,15 @@ def lum(c): return c @ A([0.3, 0.59, 0.11])
 
 
 LOGO = np.asarray(Image.open('assets/logo-club-ecusson.png').convert('RGBA'), float) / 255
-def crest(c, x, y, n, size):
+CREST = None
+def crest(c, x, y, n, size, logo=None):
     """Imprime le logo du club sur la poitrine."""
-    h = len(LOGO)
+    LOGO_ = LOGO if logo is None else logo
+    h = len(LOGO_)
     u, v = (x / size + .5) * h, (.5 - y / size) * h
     k = (n[:, 2] > .15) & (u > 0) & (u < h - 1) & (v > 0) & (v < h - 1)
     out = c.copy()
-    px = LOGO[v[k].astype(int), u[k].astype(int)]
+    px = LOGO_[v[k].astype(int), u[k].astype(int)]
     out[k] = out[k] * (1 - px[:, 3:]) + px[:, :3] * px[:, 3:]
     return out
 
@@ -260,7 +262,7 @@ def player():
     save('player', B, v[vm], nor, uvn, idx, top[vm], tw[vm], imgs, {'joints': {k: p.round(4).tolist() for k, p in J.items()}, 'back': [1.27, round(surface_z(cloud, 1.27, -1), 3)]})
 
 
-def goalie():
+def goalie(bust=False):
     g, img, uv = load('goalie')
     cx, s = 0.1, 0.8
     T = lambda p: (np.asarray(p, float) - [cx, -0.951, -0.25]) * s
@@ -288,6 +290,9 @@ def goalie():
     bad = ~np.isin(lab, [B.index('palmR'), B.index('foreR')])
     f = f[~((rigid[f].any(1)) & (bad[f].any(1)))]
     f = f[~(lab == B.index('palmL'))[f].any(1)]  # la mitaine du jeu, plus lisible, la remplace
+    if bust:  # version Unity : maillot et bras seulement ; masque, jambières, gants et crosse sont construits par le jeu
+        gone = np.isin(lab, [B.index(b) for b in ('head', 'palmL', 'palmR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR')])
+        f = f[~(rigid | gone)[f].any(1)]
     cc = trimesh.graph.connected_components(trimesh.Trimesh(v, f, process=False).face_adjacency, nodes=np.arange(len(f)))
     print('morceaux du gardien', sorted(map(len, cc)))
     f = f[np.concatenate([c for c in cc if len(c) > 150])]  # retire les débris de découpe
@@ -318,7 +323,10 @@ def goalie():
         m = on('head'); base[m & (Y > .84)] = main; base[m & (np.abs(X) < .022) & (Y > .8)] = FIRE
         base[st] = WHITE; low = st & (p[:, 1] < line[3][1] + .085); base[low] = DARK
         t = p[:, 1]; base[st & ~low & (t > .3) & (t < .37)] = main; base[st & (t > .4) & (t < .42)] = FIRE; base[st & (t > line[0][1] - .1)] = DARK
+        if bust:
+            base[on('head')] = main; base[on('palmL', 'palmR', 'footL', 'footR', 'shinL', 'shinR', 'thighL', 'thighR') | (on('pelvis') & (Y < -.17))] = trim * 1.2; white[:] = 1; sh = np.ones_like(sh) * .97
         out = c * (1 - white) + base * sh * white
+        if bust and main is RED: return crest(out, X, Y - .2, n * jersey[:, None], .34, CREST)
         return crest(out, X, Y - .2, n * jersey[:, None], .36) if main is BLUE else out
 
     vm, idx, uvn, nor, imgs = bake(v, f, cloud, paint, {'blue': (BLUE, NAVY), 'red': (RED, WINE)})
@@ -328,4 +336,8 @@ def goalie():
 if __name__ == '__main__':
     import os
     os.makedirs(OUT, exist_ok=True)
-    player(); goalie()
+    if '--unity' in sys.argv:  # python3 tools/build_models.py <glb> <sortie> --unity <écusson adverse.png>
+        CREST = np.asarray(Image.open(sys.argv[-1]).convert('RGBA'), float) / 255
+        goalie(True)
+    else:
+        player(); goalie()

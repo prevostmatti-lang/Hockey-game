@@ -1,0 +1,103 @@
+<!DOCTYPE html><meta charset="utf-8"><body style="margin:0;background:#888">
+<script type="importmap">{"imports":{"three":"/vendor/three.module.min.js"}}</script>
+<script type="module">
+// Dessine 48 spectateurs (24 colonnes utiles x 2 rangs) assis puis debout qui crient : une planche transparente 2048 x 1024.
+import * as THREE from 'three';
+const CW = 128, CH = 170, COLS = 16, ROWS = 3, SS = 2;
+const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+r.setSize(CW * SS, CH * SS); r.setClearColor(0, 0);
+r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.15;
+let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) & 0xffff) / 65536;
+const pick = (a) => a[(rnd() * a.length) | 0];
+let seedP = 3; const rndP = () => ((seedP = (seedP * 48271) % 2147483647) & 0xffff) / 65536; // gestes : tirage à part, pour garder la même personne assise et debout
+const M = (c, rough = 0.85) => new THREE.MeshStandardMaterial({ color: c, roughness: rough });
+const club = ['#1a4bb4', '#1a4bb4', '#18378a', '#12264d', '#d9dde4', '#18378a', '#c9971a'];
+const coats = ['#23314f', '#2b303b', '#3f4654', '#6b7280', '#8a2f38', '#38513f', '#5b4636', '#b9bec8', '#41307a', '#0f1a30'];
+const skins = ['#d9a884', '#cf9b75', '#bd8359', '#96603a', '#653f28', '#d6a27c'];
+const hairs = ['#23180f', '#4b2f1a', '#7a4e28', '#c79a55', '#15131a', '#8c8a88', '#a5451f'];
+function capsule(a, b, ra, m) {
+  const d = new THREE.Vector3().subVectors(b, a), g = new THREE.Mesh(new THREE.CapsuleGeometry(ra, d.length(), 5, 12), m);
+  g.position.copy(a).addScaledVector(d, 0.5); g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); return g;
+}
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+function seat() {
+  const g = new THREE.Group(), m = M('#1f4ba6', 0.6);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.46, 0.05, 4, 4, 1), m); back.position.set(0, 0.36, -0.2); g.add(back);
+  const sit = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.07, 0.4), M('#17397f', 0.6)); sit.position.set(0, 0.1, 0); g.add(sit);
+  return g;
+}
+function person(k, up) {
+  seed = 1000 + k * 7919; for (let i = 0; i < 5; i++) rnd();
+  const g = new THREE.Group(), kid = rnd() < 0.28, fan = rnd() < 0.55, s = kid ? 0.8 : 0.96 + rnd() * 0.1;
+  const main = fan ? pick(club) : pick(coats), skin = pick(skins), hair = pick(hairs), sk = M(skin, 0.7), top = M(main), fat = 0.92 + rnd() * 0.3;
+  const y0 = up ? 0.2 : 0.06;
+  const body = new THREE.Group(); body.position.y = y0;
+  // buste : tonneau aux épaules rondes
+  const pts = [[0.0, 0.0], [0.17, 0.0], [0.185, 0.08], [0.18, 0.2], [0.2, 0.34], [0.19, 0.42], [0.13, 0.48], [0.06, 0.51], [0, 0.52]].map(([x, y]) => new THREE.Vector2(x * fat, y));
+  const t = new THREE.Mesh(new THREE.LatheGeometry(pts, 24), top); t.scale.z = 0.72; body.add(t);
+  if (fan && rnd() < 0.7) { // maillot rayé
+    const c = main === '#d9dde4' ? '#1e55c8' : '#f2f4f7';
+    for (const [y, h] of [[0.07, 0.035], [0.13, 0.02]]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.187 * fat, 0.189 * fat, h, 24, 1, true), M(c)); b.scale.z = 0.74; b.position.y = y; body.add(b); }
+    const n = document.createElement('canvas'); n.width = n.height = 128; const q = n.getContext('2d'); q.font = '900 92px sans-serif'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillStyle = c; q.fillText(String(2 + ((rnd() * 88) | 0)), 64, 68);
+    const tx = new THREE.CanvasTexture(n); tx.colorSpace = THREE.SRGBColorSpace; const p = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.2), new THREE.MeshStandardMaterial({ map: tx, transparent: true })); p.position.set(0, 0.29, 0.152 * fat); body.add(p);
+  } else if (!fan) { const z = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.42, 0.01), M('#d6dbe3', 0.4)); z.position.set(0, 0.22, 0.137 * fat); body.add(z); }
+  // bras
+  seedP = 500 + k * 6151; rndP(); rndP();
+  const pose = up ? (rndP() < 0.65 ? 'haut' : 'poing') : ['genoux', 'genoux', 'croise', 'applaudit', 'genoux'][(rndP() * 5) | 0];
+  for (const e of [-1, 1]) {
+    const sh = V(e * 0.185 * fat, 0.4, 0); let el, ha;
+    if (pose === 'haut') { el = V(e * (0.3 + rndP() * 0.04), 0.56, 0.05); ha = V(e * (0.2 + rndP() * 0.14), 0.8 + rndP() * 0.05, 0.08); }
+    else if (pose === 'poing') { el = e > 0 ? V(0.31, 0.55, 0.08) : V(-0.27, 0.2, 0.08); ha = e > 0 ? V(0.24, 0.83, 0.12) : V(-0.15, 0.3, 0.2); }
+    else if (pose === 'applaudit') { el = V(e * 0.27, 0.2, 0.09); ha = V(e * 0.045, 0.34, 0.24); }
+    else if (pose === 'croise') { el = V(e * 0.26, 0.17, 0.08); ha = V(-e * 0.09, 0.21 + e * 0.025, 0.19); }
+    else { el = V(e * 0.27, 0.16, 0.04); ha = V(e * 0.13, 0.04, 0.25); }
+    body.add(capsule(sh, el, 0.058, top), capsule(el, ha, 0.05, top));
+    const h = new THREE.Mesh(new THREE.SphereGeometry(0.048, 14, 10), rnd() < 0.15 ? M('#22262e') : sk); h.position.copy(ha).addScaledVector(V().subVectors(ha, el).normalize(), 0.045); body.add(h);
+  }
+  // écharpe
+  if (rnd() < 0.38) {
+    const c1 = pick(['#1e55c8', '#e8b21a', '#f2f4f7', '#b3262e']);
+    const sc = new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.036, 10, 24), M(c1)); sc.rotation.x = Math.PI / 2 - 0.15; sc.position.set(0, 0.5, 0.01); body.add(sc);
+    const e = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.24, 0.03), M(c1)); e.position.set(0.06, 0.36, 0.15); body.add(e);
+  }
+  // tête
+  const head = new THREE.Group(); head.position.set((rnd() - 0.5) * 0.03, 0.655, 0.015); head.rotation.set(-0.02, (rnd() - 0.5) * 0.7, (rnd() - 0.5) * 0.14);
+  const nk = capsule(V(0, 0.47, 0), V(0, 0.58, 0.01), 0.05, sk); body.add(nk);
+  const sph = (x, y, z, a, b, c, m, seg = 20) => { const q = new THREE.Mesh(new THREE.SphereGeometry(1, seg, seg), m); q.scale.set(a, b, c); q.position.set(x, y, z); head.add(q); return q; };
+  sph(0, 0, 0, 0.1, 0.125, 0.11, sk); sph(0, -0.055, 0.02, 0.078, 0.07, 0.085, sk);
+  sph(0, -0.012, 0.108, 0.016, 0.024, 0.018, sk); for (const e of [-1, 1]) { sph(e * 0.1, -0.005, 0, 0.016, 0.03, 0.022, sk); sph(e * 0.036, 0.018, 0.098, 0.0165, 0.012, 0.01, M('#f5f3ef', 0.3)); sph(e * 0.036, 0.017, 0.106, 0.008, 0.01, 0.005, M('#241a14', 0.3)); const b = sph(e * 0.037, 0.043, 0.1, 0.022, 0.0055, 0.01, M(hair)); b.rotation.z = -e * 0.12; }
+  if (up) sph(0, -0.062, 0.092, 0.03, 0.026, 0.014, M('#5a1f22')); else { const m = sph(0, -0.06, 0.099, 0.026, 0.006, 0.008, M('#a8564c')); for (const e of [-1, 1]) { const c = sph(e * 0.024, -0.055, 0.097, 0.009, 0.005, 0.007, M('#a8564c')); c.rotation.z = e * 0.9; } }
+  const hat = rnd(), hm = M(hair, 0.95);
+  const cap = (ra, m, y = 0.012, phi = 0.5) => { const q = new THREE.Mesh(new THREE.SphereGeometry(ra, 24, 14, 0, Math.PI * 2, 0, Math.PI * phi), m); q.position.y = y; q.scale.set(1, 1.12, 1.08); head.add(q); return q; };
+  if (hat < 0.3) { // bonnet
+    const c = pick(['#1e55c8', '#e8b21a', '#23314f', '#b3262e', '#f2f4f7', '#3f4654']), m = M(c, 1); cap(0.118, m, 0.03, 0.5); const e = new THREE.Mesh(new THREE.TorusGeometry(0.108, 0.022, 10, 26), M(pick(['#f2f4f7', c]), 1)); e.rotation.x = Math.PI / 2 - 0.1; e.position.set(0, 0.045, 0); head.add(e); if (rnd() < 0.6) sph(0, 0.18, 0, 0.036, 0.036, 0.036, M(pick(['#f2f4f7', '#e8b21a']), 1), 12);
+  } else if (hat < 0.48) { // casquette
+    const m = M(pick(['#12264d', '#1e55c8', '#2b303b', '#b3262e']), 0.8); cap(0.114, m, 0.03, 0.5); const v = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.09, 0.012, 24, 1, false, -Math.PI / 2, Math.PI), m); v.scale.z = 1.05; v.position.set(0, 0.048, 0.085); v.rotation.x = 0.18; head.add(v);
+  } else { const q = cap(0.112, hm, 0.012, 0.47); q.rotation.x = -0.38; q.position.z = -0.012; if (rnd() < 0.5) { sph(0, -0.05, -0.045, 0.115, 0.15, 0.075, hm); for (const e of [-1, 1]) sph(e * 0.095, -0.07, 0.01, 0.026, 0.1, 0.045, hm); } }
+  if (!kid && rnd() < 0.24) { sph(0, -0.082, 0.045, 0.072, 0.045, 0.062, hm); } // barbe
+  if (rnd() < 0.16) for (const e of [-1, 1]) { const l = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.0045, 8, 20), M('#15171c', 0.3)); l.position.set(e * 0.037, 0.016, 0.112); head.add(l); }
+  body.add(head);
+  // jambes : genoux vers nous (assis) ou droites (debout)
+  const jean = M(pick(['#1f2a44', '#2a2d35', '#39465e', '#4a4038']));
+  for (const e of [-1, 1]) {
+    if (up) body.add(capsule(V(e * 0.085, 0.03, 0), V(e * 0.09, -0.4, 0.02), 0.076, jean));
+    else body.add(capsule(V(e * 0.09, 0.02, 0.02), V(e * 0.115, 0.01, 0.32), 0.074, jean), capsule(V(e * 0.115, 0.0, 0.33), V(e * 0.115, -0.3, 0.33), 0.062, jean));
+  }
+  if (up && rndP() < 0.2) { // pancarte
+    const n = document.createElement('canvas'); n.width = 256; n.height = 120; const q = n.getContext('2d'); q.fillStyle = '#fffdf3'; q.fillRect(0, 0, 256, 120); q.fillStyle = pick(['#1e55c8', '#d02c35']); q.font = '900 74px sans-serif'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText(pick(['ALLEZ !', 'BUT !', 'GO GO']), 128, 64, 230);
+    const tx = new THREE.CanvasTexture(n); tx.colorSpace = THREE.SRGBColorSpace; const p = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.24), new THREE.MeshStandardMaterial({ map: tx, side: 2 })); p.position.set(0, 0.9, 0.12); p.rotation.z = (rndP() - 0.5) * 0.2; body.add(p);
+  }
+  body.scale.setScalar(up ? s * 0.8 : s); g.add(body); return g;
+}
+const out = document.createElement('canvas'); out.width = 2048; out.height = 1024; const og = out.getContext('2d'); og.imageSmoothingQuality = 'high';
+const cam = new THREE.OrthographicCamera(-0.42, 0.42, 1.0575, -0.0575, 0.1, 10); cam.position.set(0, 0.95, 4); cam.lookAt(0, 0.5, 0); cam.top = 0.56; cam.bottom = -0.555; cam.updateProjectionMatrix();
+for (let st = 0; st < 2; st++) for (let row = 0; row < ROWS; row++) for (let c = 0; c < COLS; c++) {
+  const k = row * COLS + c, sc = new THREE.Scene();
+  sc.add(new THREE.HemisphereLight('#dfe9ff', '#2a3346', 1.5));
+  const key = new THREE.DirectionalLight('#fff3df', 2.6); key.position.set(0.8, 2.2, 2.6); sc.add(key);
+  const rim = new THREE.DirectionalLight('#86a9ff', 1.2); rim.position.set(-1.5, 1.5, -1); sc.add(rim);
+  sc.add(seat()); if (k < 42) sc.add(person(k, st === 1)); // les 6 derniers : sièges vides
+  r.render(sc, cam); og.drawImage(r.domElement, 0, 0, CW * SS, CH * SS, c * CW, st * 512 + row * CH, CW, CH);
+}
+document.body.append(out); window.png = out.toDataURL('image/png'); window.done = true;
+</script>
