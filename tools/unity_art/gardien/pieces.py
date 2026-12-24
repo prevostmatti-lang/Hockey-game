@@ -67,7 +67,7 @@ def bouclier():
     m = ~t.masque([(a * 1.03, .035 + (b - .035) * 1.015) for a, b in R]); t.panneau(m, NOIR, .001, .4, None); t.trait([tuple(q) for q in R], .005, BLANC, .002)
     t.image(mir(texte('VISION', SANS, 150, NOIR)), 0, .053, .125, -17.5, .0009)
     f = atlas('bouclier', 808, 848, t); p = Piece()
-    zf = lambda x, y: .078 - .05 * np.maximum(0, (y - .08) / .155)**2 - .01 * (x / .1)**4 - .006 * np.maximum(0, (-.1 - y) / .07)**2; zb = lambda x, y: .046 - .046 * np.maximum(0, (y - .08) / .155)**2
+    zf = lambda x, y: .078 - .028 * np.maximum(0, (y - .08) / .155)**2 - .01 * (x / .1)**4 - .006 * np.maximum(0, (-.1 - y) / .07)**2; zb = lambda x, y: .046 - .022 * np.maximum(0, (y - .08) / .155)**2  # le manche passe derrière, à z = 0
     p.coussin(P, F, ring, zf, zb, f, .007, dos=lambda x, y: uni('nylon')((x + .1) / .2, (y + .17) / .41))
     q = lambda n: (lambda u, v, P: uni(n)(u, v))
     # protège-pouce, doigts, dos de la main, manchette
@@ -76,7 +76,7 @@ def bouclier():
         x = -.048 + i * .029
         for j, (y, z, r) in enumerate(((-.028, .028, .0165), (-.052, .008, .0158), (-.045, -.018, .015))): p.boule((x, y, z), (.0145, r + .004, r), pt('cuirrouge' if j < 2 else 'cuirnoir'), 12)
     p.boule((0, .02, .012), (.058, .058, .034), lambda u, v, P: uni('cuirrouge')(u, v), 18); p.boule((-.058, -.018, -.012), (.016, .034, .017), pt('cuirnoir'), 12)
-    p.nappe(lambda u, v: (lambda r: (r[0], .05 + v * .16, r[1] - .002 - .034 * v * v))(rond(u, .06 + .017 * v, .036 + .012 * v, 2.6)), 24, 8, q('cuirrouge')); p.nappe(lambda u, v: (lambda r: (r[0], .115 + v * .03, r[1] - .013))(rond(u, .0715, .0455, 2.6)), 24, 2, q('nylon'))
+    p.nappe(lambda u, v: (lambda r: (r[0], .05 + v * .16, r[1] - .05 - .02 * v))(rond(u, .06 + .017 * v, .036 + .012 * v, 2.6)), 24, 8, q('cuirrouge')); p.nappe(lambda u, v: (lambda r: (r[0], .115 + v * .03, r[1] - .06))(rond(u, .0715, .0455, 2.6)), 24, 2, q('nylon'))
     return p
 
 # ---------- mitaine (+x : pouce, +y : doigts), d'après les photos : manchette et paume d'un seul tenant, panier ajouré, laçage ----------

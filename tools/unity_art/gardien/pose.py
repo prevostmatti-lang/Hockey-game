@@ -37,7 +37,7 @@ def joints():
 
 PADLEN, GRIP = 0.86, 0.7
 
-def pose(down=0.0, cover=(1, 1, 1, 1, 1)):
+def pose(down=0.0, cover=(1, 1, 1, 1, 1), droite=None):
     """Renvoie {nom: (R, t)} dans le repère du gardien ; os et pièces portent les noms de Goalie.cs."""
     J = joints(); out = {}
     block, glove, _, _, five = cover; b = ease(down)
@@ -62,6 +62,7 @@ def pose(down=0.0, cover=(1, 1, 1, 1, 1)):
     # bras
     gl = lerp(A(-.34, .54, .35), A(-.5, .77, .34), glove); gr = lerp(A(.3, .56, .34), A(.47, .67, .3), block)
     gl = lerp(gl, A(-.44, lerp(.46, .72, glove), .33), b); gr = lerp(gr, A(.4, lerp(.42, .55, block), .33), b)
+    if droite is not None: gr = A(*droite)  # main du bouclier imposée (arrêt)
     def reach(n, target, pole):
         sh, el, ha = J['sh' + n], J['el' + n], J['ha' + n]; o = hips + chest @ (sh - J['waist'])
         la, lb = np.linalg.norm(el - sh), np.linalg.norm(ha - el); d = target - o; ln = np.clip(np.linalg.norm(d), .08, (la + lb) * .995); d = norm(d)
@@ -73,10 +74,10 @@ def pose(down=0.0, cover=(1, 1, 1, 1, 1)):
     hL, _ = reach('L', gl, A(-.75, -.85, -.35)); hR, eR = reach('R', gr, A(.75, -.85, -.35))
     m = euler(lerp(4, -6, glove), 8, lerp(62, 42, glove)); out['mitt'] = (m, hL + m @ A(0, .015, .062))
     u, v = norm(eR - hR), A(0, 1, 0); w = np.arccos(np.clip(u @ v, -1, 1)); up = (np.sin(.55 * w) * u + np.sin(.45 * w) * v) / np.sin(w)
-    out['blocker'] = (frame(up, A(.12, 0, 1)), hR)
     # crosse
     aim = A(lerp(.3, .1, five), .03, lerp(.56, .6, b)); drop = hR[1] - aim[1]; flat = norm(A(aim[0] - hR[0], 0, aim[2] - hR[2]))
     heel = A(hR[0], aim[1], hR[2]) + flat * np.sqrt(GRIP**2 - drop**2) if drop < GRIP * .985 else hR + norm(aim - hR) * GRIP
+    d = norm(hR - heel); face = A(.12, 0, 1); face = norm(face - d * (face @ d)); out['blocker'] = (frame(up - face * (up @ face), face), hR)  # planche parallèle au manche
     out['shaft'] = (frame(hR - heel, A(0, 0, 1)), heel - A(0, .012, 0)); out['blade'] = (euler(0, lerp(6, 0, b), 0), A(heel[0], max(0, heel[1] - .03), heel[2]))
     return out
 

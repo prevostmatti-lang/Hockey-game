@@ -128,10 +128,6 @@ public class Goalie : Rig
 
         mitt.localRotation = tilt;
         mitt.localPosition = handL + palm;
-        // bouclier le long de l'avant-bras
-        var up = Vector3.Slerp((At(armR.b) - handR).normalized, Vector3.up, 0.45f);
-        blocker.localPosition = handR;
-        blocker.localRotation = Frame(up, new Vector3(0.12f, 0, 1));
 
         // crosse : la main la tient en haut de la partie large ; le talon se pose sur la glace, jamais dessous
         float five0 = Mathf.Lerp(0.3f, 0.1f, five);
@@ -142,6 +138,11 @@ public class Goalie : Rig
         else spot = handR + (new Vector3(aim.x, aim.y, aim.z) - handR).normalized * Grip; // main très haute : la palette quitte la glace
         heel = spot;
         var dir = (handR - heel).normalized;
+        // bouclier le long de l'avant-bras, la planche parallèle au manche : il passe derrière sans la traverser
+        var up = Vector3.Slerp((At(armR.b) - handR).normalized, Vector3.up, 0.45f);
+        var face = Vector3.ProjectOnPlane(new Vector3(0.12f, 0, 1), dir);
+        blocker.localPosition = handR;
+        blocker.localRotation = Frame(Vector3.ProjectOnPlane(up, face), face);
         shaft.localPosition = heel - Vector3.up * 0.012f;
         shaft.localRotation = Frame(dir, Vector3.forward);
         blade.localPosition = new Vector3(heel.x, Mathf.Max(0, heel.y - 0.03f), heel.z);
