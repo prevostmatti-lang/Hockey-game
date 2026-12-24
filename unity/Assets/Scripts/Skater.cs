@@ -90,6 +90,8 @@ public class Skater
             nn[i] = new Vector3(-(sbyte)data[q], (sbyte)data[q + 1], (sbyte)data[q + 2]).normalized;
             uv[i] = new Vector2(F(u), 1 - F(u + 4));
             bw[i] = new BoneWeight { boneIndex0 = data[s], boneIndex1 = data[s + 1], boneIndex2 = data[s + 2], boneIndex3 = data[s + 3], weight0 = data[w] / 255f, weight1 = data[w + 1] / 255f, weight2 = data[w + 2] / 255f, weight3 = data[w + 3] / 255f };
+            // chaussure rigide : sinon elle glisse hors de la lame quand le tibia s'incline
+            if (!goalie && v[i].y < restAnL.y - 0.02f) bw[i] = new BoneWeight { boneIndex0 = Array.IndexOf(h.bones, v[i].x < 0 ? "footL" : "footR"), weight0 = 1 };
         }
         int tc = h.parts.index[1];
         var tri = new int[tc];

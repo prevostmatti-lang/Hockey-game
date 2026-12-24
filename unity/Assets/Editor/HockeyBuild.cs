@@ -77,6 +77,9 @@ public static class HockeyBuild
         }
 
         var names = QualitySettings.names;
+        int was = QualitySettings.GetQualityLevel();
+        for (int i = 0; i < names.Length; i++) { QualitySettings.SetQualityLevel(i, false); QualitySettings.skinWeights = SkinWeights.FourBones; }
+        QualitySettings.SetQualityLevel(was, false);
         for (int i = 0; i < names.Length; i++)
         {
             if (QualitySettings.GetRenderPipelineAssetAt(i) is not UniversalRenderPipelineAsset rp) continue;
