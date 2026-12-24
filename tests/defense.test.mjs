@@ -9,6 +9,21 @@ const OWN = { x: 0, z: -26 };
 const dn = (q) => Math.hypot(q.x - OWN.x, q.z - OWN.z);
 const scn = (id) => DEFENSE_SCENARIOS.find((s) => s.id === id);
 const level = (s) => LEVELS.find((l) => l.id === s.level);
+/** Contourne un joueur qui se trouve sur le chemin : les corps ont une masse, on ne passe pas au travers. */
+const around = (s, t) => {
+  const { me } = s;
+  const L = Math.hypot(t.x - me.x, t.z - me.z) || 1;
+  const ux = (t.x - me.x) / L;
+  const uz = (t.z - me.z) / L;
+  for (const a of s.actors) {
+    const along = (a.x - me.x) * ux + (a.z - me.z) * uz;
+    const off = (a.x - me.x) * -uz + (a.z - me.z) * ux;
+    if (a.goalie || along < 0 || along > Math.min(L, 3) || Math.abs(off) > 1.1) continue;
+    const side = off > 0 ? -1 : 1;
+    return { x: a.x - uz * side * 1.5 + a.vx * 0.4, z: a.z + ux * side * 1.5 + a.vz * 0.4 };
+  }
+  return t;
+};
 const steer = (me, t, skate = true) => ({ skate, turn: Math.max(-1, Math.min(1, -wrap(angleTo(me, t) - me.yaw) * 2.5)) });
 
 // Trois façons de défendre, pour vérifier que le jeu récompense la bonne.
@@ -27,7 +42,7 @@ const policies = {
     if (Math.abs(wrap(angleTo(me, ideal) - me.yaw)) > 2.2) {
       return { back: true, turn: Math.max(-1, Math.min(1, -wrap(angleTo(me, ideal) + Math.PI - me.yaw) * 2.5)) };
     }
-    return steer(me, ideal);
+    return steer(me, around(s, ideal));
   },
   /** Fonce sur le palet sans réfléchir. */
   chase: (s) => steer(s.me, s.puck),

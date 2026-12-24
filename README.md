@@ -96,6 +96,18 @@ Chaque situation rapporte jusqu'à 3 étoiles :
 | U11 | 9-10 ans | moyen | moyenne | 22 s |
 | U13 | 11-12 ans | rapide, presse tout de suite | faible | 18 s |
 
+## Physique
+
+Les lois du mouvement sont dans `src/physics.js` (sans aucune règle de jeu), testées dans `tests/physics.test.mjs`.
+
+- **Palet** : frottement de la glace et de l'air, gravité, rebonds sur les bandes, les coins, les **poteaux** et la barre ; le filet l'avale ; il ricoche sur les corps. Calculé par pas de 3 cm au plus : rien n'est traversé, même à 100 km/h. Un tir bas glisse sur la glace, un tir haut suit un arc ; de trop loin, il retombe avant le but.
+- **Tirs** : 72 km/h au maximum en U9, 86 en U11, 100 en U13. L'élan du patineur s'ajoute.
+- **Patineurs** : inertie pour tous. La poussée faiblit avec la vitesse, il faut de la place pour freiner et tourner. En virage serré à pleine vitesse, on dérape un peu avant que les carres accrochent. Un corps pivote, il ne se retourne pas d'un coup.
+- **Chocs** : les corps ont une masse et se partagent l'élan.
+- **Gardien** : il doit pousser pour partir et freiner. Mitaine et plastron gardent le palet ; jambières et bouclier peuvent donner un **rebond**, et l'action continue.
+- Pas de temps fixe : le résultat est le même sur un téléphone lent ou rapide.
+- **Qualité automatique** : si l'appareil descend sous ~35 images/s, le jeu réduit la finesse de l'image puis coupe les ombres.
+
 ## Mode Défense
 
 Il y a 9 situations défensives (3 par catégorie). C'est l'adversaire qui a le palet et qui attaque **ton** but.

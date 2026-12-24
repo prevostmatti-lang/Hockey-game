@@ -114,9 +114,18 @@ function iceTexture() {
 function buildRink(scene) {
   const outline = rinkOutline(12);
   const shape = new THREE.Shape(outline.map((p) => new THREE.Vector2(p.x, -p.z)));
-  const ice = new THREE.Mesh(new THREE.ShapeGeometry(shape), std(0xffffff, { roughness: 0.25, map: iceTexture() }));
+  // Glace légèrement translucide : on devine dessous le reflet des bandes, des buts et des joueurs.
+  const ice = new THREE.Mesh(new THREE.ShapeGeometry(shape), std(0xffffff, { roughness: 0.3, map: iceTexture(), transparent: true, opacity: 0.84 }));
   ice.rotation.x = -Math.PI / 2;
+  ice.receiveShadow = true;
+  ice.renderOrder = -5;
   scene.add(ice);
+  // Le béton blanc sous la glace, qui la rend lumineuse.
+  const under = new THREE.Mesh(new THREE.PlaneGeometry(W + 8, L + 8), new THREE.MeshBasicMaterial({ color: 0xf4f9ff, toneMapped: false }));
+  under.rotation.x = -Math.PI / 2;
+  under.position.y = -3.2;
+  scene.add(under);
+  addIceGlow(scene);
 
   // Lignes
   scene.add(flat(new THREE.PlaneGeometry(W, 0.3), 0xd7263d, 0, 0));
@@ -135,121 +144,301 @@ function buildRink(scene) {
     scene.add(flat(new THREE.CircleGeometry(1.8, 32, start, Math.PI), 0x8ec5ff, 0, z, 0.006, { transparent: true, opacity: 0.8 }));
   }
 
-  // Bandes, plinthe jaune et vitres, le long du contour arrondi
-  const board = std(0xffffff);
-  const kick = std(0xf5c518);
-  const glass = new THREE.MeshStandardMaterial({ color: 0xcfe8ff, transparent: true, opacity: 0.12, roughness: 0.05 });
+  // Bandes : panneau blanc, plinthe jaune, main courante bleue ; au-dessus, vitres et montants d'acier.
+  const boards = new THREE.Group();
+  const board = mat('board', 0xf7f9fb);
+  const kick = mat('kick', 0xf2b90f);
+  const cap = mat('cap', 0x1b4fc4);
+  const post = mat('gpost', 0x8b97a5);
+  const glassGeo = [];
+  const gm = new THREE.Matrix4();
+  let run = 0;
   for (let i = 0; i < outline.length; i++) {
     const a = outline[i];
     const b = outline[(i + 1) % outline.length];
     const len = Math.hypot(b.x - a.x, b.z - a.z);
     if (len < 1e-3) continue;
-    const mx = (a.x + b.x) / 2;
-    const mz = (a.z + b.z) / 2;
     // Normale vers l'extérieur (contour parcouru dans le sens de l'angle croissant) : mur décalé de 0,15 m
     const nx = (b.z - a.z) / len;
     const nz = -(b.x - a.x) / len;
-    const ox = mx + nx * 0.15;
-    const oz = mz + nz * 0.15;
     const rotY = Math.atan2(-(b.z - a.z), b.x - a.x);
-    for (const [mat, h, y, t] of [
-      [board, 1.1, 0.55, 0.3],
-      [kick, 0.2, 0.1, 0.31],
-      [glass, 1.8, 2.0, 0.3],
-    ]) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(len + 0.02, h, t), mat);
-      m.position.set(ox, y, oz);
-      m.rotation.y = rotY;
-      scene.add(m);
+    const put = (m, w, h, t, y, along = 0, off = 0.15) => {
+      const q = new THREE.Mesh(new THREE.BoxGeometry(w, h, t), m);
+      q.position.set((a.x + b.x) / 2 + nx * off + ((b.x - a.x) / len) * along, y, (a.z + b.z) / 2 + nz * off + ((b.z - a.z) / len) * along);
+      q.rotation.y = rotY;
+      boards.add(q);
+      return q;
+    };
+    put(board, len + 0.02, 1.0, 0.3, 0.55);
+    put(kick, len + 0.02, 0.2, 0.32, 0.1);
+    put(cap, len + 0.02, 0.09, 0.36, 1.09);
+    const high = Math.abs((a.z + b.z) / 2) > 21 ? 2.4 : 1.6; // vitres plus hautes derrière les buts
+    const n = Math.max(1, Math.round(len / 2.4));
+    for (let k = 0; k < n; k++) {
+      run += len / n;
+      if (len < 2 && run < 2) continue;
+      run = 0;
+      put(post, 0.06, high, 0.06, 1.13 + high / 2, -len / 2 + (k + 0.5) * (len / n));
     }
+    put(post, len + 0.02, 0.035, 0.05, 1.13 + high);
+    const g = new THREE.BoxGeometry(len, high, 0.02).toNonIndexed();
+    gm.makeRotationY(rotY).setPosition((a.x + b.x) / 2 + nx * 0.15, 1.13 + high / 2, (a.z + b.z) / 2 + nz * 0.15);
+    glassGeo.push(g.applyMatrix4(gm));
   }
+  mergeStatic(boards, { receive: true });
+  scene.add(boards);
+  scene.add(new THREE.Mesh(joinPositions(glassGeo), new THREE.MeshStandardMaterial({ color: 0xbfe0ff, transparent: true, opacity: 0.13, roughness: 0.05, metalness: 0.1, depthWrite: false })));
+  // Reflet des bandes sous la glace
+  const mirror = new THREE.Group();
+  mirror.add(new THREE.Mesh(boards.children[0].geometry, vcMat()));
+  mirror.scale.y = -1;
+  mirror.position.y = -0.01;
+  scene.add(mirror);
   buildArena(scene);
   addLogos(scene);
 }
 
+/** Réunit des géométries simples (sans index) en une seule. */
+function joinPositions(list) {
+  let n = 0;
+  for (const g of list) n += g.attributes.position.count;
+  const out = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal']) {
+    const arr = new Float32Array(n * 3);
+    let o = 0;
+    for (const g of list) {
+      arr.set(g.attributes[name].array, o);
+      o += g.attributes[name].array.length;
+    }
+    out.setAttribute(name, new THREE.BufferAttribute(arr, 3));
+  }
+  return out;
+}
+
+/** Halos des projecteurs sur la glace : ils donnent le brillant d'une glace fraîchement lissée. */
+function addIceGlow(scene) {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 512;
+  const g = c.getContext('2d');
+  for (const x of [52, 128, 204]) {
+    for (let y = 40; y < 512; y += 72) {
+      const r = g.createRadialGradient(0, 0, 0, 0, 0, 30);
+      r.addColorStop(0, 'rgba(255,255,255,0.75)');
+      r.addColorStop(1, 'rgba(255,255,255,0)');
+      g.save();
+      g.translate(x, y);
+      g.scale(0.55, 1.15);
+      g.fillStyle = r;
+      g.fillRect(-30, -30, 60, 60);
+      g.restore();
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(W - 3, L - 4), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.55, ...decal(3) }));
+  m.rotation.x = -Math.PI / 2;
+  m.position.y = 0.003;
+  m.renderOrder = -4;
+  scene.add(m);
+}
+
+/** Panneau lumineux (écran central, bandeaux) : du texte sur fond sombre, qui éclaire tout seul. */
+function screenMat(w, h, draw) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d');
+  g.fillStyle = '#071225';
+  g.fillRect(0, 0, w, h);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  draw(g, w, h);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return new THREE.MeshBasicMaterial({ map: tex });
+}
+
 /**
- * Aréna : gradins en escalier tout autour, public (une seule « instanced mesh » : léger),
- * projecteurs au plafond et bannières. Ambiance de match sans alourdir le rendu.
+ * Aréna : deux étages de gradins avec escaliers, sièges et public, bancs des joueurs, bandeaux
+ * lumineux, écran central, charpente et projecteurs. Tout le béton est fusionné en un seul objet et le
+ * public en trois « instanced meshes » : beaucoup de détails, peu d'objets à dessiner.
  */
 function buildArena(scene) {
-  const stepMat = std(0x2b3a55);
-  const seatMats = [0x1e66f5, 0x0b2545, 0x27406b];
-  const ROWS = 7;
-  const crowdPos = [];
-  // Quatre côtés : chaque gradin est un « escalier » de boîtes qui s'éloigne de la bande.
-  // Les gradins des côtés vont jusqu'au fond (ils couvrent les coins) ; ceux des bouts s'arrêtent
-  // entre eux : aucune marche ne se superpose à une autre (sinon les surfaces scintillent).
-  const depth = ROWS * 0.9;
-  const sides = [
-    { axis: 'z', at: -L / 2 - 1.2, dir: -1, len: W + 2.4 },
-    { axis: 'z', at: L / 2 + 1.2, dir: 1, len: W + 2.4 },
-    { axis: 'x', at: -W / 2 - 1.2, dir: -1, len: L + 2.4 + 2 * depth },
-    { axis: 'x', at: W / 2 + 1.2, dir: 1, len: L + 2.4 + 2 * depth },
+  const solid = new THREE.Group();
+  const concrete = mat('concrete', 0x3b4659);
+  const step = mat('step', 0x566379);
+  const wall = mat('wall', 0x1a2438);
+  const rail = mat('rail', 0xaab4c2);
+  const box = (w, h, d, x, y, z, m) => {
+    const q = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+    q.position.set(x, y, z);
+    solid.add(q);
+  };
+  const seats = [];
+  const crowd = [];
+  const TREAD = 0.85;
+  const tiers = [
+    { rows: 9, y: 1.0, rise: 0.42, inset: 1.5 },
+    { rows: 7, y: 7.0, rise: 0.55, inset: 9.4 },
   ];
-  for (const sd of sides) {
-    for (let r = 0; r < ROWS; r++) {
-      const off = sd.at + sd.dir * (r * 0.9 + 0.45);
-      const h = 2.4 + r * 0.55;
-      const geo = sd.axis === 'z' ? new THREE.BoxGeometry(sd.len, h, 0.9) : new THREE.BoxGeometry(0.9, h, sd.len);
-      const m = new THREE.Mesh(geo, r % 3 === 2 ? std(seatMats[Math.floor(r / 3) % 3]) : stepMat);
-      if (sd.axis === 'z') m.position.set(0, h / 2, off);
-      else m.position.set(off, h / 2, 0);
-      scene.add(m);
-      // spectateurs sur la marche (pas partout : des places vides, c'est plus vrai)
-      const n = Math.floor(sd.len / 0.75);
-      for (let i = 0; i < n; i++) {
-        if (Math.random() < 0.4) continue;
-        const t = -sd.len / 2 + (i + 0.5) * (sd.len / n) + (Math.random() - 0.5) * 0.2;
-        const seat = off - sd.dir * 0.12; // assis vers l'avant de la marche
-        const pos = sd.axis === 'z' ? [t, h, seat] : [seat, h, t];
-        crowdPos.push({ pos, face: sd.axis === 'z' ? (sd.dir > 0 ? Math.PI : 0) : sd.dir > 0 ? -Math.PI / 2 : Math.PI / 2 });
+  const reach = tiers[1].inset + tiers[1].rows * TREAD; // jusqu'au mur du fond
+  for (const t of tiers) {
+    const depth = t.rows * TREAD;
+    for (const side of [
+      { x: true, dir: -1 },
+      { x: true, dir: 1 },
+      { x: false, dir: -1 },
+      { x: false, dir: 1 },
+    ]) {
+      // Les côtés couvrent les coins ; les bouts s'arrêtent entre eux (aucune surface superposée).
+      const len = side.x ? L + 2 * (t.inset + depth) : W + 2 * t.inset;
+      const base = (side.x ? W / 2 : L / 2) + t.inset;
+      for (let r = 0; r < t.rows; r++) {
+        const h = t.y + r * t.rise;
+        const at = side.dir * (base + (r + 0.5) * TREAD);
+        const thick = t === tiers[0] ? h : t.rise + 0.3;
+        if (side.x) box(TREAD, thick, len, at, h - thick / 2, 0, r % 2 ? concrete : step);
+        else box(len, thick, TREAD, 0, h - thick / 2, at, r % 2 ? concrete : step);
+        const n = Math.floor(len / 0.62);
+        for (let i = 0; i < n; i++) {
+          const u = -len / 2 + (i + 0.5) * (len / n);
+          if (Math.abs(((u + 100) % 8) - 4) > 3.45) continue; // escaliers entre les blocs
+          const back = at + side.dir * 0.16;
+          const yaw = side.x ? (side.dir > 0 ? -Math.PI / 2 : Math.PI / 2) : side.dir > 0 ? Math.PI : 0;
+          const spot = side.x ? [back, h, u] : [u, h, back];
+          seats.push({ spot, yaw });
+          if (Math.random() < 0.72) crowd.push({ spot, yaw, s: 0.88 + Math.random() * 0.22 });
+        }
       }
+      // garde-corps devant le premier rang de chaque étage
+      const front = side.dir * (base - 0.05);
+      const y0 = t.y + (t === tiers[0] ? 0.55 : 0.75);
+      if (side.x) box(0.05, 0.05, len, front, y0, 0, rail);
+      else box(len, 0.05, 0.05, 0, y0, front, rail);
     }
   }
-  // Public : spectateurs assis (buste arrondi posé sur la marche, tête au-dessus), couleurs variées
-  // (beaucoup de bleu club). Une seule « instanced mesh » par forme : léger pour le téléphone.
-  const bodyGeo = new THREE.CapsuleGeometry(0.17, 0.3, 2, 6);
-  const headGeo = new THREE.SphereGeometry(0.12, 8, 6);
-  const bodies = new THREE.InstancedMesh(bodyGeo, new THREE.MeshLambertMaterial(), crowdPos.length);
-  const heads = new THREE.InstancedMesh(headGeo, new THREE.MeshLambertMaterial(), crowdPos.length);
-  const palette = [0x1e66f5, 0x2456b8, 0x0b2545, 0x0b2545, 0x3a3f4a, 0x2b2f38, 0x6b7a90, 0xd9dde3, 0xf5c518, 0xb33a3f];
-  const skins = [0xf6d2b0, 0xeec39a, 0xe0ac69, 0xc68642, 0x9b6a43];
+  // Murs du fond et charpente : on ne voit plus le vide derrière les tribunes.
+  const X = W / 2 + reach;
+  const Z = L / 2 + reach;
+  box(0.4, 17, 2 * Z, -X, 8.5, 0, wall);
+  box(0.4, 17, 2 * Z, X, 8.5, 0, wall);
+  box(2 * X, 17, 0.4, 0, 8.5, -Z, wall);
+  box(2 * X, 17, 0.4, 0, 8.5, Z, wall);
+  box(2 * X, 0.4, 2 * Z, 0, 17.2, 0, mat('roof', 0x111a2b));
+  const truss = mat('truss', 0x46546a);
+  for (let z = -32; z <= 32; z += 8) {
+    box(2 * X, 0.16, 0.16, 0, 16.7, z, truss);
+    box(2 * X, 0.16, 0.16, 0, 15.7, z, truss);
+    for (let x = -X + 2; x < X; x += 4) box(0.1, 1.0, 0.1, x, 16.2, z, truss);
+  }
+  // Bancs des joueurs (un par équipe) et table de marque, contre les bandes.
+  const jerseys = [];
+  for (const [z, team] of [[-6, true], [6, false]]) {
+    box(1.1, 0.35, 8.5, W / 2 + 0.9, 0.2, z, mat('bench', 0x2a3447));
+    box(0.35, 0.12, 8, W / 2 + 1.15, 0.72, z, mat('benchTop', 0xb98a55));
+    for (let k = 0; k < 9; k++) jerseys.push({ spot: [W / 2 + 1.05, 0.72, z - 3.6 + k * 0.9], yaw: -Math.PI / 2, s: 1.12, team });
+  }
+  box(1.1, 1.0, 3.4, -W / 2 - 0.9, 0.5, 0, mat('bench', 0x2a3447));
+  mergeStatic(solid, { receive: false });
+  scene.add(solid);
+
+  // Sièges, bustes et têtes (instances)
   const m4 = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const up = new THREE.Vector3(0, 1, 0);
+  const pos = new THREE.Vector3();
+  const scl = new THREE.Vector3();
   const col = new THREE.Color();
-  crowdPos.forEach((c, i) => {
-    const [x, y, z] = c.pos;
-    m4.makeRotationY(c.face);
-    m4.setPosition(x, y + 0.32, z); // buste (0,64 m de haut) posé sur la marche
-    bodies.setMatrixAt(i, m4);
-    bodies.setColorAt(i, col.setHex(palette[(Math.random() * palette.length) | 0]));
-    m4.setPosition(x, y + 0.75, z); // tête juste au-dessus des épaules
-    heads.setMatrixAt(i, m4);
-    heads.setColorAt(i, col.setHex(skins[(Math.random() * skins.length) | 0]));
+  const place = (mesh, i, c, dy, fwd, k = 1) => {
+    q.setFromAxisAngle(up, c.yaw);
+    pos.set(c.spot[0] + Math.sin(c.yaw) * fwd, c.spot[1] + dy, c.spot[2] + Math.cos(c.yaw) * fwd);
+    mesh.setMatrixAt(i, m4.compose(pos, q, scl.set(k, k, k)));
+  };
+  const seatMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.48, 0.42, 0.08), new THREE.MeshLambertMaterial(), seats.length);
+  seats.forEach((c, i) => {
+    place(seatMesh, i, c, 0.42, -0.16);
+    seatMesh.setColorAt(i, col.setHex(i % 23 === 0 ? 0xd8a30f : 0x1c4aa8));
   });
-  scene.add(bodies, heads);
-  // Plafond sombre et rampes de projecteurs au-dessus de la glace.
-  const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff6dc });
-  const rigMat = std(0x3a4454);
-  for (const x of [-8, 0, 8]) {
-    const rig = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, L - 8), rigMat);
-    rig.position.set(x, 16.2, 0); // accrochée au plafond
-    scene.add(rig);
-    for (let z = -24; z <= 24; z += 6) {
-      const lamp = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.12, 0.8), lampMat);
-      lamp.position.set(x, 15.99, z);
-      scene.add(lamp);
-    }
+  const people = [...crowd, ...jerseys];
+  const bodies = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.17, 0.3, 1, 5), new THREE.MeshLambertMaterial(), people.length);
+  const heads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.115, 5, 4), new THREE.MeshLambertMaterial(), people.length);
+  const coats = [0x1e55c8, 0x24489a, 0x12264d, 0x2b303b, 0x3a3f4a, 0x59657a, 0xc9ced6, 0x7d2f35, 0xc79a1c, 0x3d5a4a];
+  const skins = [0xf1cba8, 0xe6b98e, 0xd0a075, 0xa87449, 0x7c5234];
+  people.forEach((c, i) => {
+    place(bodies, i, c, 0.36 * c.s, 0, c.s);
+    place(heads, i, c, 0.79 * c.s, 0.02, c.s);
+    bodies.setColorAt(i, col.setHex(c.team === undefined ? coats[(Math.random() * coats.length) | 0] : c.team ? COLORS.team : COLORS.opp));
+    heads.setColorAt(i, col.setHex(c.team === undefined ? skins[(Math.random() * skins.length) | 0] : 0x10151f));
+  });
+  scene.add(seatMesh, bodies, heads);
+
+  // Bandeau lumineux au bord de l'étage supérieur
+  const ribbon = screenMat(2048, 64, (g, w, h) => {
+    g.font = '900 44px system-ui, sans-serif';
+    const words = ['TÊTE HAUTE !', 'REGARDE', 'DÉCIDE', 'MARQUE', 'FAIR-PLAY'];
+    words.forEach((t, k) => {
+      g.fillStyle = k % 2 ? '#ffd23f' : '#ffffff';
+      g.fillText(t, ((k + 0.5) * w) / words.length, h / 2 + 2);
+    });
+  });
+  const rx = W / 2 + tiers[1].inset - 0.12;
+  const rz = L / 2 + tiers[1].inset - 0.12;
+  for (const [len, x, z, ry] of [
+    [2 * rz, -rx, 0, Math.PI / 2],
+    [2 * rz, rx, 0, -Math.PI / 2],
+    [2 * rx, 0, -rz, 0],
+    [2 * rx, 0, rz, Math.PI],
+  ]) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.9), ribbon);
+    m.position.set(x, 6.75, z);
+    m.rotation.y = ry;
+    scene.add(m);
   }
-  // Plafond (les projecteurs et les bannières y sont accrochés, ils ne flottent plus dans le vide).
-  const ceil = new THREE.Mesh(new THREE.BoxGeometry(W + 2 * depth + 6, 0.3, L + 2 * depth + 6), std(0x152238));
-  ceil.position.set(0, 16.5, 0);
-  scene.add(ceil);
-  // Bannières du club suspendues aux bouts de la patinoire.
-  for (const z of [-L / 2 - 4, L / 2 + 4]) {
+  // Écran central suspendu, quatre faces
+  const face = screenMat(512, 300, (g, w) => {
+    g.fillStyle = '#ffd23f';
+    g.font = '900 54px system-ui, sans-serif';
+    g.fillText('TÊTE HAUTE !', w / 2, 52);
+    g.fillStyle = '#ffffff';
+    g.font = '900 120px system-ui, sans-serif';
+    g.fillText('0', 96, 188);
+    g.fillText('0', w - 96, 188);
+    g.fillStyle = '#ff5a4d';
+    g.font = '900 72px ui-monospace, monospace';
+    g.fillText('20:00', w / 2, 180);
+    g.fillStyle = '#9db7e6';
+    g.font = '700 30px system-ui, sans-serif';
+    g.fillText('BLEUS', 96, 268);
+    g.fillText('ROUGES', w - 96, 268);
+  });
+  const dark = new THREE.MeshBasicMaterial({ color: 0x0a1322 });
+  const cube = new THREE.Mesh(new THREE.BoxGeometry(5.2, 3, 5.2), [face, face, dark, dark, face, face]);
+  cube.position.set(0, 13.2, 0);
+  scene.add(cube);
+  // Rampes de projecteurs
+  const lamps = new THREE.InstancedMesh(new THREE.BoxGeometry(1.5, 0.14, 0.7), new THREE.MeshBasicMaterial({ color: 0xfffbef }), 24);
+  let k = 0;
+  for (const x of [-8, 0, 8]) for (let z = -28; z <= 28; z += 8) lamps.setMatrixAt(k++, m4.makeTranslation(x, 15.5, z));
+  scene.add(lamps);
+  // Bannières suspendues aux deux bouts
+  const banner = screenMat(128, 200, (g, w, h) => {
+    g.fillStyle = '#1b4fc4';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#ffd23f';
+    g.fillRect(0, h - 26, w, 12);
+    g.fillStyle = '#ffffff';
+    g.font = '900 26px system-ui, sans-serif';
+    g.fillText('TÊTE', w / 2, 74);
+    g.fillText('HAUTE', w / 2, 106);
+  });
+  banner.side = THREE.DoubleSide;
+  for (const z of [-22, 22]) {
     for (const x of [-9, -3, 3, 9]) {
-      const ban = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 3.4), std(x % 2 ? 0x1e66f5 : 0xf5c518, { side: THREE.DoubleSide }));
-      ban.position.set(x, 16.35 - 1.7, z); // suspendues au plafond
-      scene.add(ban);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 2.8), banner);
+      m.position.set(x, 14.1, z);
+      if (z > 0) m.rotation.y = Math.PI;
+      scene.add(m);
     }
   }
 }
@@ -513,10 +702,11 @@ function mat(key, color, extra) {
 }
 /** Ombre douce sous les joueurs (partagée), au-dessus des lignes de la glace. */
 function shadowMat() {
-  if (!MAT.shadow) MAT.shadow = new THREE.MeshBasicMaterial({ color: 0x0b2545, transparent: true, opacity: 0.18, depthWrite: false, ...decal(7) });
+  if (!MAT.shadow) MAT.shadow = new THREE.MeshBasicMaterial({ color: 0x0b2545, transparent: true, opacity: 0.1, depthWrite: false, ...decal(7) });
   return MAT.shadow;
 }
 const BACK_TEX = new Map();
+const GRID = {}; // grilles de casque (matériaux partagés)
 /** Numéro imprimé dans le dos du maillot. */
 function backNumber(num) {
   const key = String(num);
@@ -540,56 +730,88 @@ function backNumber(num) {
   return BACK_TEX.get(key);
 }
 
+/** Matériau unique des joueurs et du décor : la couleur est dans les sommets. */
+let VC = null;
+const vcMat = () => VC || (VC = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0 }));
+
 /**
- * Fusionne les pièces d'un groupe qui partagent le même matériau (une seule pièce à dessiner par
- * matériau au lieu de dizaines) : beaucoup plus fluide sur téléphone. Les sous-groupes animés
- * (jambes) ne sont pas touchés.
+ * Fusionne toutes les pièces opaques d'un groupe (sous-groupes fixes compris) en UN seul objet, la
+ * couleur de chaque pièce étant gardée dans ses sommets : un joueur entier coûte une dizaine
+ * d'objets à dessiner au lieu d'une cinquantaine. Les objets avec texture ou grille restent à part.
  */
-function mergeByMaterial(group) {
+function mergeStatic(group, { cast = false, receive = false } = {}) {
   group.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(group.matrixWorld).invert();
-  const buckets = new Map();
-  for (const ch of [...group.children]) {
-    if (!ch.isMesh || ch.material.map) continue;
-    const geo = ch.geometry.index ? ch.geometry.toNonIndexed() : ch.geometry.clone();
-    const mtx = new THREE.Matrix4().multiplyMatrices(inv, ch.matrixWorld);
-    geo.applyMatrix4(mtx);
-    // Pièce en miroir (bras d'un gaucher) : on remet les triangles dans le bon sens, sinon leurs
-    // faces seraient tournées vers l'intérieur et invisibles une fois fusionnées.
-    if (mtx.determinant() < 0) {
-      for (const name of ['position', 'normal']) {
-        const a = geo.attributes[name];
-        if (!a) continue;
-        for (let t = 0; t < a.count; t += 3) {
-          for (let c = 0; c < 3; c++) {
-            const v = a.array[(t + 1) * 3 + c];
-            a.array[(t + 1) * 3 + c] = a.array[(t + 2) * 3 + c];
-            a.array[(t + 2) * 3 + c] = v;
-          }
-        }
-      }
+  const parts = [];
+  const visit = (o) => {
+    for (const ch of [...o.children]) {
+      if (ch.userData.keep) continue;
+      if (ch.isMesh) {
+        const m = ch.material;
+        if (m.map || m.wireframe || m.transparent || !m.isMeshStandardMaterial) continue;
+        const geo = ch.geometry.index ? ch.geometry.toNonIndexed() : ch.geometry.clone();
+        const mtx = new THREE.Matrix4().multiplyMatrices(inv, ch.matrixWorld);
+        geo.applyMatrix4(mtx);
+        parts.push({ geo, color: m.color, flip: mtx.determinant() < 0 });
+        o.remove(ch);
+      } else visit(ch);
     }
-    if (!buckets.has(ch.material)) buckets.set(ch.material, []);
-    buckets.get(ch.material).push(geo);
-    group.remove(ch);
-  }
-  for (const [m, geos] of buckets) {
-    let n = 0;
-    for (const g2 of geos) n += g2.attributes.position.count;
-    const pos = new Float32Array(n * 3);
-    const nor = new Float32Array(n * 3);
-    let o = 0;
-    for (const g2 of geos) {
-      pos.set(g2.attributes.position.array, o * 3);
-      if (g2.attributes.normal) nor.set(g2.attributes.normal.array, o * 3);
-      o += g2.attributes.position.count;
-      g2.dispose();
+  };
+  visit(group);
+  let n = 0;
+  for (const q of parts) n += q.geo.attributes.position.count;
+  if (!n) return null;
+  const pos = new Float32Array(n * 3);
+  const nor = new Float32Array(n * 3);
+  const col = new Float32Array(n * 3);
+  let o = 0;
+  for (const { geo, color, flip } of parts) {
+    const P = geo.attributes.position;
+    const N = geo.attributes.normal;
+    for (let k = 0; k < P.count; k++) {
+      // Pièce en miroir : on inverse le sens des triangles pour garder les faces vers l'extérieur.
+      const src = flip && k % 3 ? k - (k % 3) + (3 - (k % 3)) : k;
+      const d = (o + k) * 3;
+      pos.set([P.getX(src), P.getY(src), P.getZ(src)], d);
+      nor.set([N.getX(src), N.getY(src), N.getZ(src)], d);
+      col.set([color.r, color.g, color.b], d);
     }
-    const merged = new THREE.BufferGeometry();
-    merged.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    merged.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-    group.add(new THREE.Mesh(merged, m));
+    o += P.count;
+    geo.dispose();
   }
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  merged.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  merged.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const mesh = new THREE.Mesh(merged, vcMat());
+  mesh.castShadow = cast;
+  mesh.receiveShadow = receive;
+  group.add(mesh);
+  return mesh;
+}
+
+// Longueurs de la jambe (m) : cuisse, tibia, puis cheville → lame.
+const LEG = { hipY: 0.75, thigh: 0.4, shin: 0.36, foot: 0.11 };
+
+/**
+ * Pose une jambe pour que le patin arrive en (x, y, z) sous la hanche : on calcule l'angle de la
+ * hanche et du genou (cinématique inverse). La lame reste à plat, inclinée vers l'extérieur en poussant.
+ */
+function poseLeg(leg, x, y, z) {
+  const dx = x - leg.hip.position.x;
+  const down = leg.hip.position.y - (y + LEG.foot);
+  const roll = Math.atan2(dx, down);
+  const L = Math.hypot(dx, down);
+  const dz = z - leg.hip.position.z;
+  const D = Math.max(0.2, Math.min(LEG.thigh + LEG.shin - 0.005, Math.hypot(L, dz)));
+  const line = Math.atan2(dz, L);
+  const a = Math.acos((LEG.thigh ** 2 + D * D - LEG.shin ** 2) / (2 * LEG.thigh * D));
+  const b = Math.acos((LEG.shin ** 2 + D * D - LEG.thigh ** 2) / (2 * LEG.shin * D));
+  const thigh = line + a;
+  const shin = line - b;
+  leg.hip.rotation.set(-thigh, 0, roll);
+  leg.knee.rotation.set(thigh - shin, 0, 0);
+  leg.ankle.rotation.set(shin, 0, 0);
 }
 
 /**
@@ -609,170 +831,144 @@ function makePlayer({ team, num, goalie, hand = 'R', me = false }) {
   const skin = mat('skin', COLORS.skin);
   const cyl = (rt, rb, h, m, seg = 12) => new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), m);
 
-  // --- Jambes (articulées à la hanche)
+  const ball = (r, m, w = 10, h = 8) => new THREE.Mesh(new THREE.SphereGeometry(r, w, h), m);
+  const at = (parent, mesh, x, y, z) => {
+    mesh.position.set(x, y, z);
+    parent.add(mesh);
+    return mesh;
+  };
+  const body = new THREE.Group();
+  g.add(body);
+
+  // --- Jambes : hanche → genou → cheville. Position fléchie du patineur, genoux au-dessus des orteils.
   const legs = [];
-  for (const sx of [-0.12, 0.12]) {
+  for (const sx of [-0.13, 0.13]) {
     const hip = new THREE.Group();
-    hip.position.set(sx, 0.7, 0);
-    // bas : couleur du maillot avec deux bandes
-    const sock = cyl(0.085, 0.075, 0.42, goalie ? white : jersey, 12);
-    sock.position.y = -0.3;
-    hip.add(sock);
+    hip.position.set(sx, LEG.hipY, -0.1);
+    hip.rotation.order = 'ZXY';
+    // cuisse : la culotte rembourrée, jusqu'au genou
+    at(hip, cyl(0.15, 0.125, 0.33, trim), 0, -0.13, 0);
+    at(hip, ball(0.15, trim), 0, 0.01, 0);
+    at(hip, new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.28, 0.08), white), sx > 0 ? 0.135 : -0.135, -0.13, 0);
+    const knee = new THREE.Group();
+    knee.position.y = -LEG.thigh;
+    hip.add(knee);
+    // genou, jambière et bas rayé
+    at(knee, ball(0.095, goalie ? white : jersey), 0, 0.01, 0.015);
+    const sock = at(knee, cyl(0.095, 0.07, 0.34, goalie ? white : jersey), 0, -0.18, 0);
+    sock.scale.z = 1.15;
     if (!goalie) {
-      for (const y of [-0.22, -0.3]) {
-        const st = cyl(0.087, 0.087, 0.035, y === -0.22 ? white : trim, 12);
-        st.position.y = y;
-        hip.add(st);
+      for (const [y, m, h] of [[-0.13, white, 0.06], [-0.19, trim, 0.05]]) {
+        const st = at(knee, cyl(0.094, 0.088, h, m), 0, y, 0);
+        st.scale.z = 1.15;
       }
+    } else {
+      const pad = at(knee, new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.52, 4, 10), white), 0, -0.1, 0.1);
+      pad.scale.set(1, 1, 0.55);
+      for (const y of [0.06, -0.24]) at(knee, new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.045, 0.06), jersey), 0, y, 0.165);
     }
-    // patin : chaussure, embout, support et lame
-    const boot = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.2, 3, 8), dark);
+    const ankle = new THREE.Group();
+    ankle.position.y = -LEG.shin;
+    knee.add(ankle);
+    // patin : tige, chaussure, coque, porte-lame et lame
+    at(ankle, cyl(0.07, 0.065, 0.15, dark), 0, 0.03, -0.02);
+    const boot = at(ankle, new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.17, 4, 8), dark), 0, -0.035, 0.05);
     boot.rotation.x = Math.PI / 2;
-    boot.position.set(0, -0.6, 0.05);
-    hip.add(boot);
-    const cuff = cyl(0.075, 0.07, 0.1, dark, 12);
-    cuff.position.y = -0.53;
-    hip.add(cuff);
-    const holder = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.05, 0.3), white);
-    holder.position.set(0, -0.66, 0.05);
-    hip.add(holder);
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.025, 0.33), steel);
-    blade.position.set(0, -0.69, 0.05);
-    hip.add(blade);
-    if (goalie) {
-      // jambière : grand bloc blanc arrondi, bord de la couleur de l'équipe
-      const pad = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.5, 3, 8), white);
-      pad.scale.set(1, 1, 0.75);
-      pad.position.set(sx > 0 ? 0.02 : -0.02, -0.3, 0.09);
-      hip.add(pad);
-      const band = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.05, 0.03), jersey);
-      band.position.set(0, -0.12, 0.2);
-      hip.add(band);
-    }
-    g.add(hip);
-    legs.push(hip);
+    at(ankle, ball(0.055, steel), 0, -0.035, 0.145).scale.set(1, 0.8, 0.8);
+    at(ankle, new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.035, 0.25), white), 0, -0.08, 0.045);
+    at(ankle, new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.022, 0.3), steel), 0, -0.1, 0.045);
+    body.add(hip);
+    const leg = { hip, knee, ankle, side: Math.sign(sx) };
+    poseLeg(leg, sx * 1.35, 0, 0.02);
+    legs.push(leg);
   }
 
-  // --- Culotte (large, rembourrée) avec une bande
-  const pants = cyl(0.26, 0.3, 0.36, trim, 16);
-  pants.position.y = 0.8;
-  g.add(pants);
-  const belt = cyl(0.262, 0.262, 0.04, jersey, 16);
-  belt.position.y = 0.95;
-  g.add(belt);
-
-  // --- Maillot : tronc, épaulières, bande du bas
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.27, 0.26, 4, 12), jersey);
-  torso.scale.set(1.12, 1, goalie ? 1.05 : 0.82);
-  torso.position.y = 1.2;
-  g.add(torso);
-  for (const sx of [-1, 1]) {
-    const sh = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), jersey);
-    sh.scale.set(1.1, 0.8, 1);
-    sh.position.set(0.3 * sx, 1.42, 0);
-    g.add(sh);
+  // --- Haut du corps : buste penché en avant, tête relevée (le regard vers le jeu).
+  const tilt = goalie ? 0.4 : 0.55;
+  const upper = new THREE.Group();
+  upper.position.set(0, LEG.hipY + 0.03, -0.1);
+  upper.rotation.x = tilt;
+  body.add(upper);
+  const pelvis = at(upper, ball(0.2, trim, 14, 10), 0, 0, 0);
+  pelvis.scale.set(1.25, 0.8, 1);
+  const torso = at(upper, new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.26, 5, 16), jersey), 0, 0.3, 0);
+  torso.scale.set(1.25, 1, goalie ? 1.15 : 0.95);
+  const chest = at(upper, ball(0.23, jersey, 16, 10), 0, 0.42, 0.01);
+  chest.scale.set(1.35, 0.8, goalie ? 1.1 : 0.92);
+  // bas du maillot : il flotte un peu, avec ses bandes
+  for (const [y, r, h, m] of [[0.1, 0.225, 0.13, jersey], [0.075, 0.232, 0.05, white], [0.03, 0.236, 0.03, trim]]) {
+    const ring = at(upper, cyl(r, r + 0.012, h, m, 18), 0, y, 0);
+    ring.scale.set(1.16, 1, 0.95);
   }
-  const hem = cyl(0.3, 0.3, 0.06, white, 16);
-  hem.scale.z = 0.82;
-  hem.position.y = 1.0;
-  g.add(hem);
-  const hem2 = cyl(0.302, 0.302, 0.03, trim, 16);
-  hem2.scale.z = 0.82;
-  hem2.position.y = 1.045;
-  g.add(hem2);
+  for (const sx of [-1, 1]) at(upper, ball(0.125, jersey, 12, 9), 0.275 * sx, 0.5, 0).scale.set(1.15, 0.9, 1.05);
 
-  // --- Bras (épaule → coude → main sur la crosse) et gants
+  // --- Tête : casque et grille, ou masque de gardien
+  const headG = new THREE.Group();
+  headG.position.set(0, 0.62, 0.02);
+  headG.rotation.x = -tilt + 0.08;
+  upper.add(headG);
+  at(headG, cyl(0.065, 0.08, 0.12, trim), 0, 0, 0);
+  at(headG, ball(0.108, skin, 14, 10), 0, 0.13, 0.015).scale.y = 1.12;
+  if (goalie) {
+    at(headG, ball(0.145, white, 16, 12), 0, 0.14, 0.01).scale.set(0.95, 1.12, 1.08);
+    const grid = new THREE.Mesh(new THREE.SphereGeometry(0.15, 9, 7, Math.PI / 2 - 0.8, 1.6, 0.95, 0.95), GRID.goalie || (GRID.goalie = new THREE.MeshBasicMaterial({ color: 0x1b1f27, wireframe: true })));
+    grid.scale.set(0.95, 1.12, 1.08);
+    at(headG, grid, 0, 0.14, 0.012);
+  } else {
+    const hm = team ? mat('helmT', 0x0b2545) : mat('helmO', 0x16181f);
+    const helmet = at(headG, new THREE.Mesh(new THREE.SphereGeometry(0.135, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), hm), 0, 0.15, 0);
+    helmet.scale.set(0.95, 1, 1.18);
+    for (const sx of [-1, 1]) at(headG, new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.12, 0.11), hm), 0.108 * sx, 0.11, -0.02); // protège-oreilles
+    at(headG, new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.11, 0.08), hm), 0, 0.11, -0.095); // nuque
+    const grid = new THREE.Mesh(new THREE.SphereGeometry(0.142, 9, 6, Math.PI / 2 - 0.75, 1.5, 1.25, 0.95), GRID.skater || (GRID.skater = new THREE.MeshBasicMaterial({ color: 0xd4dae1, wireframe: true })));
+    at(headG, grid, 0, 0.14, 0.012);
+  }
+
+  // Numéro dans le dos (ou une bande pour ton joueur)
+  const back = num != null && num !== 'TOI' ? new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.3), backNumber(num)) : new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.06, 0.02), white);
+  back.rotation.y = Math.PI;
+  back.rotation.x = -0.06;
+  at(upper, back, 0, 0.34, goalie ? -0.262 : -0.222);
+
+  // --- Bras : de l'épaule à la main, coudes écartés, les deux mains sur la crosse
   const arms = new THREE.Group();
   const top = STICK_HANDS.clone(); // main du haut (droitier : main gauche, côté +x)
   const lowHand = top.clone().lerp(new THREE.Vector3(STICK_HEEL.x, 0.1, STICK_HEEL.z), 0.4); // main du bas, sur le manche
-  for (const [sx, hnd] of [
-    [1, top],
-    [-1, lowHand],
+  const shY = LEG.hipY + 0.03 + 0.5 * Math.cos(tilt);
+  const shZ = -0.1 + 0.5 * Math.sin(tilt);
+  for (const [sx, hnd, el] of [
+    [1, top, new THREE.Vector3(0.44, shY - 0.2, shZ - 0.03)],
+    [-1, lowHand, new THREE.Vector3(-0.34, shY - 0.27, shZ + 0.13)],
   ]) {
-    const sh = new THREE.Vector3(0.32 * sx, 1.38, 0);
-    const el = new THREE.Vector3(0.36 * sx, 1.12, 0.1);
-    arms.add(rod(sh, el, 0.075, jersey));
-    const fore = rod(el, hnd, 0.065, jersey);
-    arms.add(fore);
-    const cuffBand = rod(el.clone().lerp(hnd, 0.55), el.clone().lerp(hnd, 0.7), 0.068, white);
-    arms.add(cuffBand);
-    const glove = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.08, 3, 6), goalie ? white : dark);
-    glove.position.copy(hnd);
-    arms.add(glove);
+    const sh = new THREE.Vector3(0.29 * sx, shY, shZ);
+    arms.add(rod(sh, el, 0.082, jersey));
+    at(arms, ball(0.088, jersey), el.x, el.y, el.z); // coudière
+    arms.add(rod(el, hnd, 0.068, jersey));
+    arms.add(rod(el.clone().lerp(hnd, 0.3), el.clone().lerp(hnd, 0.45), 0.075, white));
+    // gant : manchette et paume
+    arms.add(rod(el.clone().lerp(hnd, 0.62), el.clone().lerp(hnd, 0.92), 0.08, goalie ? white : trim));
+    at(arms, ball(0.075, goalie ? white : dark), hnd.x, hnd.y, hnd.z).scale.set(1, 1.15, 1);
   }
   if (goalie) {
-    // bouclier (main de la crosse) et mitaine (main libre)
-    const blocker = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.32, 0.22), white);
-    blocker.position.set(-0.05, 0.7, 0.42);
-    arms.add(blocker);
-    const catcher = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), white);
-    catcher.scale.set(0.6, 1, 1);
-    catcher.position.set(0.42, 1.0, 0.3);
-    arms.add(catcher);
+    at(arms, new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.36, 0.05), white), lowHand.x - 0.02, lowHand.y + 0.08, lowHand.z + 0.09); // bouclier
+    const catcher = at(arms, ball(0.17, white, 14, 10), 0.46, 0.98, 0.36);
+    catcher.scale.set(1, 1.1, 0.5);
+    at(arms, new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.025, 6, 14), jersey), 0.46, 0.98, 0.42);
   }
   if (hand === 'L') arms.scale.x = -1;
-  g.add(arms);
+  body.add(arms);
 
-  // --- Cou, tête, casque (ou masque de gardien)
-  const neck = cyl(0.07, 0.08, 0.08, trim, 10);
-  neck.position.y = 1.53;
-  g.add(neck);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), skin);
-  head.position.y = 1.64;
-  g.add(head);
-  if (goalie) {
-    const mask = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), white);
-    mask.scale.set(0.95, 1.12, 1.05);
-    mask.position.y = 1.65;
-    g.add(mask);
-    const grid = new THREE.Mesh(new THREE.SphereGeometry(0.152, 10, 8, Math.PI / 2 - 0.9, 1.8, 0.9, 1.1), new THREE.MeshBasicMaterial({ color: 0x222222, wireframe: true }));
-    grid.position.y = 1.65;
-    grid.scale.set(0.95, 1.12, 1.05);
-    g.add(grid);
-  } else {
-    const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.145, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), team ? mat('helmT', 0x0b2545) : mat('helmO', 0x1f2430));
-    helmet.scale.set(1, 1, 1.12);
-    helmet.position.y = 1.66;
-    g.add(helmet);
-    // grille du casque (devant le visage)
-    const grid = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 6, Math.PI / 2 - 0.75, 1.5, 1.2, 0.9), new THREE.MeshBasicMaterial({ color: 0xbfc7cf, wireframe: true }));
-    grid.position.y = 1.66;
-    g.add(grid);
-    const chin = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.035, 0.04), dark);
-    chin.position.set(0, 1.53, 0.1);
-    g.add(chin);
+  // Une pièce par membre (plus la crosse) : léger, et les jambes restent articulées.
+  for (const leg of legs) {
+    leg.knee.userData.keep = leg.ankle.userData.keep = leg.hip.userData.keep = true;
+    for (const part of [leg.ankle, leg.knee, leg.hip]) mergeStatic(part, { cast: true });
   }
-  // Yeux (pour savoir tout de suite si on voit le joueur de face ou de dos)
-  for (const sx of [-0.045, 0.045]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), white);
-    eye.position.set(sx, 1.65, 0.105);
-    g.add(eye);
-    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.01, 6, 5), dark);
-    pupil.position.set(sx, 1.65, 0.122);
-    g.add(pupil);
-  }
-  // Numéro dans le dos
-  if (num != null && num !== 'TOI') {
-    const back = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.36), backNumber(num));
-    back.position.set(0, 1.24, -0.245);
-    back.rotation.y = Math.PI;
-    g.add(back);
-  } else {
-    const back = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.07, 0.02), white);
-    back.position.set(0, 1.3, -0.235);
-    g.add(back);
-  }
-  mergeByMaterial(arms);
-  for (const leg of legs) mergeByMaterial(leg);
-  mergeByMaterial(g);
-  g.add(makeStick({ hand, goalie }));
+  mergeStatic(body, { cast: true });
+  const stick = makeStick({ hand, goalie });
+  stick.traverse((o) => (o.castShadow = o.isMesh));
+  body.add(stick);
+  if (goalie) g.scale.set(1.12, 1.04, 1.12);
 
-  if (goalie) g.scale.set(1.15, 1.02, 1.15);
-
-  // Tout le corps dans un groupe qui peut se pencher en avant quand on patine.
-  const body = new THREE.Group();
-  while (g.children.length) body.add(g.children[0]);
-  g.add(body);
   // Ombre douce sous le joueur
   const shadow = new THREE.Mesh(
     new THREE.CircleGeometry(0.42, 20),
@@ -781,11 +977,11 @@ function makePlayer({ team, num, goalie, hand = 'R', me = false }) {
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = 0.006;
   g.add(shadow);
-  g.userData.anim = { body, legs, phase: Math.random() * 6, last: null };
+  g.userData.anim = { body, legs, stick, goalie, phase: Math.random() * 6, last: null };
 
   if (num != null) {
     const label = numberSprite(num, me ? '#e0a800' : team ? '#1e66f5' : '#e5484d');
-    label.position.y = 2.15;
+    label.position.y = 1.98;
     g.add(label);
   }
 
@@ -793,47 +989,128 @@ function makePlayer({ team, num, goalie, hand = 'R', me = false }) {
 }
 
 /** Ma crosse : la même que celle des autres joueurs, portée par mon corps (pas collée à la caméra). */
-/** Foulées et inclinaison d'un joueur selon sa vitesse réelle (appelé à chaque déplacement). */
-function animateTo(mesh, x, z) {
+/**
+ * Animation d'un patineur d'après sa vitesse réelle. `motion` (facultatif) vient de la simulation :
+ * { vx, vz, stun }. Il se penche vers l'intérieur des virages (comme un vélo : l'angle dépend de la
+ * force latérale), se redresse en freinant, pousse quand il accélère et laisse glisser ses patins sinon.
+ * Renvoie l'intensité du dérapage (0..1), pour la neige soulevée par les lames.
+ */
+function animateTo(mesh, x, z, motion = null) {
   const an = mesh.userData.anim;
   const now = performance.now();
+  let skid = 0;
   if (an && an.last) {
     const dt = Math.max(0.001, (now - an.last.t) / 1000);
-    const v = Math.hypot(x - an.last.x, z - an.last.z) / dt;
-    an.v = an.v == null ? v : an.v + (v - an.v) * Math.min(1, dt * 8);
-    const k = Math.min(1, an.v / 4.5);
-    // Foulée de patinage (pas de marche) : chaque jambe pousse en diagonale vers l'arrière et
-    // l'extérieur pendant que l'autre glisse sous le corps ; le corps penché bascule sur la
-    // jambe qui glisse. Cadence plus lente et poussée plus longue qu'un pas.
-    an.phase += dt * (2.4 + an.v * 1.0);
+    const vx = motion ? motion.vx : (x - an.last.x) / dt;
+    const vz = motion ? motion.vz : (z - an.last.z) / dt;
     if (an.butterfly) {
-      // Gardien en papillon : à genoux, jambières écartées à plat sur la glace, buste droit.
-      for (let i = 0; i < 2; i++) {
-        an.legs[i].rotation.z = (i === 0 ? -1 : 1) * 1.25;
-        an.legs[i].rotation.x = 0;
+      // Gardien en papillon : à genoux, jambières à plat sur la glace vers l'extérieur, buste droit.
+      for (const leg of an.legs) {
+        leg.hip.rotation.set(-0.35, 0, leg.side * 0.35);
+        leg.knee.rotation.set(0.35, 0, leg.side * 1.05);
+        leg.ankle.rotation.set(0, 0, 0);
       }
-      an.body.rotation.x = 0.08;
-      an.body.rotation.z = 0;
-      an.body.position.x = 0;
-      an.body.position.y = -0.42;
-      an.last = { x, z, t: now };
-      mesh.position.set(x, 0, z);
-      return;
+      an.body.rotation.set(-0.05, 0, 0);
+      an.body.position.set(0, -0.32, 0);
+      an.stick.position.y = 0.32;
+    } else {
+      const f = Math.min(1, dt * 8);
+      const px = an.vx ?? vx;
+      const pz = an.vz ?? vz;
+      an.vx = px + (vx - px) * f;
+      an.vz = pz + (vz - pz) * f;
+      // Accélération ressentie, dans le repère du corps (avant / vers la gauche).
+      const yaw = mesh.rotation.y;
+      const ax = (an.vx - px) / dt;
+      const az = (an.vz - pz) / dt;
+      const g = Math.min(1, dt * 7);
+      const lim = (v) => Math.max(-12, Math.min(12, v));
+      an.along = (an.along || 0) + (lim(ax * Math.sin(yaw) + az * Math.cos(yaw)) - (an.along || 0)) * g;
+      an.left = (an.left || 0) + (lim(ax * Math.cos(yaw) - az * Math.sin(yaw)) - (an.left || 0)) * g;
+      const v = Math.hypot(an.vx, an.vz);
+      const k = Math.min(1, v / 4.5);
+      // Pousse-t-il, ou se laisse-t-il glisser ?
+      an.push = (an.push ?? 1) + ((an.along > -0.6 ? 1 : 0) - (an.push ?? 1)) * g;
+      const s = k * an.push;
+      // Foulée de patinage : pendant qu'une jambe fléchie glisse sous le corps, l'autre pousse en
+      // diagonale, loin derrière et sur le côté, puis revient au ras de la glace.
+      an.phase += dt * (2.2 + 0.95 * v) * (0.2 + 0.8 * an.push);
+      const lean = Math.max(-0.5, Math.min(0.5, an.left / 9.81));
+      const back = Math.sin(yaw) * an.vx + Math.cos(yaw) * an.vz < -0.4; // à reculons : petites godilles
+      const reach = (back ? 0.5 : 1) * s;
+      for (let i = 0; i < 2; i++) {
+        const leg = an.legs[i];
+        const c = an.phase + i * Math.PI;
+        const push = Math.max(0, Math.sin(c)); // 0 = glisse, 1 = jambe tendue
+        const ret = push > 0 && Math.cos(c) < 0 ? 1 : 0; // retour de la jambe : le patin se soulève
+        // virage : la jambe extérieure s'écarte pour tenir la courbe
+        const outer = Math.max(0, -leg.side * lean) * 0.35;
+        const x = leg.side * (0.17 - 0.07 * (1 - push) * s + 0.34 * push * reach + outer);
+        const zf = back ? 0.05 + 0.12 * push * s : 0.05 - 0.42 * push * reach;
+        poseLeg(leg, x, ret * push * 0.07 * reach, zf + (i ? 0.05 : -0.05) * (1 - s));
+      }
+      const sway = Math.sin(an.phase) * s;
+      const stun = motion && motion.stun > 0 ? Math.min(1, motion.stun * 2) : 0;
+      an.body.rotation.x = Math.max(-0.16, Math.min(0.04, an.along * 0.02)) + 0.22 * stun;
+      an.body.rotation.z = 0.05 * sway - lean + 0.2 * stun * Math.sin(now * 0.012);
+      an.body.position.x = 0.05 * sway;
+      an.body.position.y = 0;
+      an.stick.position.y = 0;
+      skid = Math.min(1, Math.max(0, Math.abs(an.left) - 5, -an.along - 4) / 4) * (v > 1 ? 1 : 0);
     }
-    for (let i = 0; i < 2; i++) {
-      const push = Math.max(0, Math.sin(an.phase + i * Math.PI)); // 0 = glisse, 1 = poussée max
-      const out = i === 0 ? -1 : 1; // legs[0] est à droite du joueur (côté -x)
-      an.legs[i].rotation.z = out * (0.05 + 0.42 * push) * k; // jambe écartée vers l'extérieur
-      an.legs[i].rotation.x = (0.32 * push - 0.12 * (1 - push)) * k; // tendue vers l'arrière
-    }
-    const sway = Math.sin(an.phase);
-    an.body.rotation.x = 0.36 * k; // penché en avant
-    an.body.rotation.z = 0.08 * k * sway; // bascule sur la jambe qui glisse
-    an.body.position.x = 0.06 * k * sway;
-    an.body.position.y = -0.13 * k; // genoux fléchis
   }
   if (an) an.last = { x, z, t: now };
   mesh.position.set(x, 0, z);
+  return skid;
+}
+
+/** Neige soulevée par les lames (freinage, virage serré) : un petit réservoir de points, très léger. */
+function makeSnow(scene) {
+  const N = 220;
+  const pos = new Float32Array(N * 3).fill(-50);
+  const vel = new Float32Array(N * 3);
+  const life = new Float32Array(N);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xa9c8e6, size: 0.13, transparent: true, opacity: 0.95, depthWrite: false }));
+  pts.frustumCulled = false;
+  scene.add(pts);
+  let next = 0;
+  let last = performance.now();
+  return {
+    emit(x, z, vx, vz, amount) {
+      const n = Math.ceil(amount * 4);
+      for (let i = 0; i < n; i++) {
+        const k = next;
+        next = (next + 1) % N;
+        pos[k * 3] = x + (Math.random() - 0.5) * 0.4;
+        pos[k * 3 + 1] = 0.03;
+        pos[k * 3 + 2] = z + (Math.random() - 0.5) * 0.4;
+        vel[k * 3] = vx * 0.55 + (Math.random() - 0.5) * 3.2;
+        vel[k * 3 + 1] = 0.8 + Math.random() * 1.8;
+        vel[k * 3 + 2] = vz * 0.55 + (Math.random() - 0.5) * 3.2;
+        life[k] = 0.5;
+      }
+    },
+    update() {
+      const now = performance.now();
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      let any = false;
+      for (let k = 0; k < N; k++) {
+        if (life[k] <= 0) continue;
+        any = true;
+        life[k] -= dt;
+        vel[k * 3 + 1] -= 9.81 * dt;
+        for (let c = 0; c < 3; c++) pos[k * 3 + c] += vel[k * 3 + c] * dt;
+        if (life[k] <= 0 || pos[k * 3 + 1] < 0) {
+          life[k] = 0;
+          pos[k * 3 + 1] = -50;
+        }
+      }
+      if (any) geo.attributes.position.needsUpdate = true;
+    },
+  };
 }
 
 function buildMyStick(hand) {
@@ -851,13 +1128,23 @@ function buildMyStick(hand) {
 export function createWorld(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x182840);
-  scene.fog = new THREE.Fog(0x182840, 50, 120);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.7));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.1);
-  sun.position.set(6, 20, -8);
+  scene.fog = new THREE.Fog(0x182840, 55, 150);
+  scene.add(new THREE.HemisphereLight(0xeaf2ff, 0xb9c6d6, 1.75));
+  // Projecteurs du plafond : une lumière franche qui porte les ombres des joueurs sur la glace.
+  const sun = new THREE.DirectionalLight(0xfffaf0, 1.9);
+  sun.position.set(5, 22, -7);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 15, bottom: -15, near: 5, far: 45 });
+  sun.shadow.camera.up.set(1, 0, 0); // la patinoire est longue : l'ombre utilise toute la carte
+  sun.shadow.radius = 3;
   scene.add(sun);
 
   buildRink(scene);
@@ -880,6 +1167,7 @@ export function createWorld(canvas) {
   puckShadow.rotation.x = -Math.PI / 2;
   scene.add(puckShadow);
 
+  const snow = makeSnow(scene);
   const actors = new THREE.Group();
   scene.add(actors);
   let pickables = [netHit];
@@ -913,12 +1201,31 @@ export function createWorld(canvas) {
   }
   buildMe();
 
+  // Qualité automatique : si l'appareil peine (moins de ~35 images/s pendant 1,5 s), on réduit la
+  // finesse de l'image, puis on coupe les ombres. Le jeu reste fluide avant d'être beau.
+  const quality = { scale: 1, level: 0, slow: 0, last: 0 };
+  function watchSpeed() {
+    const now = performance.now();
+    const ms = now - quality.last;
+    quality.last = now;
+    if (ms > 250 || quality.level >= 3) return; // onglet en pause, ou déjà au minimum
+    quality.slow = Math.max(0, quality.slow + (ms > 28 ? ms : -2 * ms));
+    if (quality.slow < 1500) return;
+    quality.slow = 0;
+    quality.level += 1;
+    if (quality.level === 2) {
+      sun.castShadow = false;
+    } else quality.scale *= 0.72;
+    resize();
+  }
+
   function resize() {
     const w = window.innerWidth;
     const h = window.innerHeight;
     // Grands écrans (tablettes) : on limite le nombre de pixels dessinés pour rester fluide.
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    renderer.setPixelRatio(w * h * dpr * dpr > 2.6e6 ? Math.max(1, Math.sqrt(2.6e6 / (w * h))) : dpr);
+    const ratio = w * h * dpr * dpr > 2.6e6 ? Math.max(1, Math.sqrt(2.6e6 / (w * h))) : dpr;
+    renderer.setPixelRatio(Math.max(1, ratio * quality.scale));
     renderer.setSize(w, h, false);
     const aspect = w / h;
     const portrait = aspect < 1;
@@ -999,11 +1306,13 @@ export function createWorld(canvas) {
       meGroup.visible = !!on && third;
       myStick.visible = !third && myStickWanted;
     },
+    /** Neige des patins, pour la vue à la 1re personne. */
+    snow: (x, z, vx, vz, amount) => snow.emit(x, z, vx, vz, amount),
     /** Caméra 3e personne : derrière et au-dessus du joueur, dans la direction du regard. */
-    setChase(x, z, bodyYaw, viewYaw, speed = 0) {
+    setChase(x, z, bodyYaw, viewYaw, speed = 0, motion = null) {
       if (meMesh) {
-        animateTo(meMesh, x, z);
         meMesh.rotation.y = bodyYaw;
+        animateTo(meMesh, x, z, motion);
       }
       // Un peu en hauteur derrière la tête ; on vise devant le joueur pour le voir en bas de l'écran
       // avec sa crosse et le palet, et le jeu devant lui.
@@ -1161,8 +1470,9 @@ export function createWorld(canvas) {
       }
       return {
         mesh,
-        setPos(x, z) {
-          animateTo(mesh, x, z);
+        setPos(x, z, motion = null) {
+          const skid = animateTo(mesh, x, z, motion);
+          if (skid > 0.05 && motion) snow.emit(x, z, motion.vx, motion.vz, skid);
         },
         face(x, z) {
           mesh.rotation.y = Math.atan2(x - mesh.position.x, z - mesh.position.z);
@@ -1180,6 +1490,10 @@ export function createWorld(canvas) {
       return hit ? hit.object.userData.pick : null;
     },
     render() {
+      watchSpeed();
+      snow.update();
+      // Le palet bascule un peu quand il vole.
+      puck.rotation.z = puck.position.y > 0.05 ? Math.sin(performance.now() * 0.02) * 0.35 : 0;
       puckShadow.visible = puck.visible;
       puckShadow.position.set(puck.position.x, 0.004, puck.position.z);
       const k = 1 + puck.position.y * 1.5;

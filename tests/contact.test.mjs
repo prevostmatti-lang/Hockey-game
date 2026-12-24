@@ -43,7 +43,7 @@ test('Lever la crosse : trop loin, ça ne marche pas', () => {
 test('Contact le long de la bande, de côté : on le coince et on récupère le palet (valorisé)', () => {
   // Le porteur longe la bande droite (x ≈ 12) vers notre but ; on arrive de l'intérieur, à son épaule
   // (de côté, un peu en arrière), à vitesse moyenne : épaule contre épaule.
-  const me = { x: 10.4, z: -3.4 };
+  const me = { x: 10.9, z: -4 }; // le porteur est déjà lancé : on vise un peu devant lui
   const { sim } = setup({ carrier: { x: 12.1, z: -4 }, me, yaw: angleTo(me, { x: 12.1, z: -5.2 }), speed: 3, carrierTo: { x: 12.1, z: -20 } });
   const over = run(sim, { skate: true, throttle: 0.5 }, 3);
   assert.equal(over && over.type, 'recovered', JSON.stringify(over));

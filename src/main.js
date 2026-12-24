@@ -912,7 +912,17 @@ function handleEvents() {
       sfx.puck();
       setBanner('🔁 Une-deux !', 'decide');
     } else if (ev.type === 'mateReceive' || ev.type === 'mateShot') sfx.puck();
-    else if (ev.type === 'lift') {
+    else if (ev.type === 'bounce') {
+      if (ev.kind === 'post') sfx.post(ev.impact);
+      else if (ev.kind === 'board') sfx.board(ev.impact);
+      else if (ev.kind === 'net') sfx.net();
+      else if (ev.kind === 'body' || ev.kind === 'player') sfx.body(ev.impact);
+    } else if (ev.type === 'post') {
+      setBanner('🔔 Poteau ! Le palet revient en jeu', 'decide');
+    } else if (ev.type === 'rebound') {
+      sfx.pad(12);
+      setBanner('🧤 Rebond ! Le palet est libre', 'decide');
+    } else if (ev.type === 'lift') {
       if (ev.ok) {
         setBanner('🏒 Crosse levée ! Prends le palet !', 'decide');
         sfx.puck();
@@ -1223,7 +1233,7 @@ function syncRender() {
   const rdt = Math.min(0.1, (now - (syncRender.t || now)) / 1000);
   syncRender.t = now;
   st.actors.forEach((a, i) => {
-    G.meshes[i].setPos(a.x, a.z);
+    G.meshes[i].setPos(a.x, a.z, { vx: a.vx, vz: a.vz, stun: a.stunT || 0 });
     // Le modèle tourne vers sa direction en douceur (≈ un demi-tour en 0,3 s), sans à-coups.
     const m = G.meshes[i].mesh;
     const diff = wrap(a.face - m.rotation.y);
@@ -1232,15 +1242,17 @@ function syncRender() {
     if (a.goalie) G.meshes[i].setButterfly(a.butterfly);
   });
   const p = st.puck;
-  const mine = p.owner === st.me;
-  world.setHolding(mine);
-  if (!mine) world.puck.position.set(p.x, p.y, p.z);
+  // Le palet a sa propre vie, même sur ta palette (réception amortie, dribble) : on dessine toujours le vrai.
+  world.setHolding(false);
+  world.puck.position.set(p.x, p.y, p.z);
+  const motion = { vx: st.me.vx, vz: st.me.vz };
+  // Freinage ou dérapage : la neige des lames devant soi.
+  const skid = Math.max(st.me.braking && Math.abs(st.me.speed) > 1 ? 1 : 0, Math.min(1, Math.abs(st.me.side) - 0.6));
+  if (skid > 0.05) world.snow(st.me.x + Math.sin(st.me.yaw) * 0.5, st.me.z + Math.cos(st.me.yaw) * 0.5, motion.vx, motion.vz, skid);
   if (G.view3) {
     // 3e personne : ton joueur est visible, le palet est dessiné sur sa palette.
     world.showMe(true);
-    world.setHolding(false);
-    world.puck.position.set(p.x, p.y, p.z);
-    world.setChase(st.me.x, st.me.z, st.me.yaw, st.me.yaw + st.me.head, st.me.speed);
+    world.setChase(st.me.x, st.me.z, st.me.yaw, st.me.yaw + st.me.head, st.me.speed, motion);
     // Lignes de vitesse sur les bords de l'écran quand on va vite
     $('#speedfx').style.opacity = String(Math.max(0, Math.min(0.6, (Math.abs(st.me.speed) - 3) / 2)));
     return;
@@ -1328,6 +1340,7 @@ function update(dt) {
       if (!shotPanelVisible()) stopAiming();
       else if (G.aiming.t >= G.aiming.max) aimTimeout();
     }
+    if (input.brake && Math.abs(G.sim.state.me.speed) > 1.5) sfx.stop();
     G.sim.step(G.aiming ? dt * AIM_SLOWMO : dt, input);
     if (G.radar == null) trackSeen();
     handleEvents();

@@ -91,7 +91,32 @@ export function setAmbience(on) {
   }
 }
 
+/** Choc bref (bande, corps, lames) : du bruit filtré qui s'éteint vite. */
+function thud(freq, dur, vol, type = 'lowpass') {
+  if (muted || !ctx) return;
+  const t0 = ctx.currentTime;
+  const src = noise();
+  const f = ctx.createBiquadFilter();
+  f.type = type;
+  f.frequency.value = freq;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(vol, t0);
+  g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+  src.connect(f).connect(g).connect(ctx.destination);
+  src.start(t0, Math.random());
+  src.stop(t0 + dur + 0.02);
+}
+const force = (impact, max) => Math.min(1, Math.max(0.15, impact / max));
+
 export const sfx = {
+  board: (v) => thud(420, 0.22, 0.9 * force(v, 14)), // le palet claque sur la bande
+  post: (v) => {
+    for (const [f, k] of [[1750, 1], [2930, 0.6], [4100, 0.35]]) tone(f, 0.7, { vol: 0.16 * k * force(v, 14) });
+  },
+  net: () => thud(1400, 0.18, 0.25, 'bandpass'),
+  pad: (v) => thud(260, 0.16, 0.8 * force(v, 16)),
+  body: (v) => thud(180, 0.25, 1.0 * force(v, 6)),
+  stop: () => thud(2600, 0.3, 0.5, 'highpass'), // lames en travers
   whistle: () => {
     tone(2900, 0.12, { type: 'square', vol: 0.05 });
     tone(2700, 0.25, { type: 'square', vol: 0.05, when: 0.14 });

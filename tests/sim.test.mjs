@@ -67,7 +67,9 @@ test('tir dans une cible : verte (ouverte) = but, rouge (couverte) = arrêt (u9-
       assert.ok(info.isShot && info.zone === z.id);
       const over = runUntilOver(sim);
       if (wantOpen && over?.type === 'goal') openGoals += 1;
-      if (!wantOpen && over?.type === 'save') coveredSaves += 1;
+      // Un arrêt peut donner un rebond : le gardien a bien repoussé le tir, le palet est libre.
+      const stopped = over?.type === 'save' || sim.state.events.some((e) => e.type === 'rebound');
+      if (!wantOpen && stopped) coveredSaves += 1;
     }
   }
   assert.ok(openGoals >= 7, `cibles vertes : ${openGoals} buts sur 10`);
