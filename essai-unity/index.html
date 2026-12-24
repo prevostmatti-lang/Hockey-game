@@ -17,6 +17,11 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;outline:0}
 <body>
 <canvas id="unity-canvas" tabindex="-1"></canvas>
 <div id="load"><b>TÊTE HAUTE !</b><div id="track"><div id="fill"></div></div><span id="txt">Chargement…</span></div>
+<script>
+// Certains navigateurs (Safari récent) ont une fonction (JSPI) avec laquelle Unity plante au premier toucher : on la masque.
+try { delete WebAssembly.promising; delete WebAssembly.Suspending; } catch (e) {}
+if (WebAssembly.promising) { WebAssembly.promising = undefined; WebAssembly.Suspending = undefined; }
+</script>
 <script src="Build/b76afb18887d216c4b7b1886d797d7df.loader.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
