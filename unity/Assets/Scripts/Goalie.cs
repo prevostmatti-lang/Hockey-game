@@ -116,7 +116,7 @@ public class Goalie : Rig
         gr += new Vector3(go * 0.012f, -sway, 0);
         // mitaine ouverte vers le tireur, doigts vers le haut et l'extérieur, paume devant la main
         var tilt = Quaternion.Euler(Mathf.Lerp(4, -6, gloveHi), 8, Mathf.Lerp(62, 42, gloveHi));
-        var palm = tilt * new Vector3(0, 0.02f, 0.075f);
+        var palm = tilt * new Vector3(0, 0.015f, 0.062f);
         if (saveHole == 1) gl = Vector3.Lerp(gl, savePoint - palm - tilt * PocketAt, save); // le panier vient au palet
         if (saveHole == 0) gr = Vector3.Lerp(gr, savePoint + new Vector3(0, -0.03f, -0.07f), save);
         handL = Follow(handL, gl, saveHole == 1 ? 26 : 13, dt);
@@ -171,6 +171,6 @@ public class Goalie : Rig
     }
 
     /// Fond du panier de la mitaine, dans son repère (le palet y reste quand il l'attrape).
-    static readonly Vector3 PocketAt = new(0.062f, 0.165f, -0.02f);
+    static readonly Vector3 PocketAt = new(0.048f, 0.127f, -0.016f);
     public Vector3 Pocket => mitt.TransformPoint(PocketAt);
 }

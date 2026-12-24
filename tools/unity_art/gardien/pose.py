@@ -71,7 +71,7 @@ def pose(down=0.0, cover=(1, 1, 1, 1, 1)):
         out['cuff' + n] = (frame(end - mid, A(0, 0, 1)), mid, np.linalg.norm(end - mid))
         return end, mid
     hL, _ = reach('L', gl, A(-.75, -.85, -.35)); hR, eR = reach('R', gr, A(.75, -.85, -.35))
-    m = euler(lerp(4, -6, glove), 8, lerp(62, 42, glove)); out['mitt'] = (m, hL + m @ A(0, .02, .075))
+    m = euler(lerp(4, -6, glove), 8, lerp(62, 42, glove)); out['mitt'] = (m, hL + m @ A(0, .015, .062))
     u, v = norm(eR - hR), A(0, 1, 0); w = np.arccos(np.clip(u @ v, -1, 1)); up = (np.sin(.55 * w) * u + np.sin(.45 * w) * v) / np.sin(w)
     out['blocker'] = (frame(up, A(.12, 0, 1)), hR)
     # crosse

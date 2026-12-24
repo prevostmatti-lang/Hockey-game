@@ -82,6 +82,7 @@ def bouclier():
 # ---------- mitaine (+x : pouce, +y : doigts), d'après les photos : manchette et paume d'un seul tenant, panier ajouré, laçage ----------
 GANT = [(.116, -.225), (.124, -.12), (.130, -.03), (.158, .05), (.170, .14), (.156, .215), (.110, .262), (.040, .272), (-.040, .254), (-.112, .208), (-.160, .138), (-.178, .05), (-.168, -.03), (-.142, -.10), (-.134, -.17), (-.128, -.248)]
 PANIER = [(.030, .108), (.082, .080), (.126, .110), (.138, .172), (.112, .224), (.062, .240), (.012, .224), (-.004, .168)]
+MITAINE = .77  # dessinée en grand, puis ramenée à la longueur du bouclier (≈ 40 cm) ; Goalie.cs : PocketAt suit
 RABAT = [(-.158, -.035), (-.06, .02), (.002, .072), (.022, .066), (.036, .012), (.075, -.012), (.130, -.03), (.136, -.118), (.07, -.112), (.0, -.138), (-.06, -.155), (-.128, -.140)]
 DOIGTS = [((-.055, .0), (-.185, .045)), ((-.04, .02), (-.165, .15)), ((-.02, .04), (-.10, .235)), ((.0, .06), (-.02, .28))]
 def lisse(P, n):  # contour fermé passant par les points
@@ -133,7 +134,8 @@ def mitaine():
         p.tube(mail(k * .8 - d * .6, k * .6 + d * .8), .0034, pt('lacet'), 6); p.tube(mail(k * -.6 + d * .8, k * .8 + d * .6), .0034, pt('lacet'), 6)
     k = np.linspace(-1.02, 1.02, 15); c = mail(-k * .707, k * .707); tg = np.gradient(c, axis=0); tg /= np.linalg.norm(tg, axis=1, keepdims=True); co_ = np.cross(tg, [0, 0, 1.]); co_ /= np.linalg.norm(co_, axis=1, keepdims=True); no_ = np.cross(co_, tg)
     p.nappe(lambda u, v: (lambda r, i: tuple((c[i] + co_[i] * r[0][..., None] + no_[i] * r[1][..., None])[..., j] for j in range(3)))(rond(u, .0135, .0042, 5), np.round(v * 14).astype(int)), 12, 14, lambda u, v, P: uni('cuirrouge')(u, v))  # bande de cuir au milieu du filet
-    e = egal(pan, .012); p.tube(np.column_stack([e, zf(*e.T) - .006]), .0065, pt('cuirnoir'), 7, True); return p
+    e = egal(pan, .012); p.tube(np.column_stack([e, zf(*e.T) - .006]), .0065, pt('cuirnoir'), 7, True)
+    p.V = [v * MITAINE for v in p.V]; return p
 h2 = .3
 
 # ---------- masque (origine : la tête, décalage Low compris) ----------
