@@ -52,11 +52,14 @@ public static class HockeyBuild
         }
         Mat("Matte", 0.22f, 0, false, Color.white);
         Mat("Shiny", 0.72f, 0.1f, false, Color.white);
-        var relief = Mat("Relief", 1, 0, false, Color.white); // brillance lue dans l'alpha de l'image
-        relief.SetFloat("_SmoothnessTextureChannel", 1);
-        relief.EnableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
-        relief.SetTexture("_BumpMap", Resources.Load<Texture2D>("Art/gardien-relief"));
-        relief.EnableKeyword("_NORMALMAP");
+        var relief = AssetDatabase.LoadAssetAtPath<Material>("Assets/Resources/Mats/Relief.mat");
+        var worn = Shader.Find("Hockey/Tenue");
+        if (!relief) { relief = new Material(worn); AssetDatabase.CreateAsset(relief, "Assets/Resources/Mats/Relief.mat"); }
+        relief.shader = worn;
+        relief.shaderKeywords = System.Array.Empty<string>();
+        relief.renderQueue = -1;
+        relief.SetFloat("_Cull", 2);
+        EditorUtility.SetDirty(relief);
         Mat("Ice", 0.9f, 0, false, Color.white);
         var glass = Mat("Glass", 0.35f, 0, true, new Color(0.7f, 0.85f, 1, 0.06f), true);
         glass.SetFloat("_EnvironmentReflections", 0);

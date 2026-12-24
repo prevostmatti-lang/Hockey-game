@@ -33,6 +33,8 @@ public static class Gear
         for (int i = 0; i < p.nv; i++) v[i] = new Vector3(S(), S(), S());
         for (int i = 0; i < p.nv; i++, at += 3) nn[i] = new Vector3((sbyte)data[at], (sbyte)data[at + 1], (sbyte)data[at + 2]).normalized;
         for (int i = 0; i < p.nv; i++) uv[i] = new Vector2(U(), U());
+        var shade = new Color32[p.nv];
+        for (int i = 0; i < p.nv; i++) shade[i] = new Color32(data[at++], 0, 0, 255); // ombres fines, lues par Tenue.shader
         BoneWeight[] bw = null;
         if (p.skin)
         {
@@ -49,7 +51,7 @@ public static class Gear
         }
         var t = new int[p.nt * 3];
         for (int i = 0; i < t.Length; i++, at += 2) t[i] = BitConverter.ToUInt16(data, at);
-        m = new Mesh { name = name, vertices = v, normals = nn, uv = uv, triangles = t };
+        m = new Mesh { name = name, vertices = v, normals = nn, uv = uv, colors32 = shade, triangles = t };
         if (bw != null) m.boneWeights = bw;
         m.RecalculateTangents();
         m.RecalculateBounds();

@@ -49,6 +49,7 @@ public class Goalie : Rig
         // maillot et crosse ont été modelés dans cette posture de base : on les attache aux os maintenant
         var cloth = Mats.Relief("maillot");
         cloth.SetFloat("_Cull", 0); // on voit l'intérieur du col et des manches
+        cloth.SetFloat("_Sheen", 0.5f);
         Skin("maillot", cloth, pelvis, chest, armL.a, armL.b, armR.a, armR.b);
         Skin("crosse", gear, shaft, blade); // d'une seule pièce : le talon plie un peu, la palette reste à plat
     }
@@ -114,10 +115,10 @@ public class Goalie : Rig
             l.thigh.localScale = new Vector3(1, (knee - hip).magnitude, 1);
             // patin caché derrière la jambière : debout, lame dans le coin posé sur la glace ; couché, couché avec elle
             float b = Ease(l.b);
-            var up = l.rot * new Vector3(l.s, 1, 0);
-            up = new Vector3(up.x, up.y, 0).normalized;
-            var turn = Quaternion.Slerp(Frame(up, Vector3.forward), l.rot * Quaternion.Euler(62, 0, 0), b);
-            var ankle = Vector3.Lerp(l.pos + l.low + up * 0.115f - Vector3.forward * 0.16f, l.pos + l.rot * new Vector3(-l.s * 0.09f, 0.225f, -0.1f), b);
+            var edge = l.rot * new Vector3(l.s, 1, 0);
+            edge = new Vector3(edge.x, edge.y, 0).normalized;
+            var turn = Quaternion.Slerp(Frame(edge, Vector3.forward), l.rot * Quaternion.Euler(62, 0, 0), b);
+            var ankle = Vector3.Lerp(l.pos + l.low + edge * 0.115f - Vector3.forward * 0.16f, l.pos + l.rot * new Vector3(-l.s * 0.09f, 0.225f, -0.1f), b);
             ankle.y = Mathf.Max(ankle.y, -Tip(bootShape, turn, l.s, Vector3.down).y);
             l.boot.localPosition = ankle;
             l.boot.localRotation = turn;
