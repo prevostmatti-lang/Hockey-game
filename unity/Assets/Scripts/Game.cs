@@ -460,6 +460,7 @@ public class Game : MonoBehaviour
         camPos = Vector3.Lerp(camPos, at, a);
         camLook = Vector3.Lerp(camLook, look, a);
         fov = Mathf.Lerp(fov, f, a);
+        me.Show(new Vector2(camPos.x - pos.x, camPos.z - pos.z).magnitude > 1.3f);
         cam.transform.position = camPos;
         cam.transform.LookAt(camLook);
         cam.fieldOfView = fov;

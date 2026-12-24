@@ -1,5 +1,5 @@
 // Service worker : le jeu fonctionne hors ligne (utile à la patinoire).
-const CACHE = 'tetehaute-v50';
+const CACHE = 'tetehaute-v51';
 const FILES = [
   './',
   'index.html',
@@ -44,7 +44,7 @@ self.addEventListener('activate', (e) => {
 
 // Réseau d'abord (pour recevoir les mises à jour), cache si hors ligne.
 self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET') return;
+  if (e.request.method !== 'GET' || e.request.url.includes('/essai-unity/')) return; // l'essai Unity (13 Mo) ne va pas dans ce cache
   e.respondWith(
     fetch(e.request)
       .then((res) => {

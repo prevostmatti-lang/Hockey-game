@@ -124,6 +124,17 @@ public class Skater
         Pose(0);
     }
 
+    Renderer[] parts;
+    bool shown = true;
+    /// Vue « dans tes yeux » pendant la visée : on ne dessine pas son propre corps.
+    public void Show(bool on)
+    {
+        if (on == shown) return;
+        shown = on;
+        parts ??= root.GetComponentsInChildren<Renderer>();
+        foreach (var r in parts) r.enabled = on;
+    }
+
     Transform Find(string name) => name switch
     {
         "pelvis" => pelvis, "chest" => chest, "head" => head,
