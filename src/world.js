@@ -714,7 +714,7 @@ function numberSprite(num, color) {
 // Dimensions d'une crosse junior conformes au règlement IIHF (section 2) :
 // palette ≤ 32 cm de long, 5 à 7,5 cm de haut, courbure ≤ 1,5 cm ; manche ≤ 3 cm de large.
 // =====================================================================
-const STICK = { L: 0.28, H: 0.065, T: 0.012, hook: 0.012, shaftW: 0.029, shaftD: 0.021, lie: 0.75 };
+const STICK = { L: 0.28, H: 0.065, T: 0.012, hook: 0.012, shaftW: 0.029, shaftD: 0.021, lie: 0.83 };
 
 /** Courbe la palette : la pointe se recourbe vers la face coup droit (côté -z local). */
 function bend(geo, L, hook) {
@@ -782,13 +782,14 @@ function shaftBetween(a, b, mat, w = 0.03, d = 0.022) {
   return m;
 }
 
-// Position de la crosse dans le repère du joueur (+z devant lui, -x à sa droite), pour un DROITIER :
-// main du haut (gauche) devant la hanche gauche ; le manche descend en travers du corps (environ 50°
-// avec la glace) ; la palette prolonge le manche, posée à plat devant le patin droit, pointe vers
-// l'extérieur et vers l'avant ; le coup droit (creux) regarde vers l'avant-gauche.
+// Prise de crosse d'un DROITIER, dans le repère du joueur (+z devant lui, +x à sa gauche) :
+//   - main du haut (gauche) au bout du manche, devant la hanche gauche, à ~20 cm du corps, coude plié
+//     vers l'arrière ;
+//   - main du bas (droite) ~30 cm plus loin sur le manche, bras presque tendu ; pouces vers la palette ;
+//   - manche à ~48° de la glace, palette à plat loin devant le patin droit.
 // Un gaucher est le miroir exact.
-const STICK_HANDS = new THREE.Vector3(0.3, 0.98, 0.3);
-const STICK_U = new THREE.Vector2(-0.75, 0.66).normalize(); // direction talon → pointe, vue de dessus
+const STICK_HANDS = new THREE.Vector3(0.2, 0.92, 0.38);
+const STICK_U = new THREE.Vector2(-0.72, 0.69).normalize(); // direction talon → pointe, vue de dessus
 export const STICK_HEEL = new THREE.Vector3(STICK_HANDS.x + STICK_U.x * STICK.lie, 0, STICK_HANDS.z + STICK_U.y * STICK.lie);
 const STICK_N = new THREE.Vector2(-STICK_U.y, STICK_U.x).negate(); // normale côté coup droit (avant-gauche)
 /** Où se trouve le palet porté (centre), dans le repère du joueur droitier. */
@@ -799,7 +800,7 @@ export const STICK_PUCK = new THREE.Vector3(
 );
 
 /** Crosse, avec son pivot à la main du haut : la tourner fait balayer la palette, comme en vrai. */
-function makeStick({ hand = 'R', goalie = false } = {}) {
+function makeStick({ hand = 'R', goalie = false, mine = false } = {}) {
   const L = goalie ? 0.38 : STICK.L;
   const H = goalie ? 0.09 : STICK.H;
   const mat = std(goalie ? 0x8b5a2b : 0x1f2430);
@@ -814,7 +815,7 @@ function makeStick({ hand = 'R', goalie = false } = {}) {
   // Le manche part du haut du talon (hosel) et monte jusqu'aux mains, dans le plan de la palette.
   const hosel = new THREE.Vector3(STICK_HEEL.x - STICK_U.x * 0.008, H * 1.55, STICK_HEEL.z - STICK_U.y * 0.008);
   const dir = new THREE.Vector3().subVectors(STICK_HANDS, hosel).normalize();
-  const butt = STICK_HANDS.clone().addScaledVector(dir, 0.12);
+  const butt = STICK_HANDS.clone().addScaledVector(dir, mine ? 0.75 : 0.06) /* 1re personne : le manche sort de l'écran, vers tes mains */;
   inner.add(shaftBetween(hosel, butt, mat, STICK.shaftW, STICK.shaftD));
   if (goalie) inner.add(shaftBetween(hosel, hosel.clone().addScaledVector(dir, 0.55), mat, 0.09, 0.03)); // partie large du manche
   // Ruban au bout du manche (le « pommeau »)
@@ -840,7 +841,7 @@ function makeStick({ hand = 'R', goalie = false } = {}) {
 }
 
 // ---------- gestes ----------
-const ARM = { up: 0.31, fore: 0.33 };
+const ARM = { up: 0.32, fore: 0.36 };
 // Palette au repos, vue depuis la main du haut : direction et distance sur la glace.
 const REST = { a: Math.atan2(STICK_PUCK.x - STICK_HANDS.x, STICK_PUCK.z - STICK_HANDS.z), r: Math.hypot(STICK_PUCK.x - STICK_HANDS.x, STICK_PUCK.z - STICK_HANDS.z) };
 
@@ -928,10 +929,12 @@ const V1 = new THREE.Vector3();
 const V2 = new THREE.Vector3();
 const V3 = new THREE.Vector3();
 const V4 = new THREE.Vector3();
-const HAND_LOW = STICK_HANDS.clone().lerp(new THREE.Vector3(STICK_HEEL.x, 0.1, STICK_HEEL.z), 0.4).sub(STICK_HANDS);
+const HAND_LOW = STICK_HANDS.clone().lerp(new THREE.Vector3(STICK_HEEL.x, 0.1, STICK_HEEL.z), 0.27).sub(STICK_HANDS);
+// Épaules au repos : celle du bas avance et descend vers la palette.
+const READY = { twist: 0.27, side: 0.12 };
 
 /** Place un bras entre l'épaule et la main (coude vers l'extérieur et vers le bas). */
-function poseArm(arm, shoulder, hand, pole = 0.8) {
+function poseArm(arm, shoulder, hand, out = 0.8, back = 0.5, down = 0.45) {
   V3.subVectors(hand, shoulder);
   const d = Math.max(0.12, V3.length());
   V3.normalize();
@@ -940,7 +943,7 @@ function poseArm(arm, shoulder, hand, pole = 0.8) {
   const a = ARM.up * st;
   const b = ARM.fore * st;
   const c = Math.max(-1, Math.min(1, (a * a + d * d - b * b) / (2 * a * d)));
-  V4.set(arm.sx * pole, -0.45, -0.5);
+  V4.set(arm.sx * out, -down, -back);
   V4.addScaledVector(V3, -V4.dot(V3)).normalize();
   const el = V1.copy(shoulder).addScaledVector(V3, a * c).addScaledVector(V4, a * Math.sqrt(1 - c * c));
   arm.up.position.copy(shoulder);
@@ -959,7 +962,7 @@ const AY = new THREE.Vector3();
 const AZ = new THREE.Vector3();
 /** Oriente le gant : les doigts s'enroulent autour du manche, le dos de la main vers l'extérieur. */
 function gripPalm(arm, shaft) {
-  AX.copy(shaft).normalize(); // le manche passe dans le creux des doigts
+  AX.copy(shaft).normalize().multiplyScalar(arm.sx); // le manche passe dans le creux des doigts, pouce vers la palette
   AZ.subVectors(arm.palm.position, arm.fore.position).normalize();
   AY.copy(AZ).negate(); // le poignet, vers l'avant-bras
   AY.addScaledVector(AX, -AY.dot(AX)).normalize();
@@ -968,7 +971,10 @@ function gripPalm(arm, shaft) {
 }
 function poseUpper(an, dt = 0, m = null) {
   const P = an.pose;
-  an.upper.rotation.set(an.tilt + P.bend, P.twist, P.side, 'YXZ');
+  const R = an.goalie ? 0 : 1;
+  an.upper.rotation.set(an.tilt + P.bend, P.twist + READY.twist * R, P.side + READY.side * R, 'YXZ');
+  // la tête reste levée, tournée vers le jeu, quel que soit le mouvement des épaules
+  an.head.rotation.set(-an.tilt - P.bend * 0.8 + 0.06, -(P.twist + READY.twist * R) * 0.85, -(P.side + READY.side * R) * 0.85, 'YXZ');
   an.upper.updateMatrix();
   if (an.goalie) {
     poseGoalieHands(an, dt, m);
@@ -977,9 +983,13 @@ function poseUpper(an, dt = 0, m = null) {
   applyStick(an.stick, P);
   for (const arm of an.arms) {
     SH.set(0.265 * arm.sx, 0.485, 0).applyMatrix4(an.upper.matrix);
-    if (arm.sx > 0) HD.copy(an.stick.position);
-    else HD.copy(HAND_LOW).applyQuaternion(an.stick.quaternion).add(an.stick.position);
-    poseArm(arm, SH, HD);
+    if (arm.sx > 0) {
+      HD.copy(an.stick.position);
+      poseArm(arm, SH, HD, 0.45, 0.9, 0.25); // coude plié, près des côtes, vers l'arrière
+    } else {
+      HD.copy(HAND_LOW).applyQuaternion(an.stick.quaternion).add(an.stick.position);
+      poseArm(arm, SH, HD, 0.5, 0.35, 0.75); // bras presque tendu, coude vers le bas
+    }
     gripPalm(arm, V2.copy(HAND_LOW).applyQuaternion(an.stick.quaternion));
   }
 }
@@ -991,16 +1001,16 @@ function poseUpper(an, dt = 0, m = null) {
  */
 const E1 = new THREE.Euler();
 function poseGoalieHands(an, dt, m) {
-  const G = (an.hands ||= { gx: 0.47, gy: 0.74, gz: 0.36, bx: -0.4, by: 0.7, bz: 0.36, v: {} });
+  const G = (an.hands ||= { gx: 0.44, gy: 0.76, gz: 0.5, bx: -0.37, by: 0.67, bz: 0.46, v: {} });
   const drop = -an.body.position.y; // descendu en papillon : on compense pour rester au niveau de la glace
   const low = an.butterfly ? 0.13 : 0;
   const st = (m && m.keeper) || {};
   // hauteurs mesurées depuis la glace
-  let gx = 0.47;
-  let gy = (st.gloveHigh ? 0.98 : 0.74) - low;
-  let gz = 0.38;
-  let bx = -0.41;
-  let by = (st.blockerHigh ? 0.8 : 0.68) - low;
+  let gx = 0.44;
+  let gy = (st.gloveHigh ? 0.96 : 0.74) - low;
+  let gz = 0.5;
+  let bx = -0.37;
+  let by = (st.blockerHigh ? 0.8 : 0.67) - low;
   let w = 11;
   if (st.save) {
     // un tir arrive (ou il l'a dans la mitaine) : la bonne main va à sa rencontre
@@ -1008,7 +1018,7 @@ function poseGoalieHands(an, dt, m) {
     if (st.save.x > 0.05) {
       gx = Math.max(0.12, Math.min(0.85, st.save.x));
       gy = Math.max(0.3, Math.min(1.3, st.save.y));
-      gz = 0.42;
+      gz = 0.52;
     } else if (st.save.y > 0.3) {
       bx = Math.max(-0.75, Math.min(-0.2, st.save.x + 0.02));
       by = Math.max(0.55, Math.min(1.12, st.save.y - 0.04));
@@ -1023,13 +1033,13 @@ function poseGoalieHands(an, dt, m) {
     SH.set(0.28 * arm.sx, 0.49, 0.01).applyMatrix4(an.upper.matrix);
     if (arm.sx > 0) {
       HD.set(G.gx, G.gy + drop, G.gz);
-      poseArm(arm, SH, HD, 1.3);
+      poseArm(arm, SH, HD, 1.0, 0.35, 0.7);
       // paume vers le tireur, doigts en haut et un peu vers l'extérieur
-      arm.palm.quaternion.setFromEuler(E1.set(0.12, 0.12, -0.3 + (G.gx - 0.47) * -0.9));
+      arm.palm.quaternion.setFromEuler(E1.set(-0.1, -0.1, -0.55 + (G.gx - 0.44) * -0.9));
     } else {
       HD.set(G.bx, G.by + drop, G.bz);
-      poseArm(arm, SH, HD, 1.3);
-      arm.palm.quaternion.setFromEuler(E1.set(-0.06, -0.12, 0.1));
+      poseArm(arm, SH, HD, 1.0, 0.35, 0.7);
+      arm.palm.quaternion.setFromEuler(E1.set(-0.12, -0.2, 0.22));
       // La lame reste à plat sur la glace : le manche ne bascule que d'avant en arrière. Si la main monte
       // plus haut que la partie large, la crosse décolle avec elle.
       const reach = G_STICK.paddle + 0.05;
@@ -1082,8 +1092,8 @@ function crestGeometry(goalie) {
     const w = goalie ? 0.28 : 0.27;
     const geo = new THREE.PlaneGeometry(w, w, 6, 4);
     const P = geo.attributes.position;
-    const rx = goalie ? 0.322 : 0.27;
-    const rz = (goalie ? 0.322 : 0.27) * (goalie ? 0.86 : 0.8);
+    const rx = goalie ? 0.29 : 0.27;
+    const rz = (goalie ? 0.29 : 0.27) * 0.8;
     for (let i = 0; i < P.count; i++) {
       const x = P.getX(i);
       const y = P.getY(i);
@@ -1253,7 +1263,7 @@ const GEAR = {
   thigh: () => lathe('thigh', [[0.02, -0.3], [0.125, -0.335], [0.138, -0.32], [0.145, -0.22], [0.152, -0.1], [0.15, 0.02], [0.12, 0.09]], 1.08),
   // maillot ample : large aux épaules, droit, un peu évasé en bas
   jersey: () => lathe('jersey', [[0.05, -0.02], [0.262, -0.06], [0.272, -0.045], [0.262, 0.05], [0.262, 0.2], [0.275, 0.34], [0.27, 0.43], [0.22, 0.51], [0.14, 0.565], [0.085, 0.585]], 0.8, 16),
-  chest: () => lathe('chest', [[0.05, -0.02], [0.294, -0.06], [0.305, -0.04], [0.3, 0.05], [0.31, 0.2], [0.33, 0.34], [0.325, 0.44], [0.26, 0.53], [0.16, 0.585], [0.09, 0.6]], 0.86, 16),
+  chest: () => lathe('chest', [[0.05, -0.02], [0.284, -0.06], [0.295, -0.04], [0.285, 0.05], [0.285, 0.2], [0.3, 0.34], [0.295, 0.43], [0.24, 0.52], [0.15, 0.575], [0.09, 0.595]], 0.8, 16),
   sleeve: (g) => lathe(`sleeve${g}`, [[0.01, -0.33], [0.074 * g, -0.325], [0.084 * g, -0.29], [0.09 * g, -0.15], [0.1 * g, -0.03], [0.09 * g, 0.045], [0.04, 0.09]], 1),
   cuffS: (g) => lathe(`cuffS${g}`, [[0.01, -0.23], [0.07 * g, -0.235], [0.074 * g, -0.22], [0.078 * g, -0.08], [0.079 * g, 0.03], [0.05, 0.075]], 1),
   // gant : manchette évasée, puis dos de main en rouleaux
@@ -1298,7 +1308,7 @@ function makeGoalieStick(trimMat) {
   mergeStatic(g, { cast: true });
   return g;
 }
-G_STICK.angle = 0.3; // inclinaison du manche par rapport à la verticale
+G_STICK.angle = 0.34; // inclinaison du manche par rapport à la verticale
 
 /**
  * Joueur de hockey (environ 1,75 m) : patins avec lame, bas rayés, culotte, maillot avec épaulières
@@ -1386,16 +1396,16 @@ function makePlayer({ team, num, goalie, hand = 'R', me = false }) {
   }
 
   // --- Haut du corps : buste penché en avant, tête relevée (le regard vers le jeu)
-  const tilt = goalie ? 0.42 : 0.55;
+  const tilt = goalie ? 0.62 : 0.55;
   const upper = new THREE.Group();
   upper.position.set(0, LEG.hipY + 0.03, -0.1);
   upper.rotation.x = tilt;
   piece(upper, ball(0.19, trim, 14, 10).geometry, trim, 0, -0.02, 0).scale.set(1.28, 0.8, 1.05);
   const fat = goalie ? 1.12 : 1;
-  const depth = goalie ? 0.86 : 0.8;
+  const depth = 0.8;
   piece(upper, goalie ? GEAR.chest() : GEAR.jersey(), jersey);
   // bandes du bas du maillot
-  const R0 = goalie ? 0.304 : 0.27;
+  const R0 = goalie ? 0.295 : 0.27;
   for (const [y0, y1, m] of [[0.055, 0.02, white], [0.02, -0.005, trim], [-0.005, -0.04, white]]) {
     piece(upper, lathe(`hem${y0}${goalie}`, [[R0 - 0.01, y1], [R0 + 0.003, y1 + 0.002], [R0 + 0.002, y0 - 0.002], [R0 - 0.012, y0]], depth, 16), m);
   }
@@ -1447,7 +1457,7 @@ function makePlayer({ team, num, goalie, hand = 'R', me = false }) {
   const back = num != null && num !== 'TOI' ? new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.3), backNumber(num)) : new THREE.Mesh(soft(0.32, 0.055, 0.014, 0.005), white);
   back.rotation.y = Math.PI;
   back.rotation.x = -0.04;
-  at(upper, back, 0, 0.3, goalie ? -0.288 : -0.228);
+  at(upper, back, 0, 0.3, goalie ? -0.246 : -0.228);
 
   // Écusson du club sur la poitrine (équipe bleue)
   let crest = null;
@@ -1484,9 +1494,10 @@ function makePlayer({ team, num, goalie, hand = 'R', me = false }) {
         piece(palm, finger, trim, x, -0.045, -0.018).rotation.x = 0.5;
         piece(palm, finger, black, x, -0.05, 0.02).rotation.x = -1.0;
       }
-      const thumb = piece(palm, finger, trim, sx * -0.055, -0.005, 0.018);
+      const thumb = piece(palm, finger, trim, sx * 0.056, -0.012, 0.012);
       thumb.scale.set(1.25, 1.2, 1.25);
-      thumb.rotation.set(-0.9, 0, 0.35 * sx);
+      thumb.rotation.set(-0.5, 0, 0.5 * sx);
+      for (const q of palm.children) q.position.y += 0.035;
     } else if (sx < 0) {
       // main de la crosse : gant fermé, bouclier fixé sur le dos de la main, face au tireur
       piece(palm, soft(0.09, 0.1, 0.075, 0.02), black);
@@ -1514,9 +1525,11 @@ function makePlayer({ team, num, goalie, hand = 'R', me = false }) {
 
   // Une pièce par membre (plus la crosse) : léger, et tout reste articulé.
   for (const leg of legs) {
+    headG.userData.keep = true;
     leg.knee.userData.keep = leg.ankle.userData.keep = leg.hip.userData.keep = true;
     for (const part of [leg.ankle, leg.knee, leg.hip]) mergeStatic(part, { cast: part !== leg.ankle });
   }
+  mergeStatic(headG, { cast: false });
   mergeStatic(upper, { cast: true });
   const stick = goalie ? makeGoalieStick(jersey) : makeStick({ hand: 'R' });
   rig.add(stick);
@@ -1530,7 +1543,7 @@ function makePlayer({ team, num, goalie, hand = 'R', me = false }) {
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = 0.006;
   g.add(shadow);
-  g.userData.anim = { body, rig, upper, arms, side, tilt, legs, stick, goalie, pose: newPose(), phase: Math.random() * 6, last: null };
+  g.userData.anim = { body, rig, upper, head: headG, arms, side, tilt, legs, stick, goalie, pose: newPose(), phase: Math.random() * 6, last: null };
 
   if (num != null) {
     const label = numberSprite(num, me ? '#e0a800' : team ? '#1e66f5' : '#e5484d');
@@ -1566,7 +1579,9 @@ function animateTo(mesh, x, z, motion = null) {
         m(leg.hip.rotation, -0.35, 0, leg.side * 0.35);
         m(leg.knee.rotation, 0.35, 0, leg.side * 1.05);
         m(leg.ankle.rotation, 0, 0, 0);
+        leg.hip.position.y += (LEG.hipY - leg.hip.position.y) * f;
       }
+      an.upper.position.y += (LEG.hipY + 0.03 - an.upper.position.y) * f;
       an.body.rotation.set(-0.05, 0, 0);
       an.body.position.x = 0;
       an.body.position.y += (-0.32 - an.body.position.y) * f;
@@ -1597,7 +1612,7 @@ function animateTo(mesh, x, z, motion = null) {
       // Cadence : départ en petites foulées rapides, puis longues foulées quand la vitesse est prise.
       an.phase += dt * (0.75 + 0.11 * v + 0.05 * Math.max(0, an.along)) * (0.15 + 0.85 * an.push);
       const sway = Math.cos((an.phase - 0.12) * Math.PI * 2) * s; // le poids passe d'une jambe à l'autre
-      const drop = (an.goalie ? 0.05 : 0) + 0.035 * k + 0.02 * s + an.pose.knees + 0.05 * Math.abs(lean);
+      const drop = (an.goalie ? 0.13 : 0) + 0.035 * k + 0.02 * s + an.pose.knees + 0.05 * Math.abs(lean);
       const cross = Math.max(0, Math.min(1, (Math.abs(lean) - 0.16) * 4)) * (1 - an.backw);
       for (let i = 0; i < 2; i++) {
         const leg = an.legs[i];
@@ -1607,8 +1622,8 @@ function animateTo(mesh, x, z, motion = null) {
         let gx = loop(GAIT.x, u);
         // virage appuyé : la jambe extérieure croise devant l'autre (pas croisés)
         if (leg.side * lean < 0) gx -= 0.3 * cross * glide;
-        const px0 = leg.side * (an.goalie ? 0.3 + (motion && motion.keeper && motion.keeper.five ? 0.05 : 0) : 0.17 + 0.03 * k);
-        const pz0 = 0.03 + leg.side * 0.05 * (1 - k);
+        const px0 = leg.side * (an.goalie ? 0.29 + (motion && motion.keeper && motion.keeper.five ? 0.06 : 0) : 0.17 + 0.03 * k);
+        const pz0 = an.goalie ? 0.02 : 0.03 + leg.side * 0.05 * (1 - k);
         const zf = loop(GAIT.z, u);
         const tz = zf + (0.06 + 0.1 * Math.sin(2 * Math.PI * u) - zf) * an.backw;
         leg.hip.position.set(leg.side * 0.13 + 0.05 * sway, LEG.hipY - drop, -0.1);
@@ -1698,7 +1713,7 @@ function makeSnow(scene) {
 
 function buildMyStick(hand) {
   const grp = new THREE.Group();
-  const stick = makeStick({ hand });
+  const stick = makeStick({ hand, mine: true });
   // En vue joueur, le bout du manche est dans ta main : on masque le pommeau, qui serait collé à l'écran.
   stick.userData.knob.visible = false;
   const puck = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.03, 20), std(0x111111));

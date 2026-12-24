@@ -336,7 +336,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     const side = p.isMe ? (hand === 'R' ? 1 : -1) : p.hand === 'L' ? -1 : 1;
     const r = rightOf(yaw);
     // Même position que le palet porté sur la crosse dessinée (world.js : STICK_PUCK).
-    return { x: p.x + f.x * 0.94 + r.x * 0.33 * side, z: p.z + f.z * 0.94 + r.z * 0.33 * side };
+    return { x: p.x + f.x * 1.1 + r.x * 0.45 * side, z: p.z + f.z * 1.1 + r.z * 0.45 * side };
   }
 
   function emit(type, data = {}) {
@@ -416,6 +416,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
       if (o.team === team || o.goalie) return false;
       const near = (q) => {
         const { d, t } = segDist(q, from, to);
+        if (t > 0 && t <= 0.08 && d < 0.45) return true; // un corps juste devant la palette
         return t > 0.08 && t < 0.92 && d < width;
       };
       if (near(o)) return true;
@@ -983,7 +984,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     const since = s.t - p.releaseT;
     const sp2 = Math.hypot(p.vx, p.vz);
     const lifted = p.y > 0.3; // palet levé : il passe au-dessus des crosses
-    const meReach = lifted ? 0 : defense && !p.team ? (since < 0.15 ? 0 : sp2 > 12 ? 0.75 : 1.1) : 1.1;
+    const meReach = lifted ? 0 : defense && !p.team ? (since < 0.15 ? 0 : sp2 > 12 ? 0.62 : 0.95) : 0.95;
     if (!(p.releasedBy === me && since < 0.35) && dist(blade(me), p) < meReach && sp2 < 27) {
       let how = !p.team && p.shot ? 'block' : !p.team && sp2 > 0.5 ? 'intercept' : 'loose';
       if (s.freed && s.t - s.freed.t < 2.5) how = s.freed.how; // palet libéré par toi (crosse levée, contact)
@@ -998,7 +999,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
       const b = blade(a);
       if (lifted && !(a.team && p.y < 0.7)) continue;
       if (defense) {
-        if (dist(b, p) < 0.95 || dist(a, p) < 0.95) {
+        if (dist(b, p) < 0.82 || dist(a, p) < 0.95) {
           if (a.team) {
             if (sp2 < 4) {
               gain(a);
@@ -1015,7 +1016,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
         continue;
       }
       if (a.team) {
-        if (dist(b, p) < 1.3 || dist(a, p) < 1.0) {
+        if (dist(b, p) < 1.15 || dist(a, p) < 1.0) {
           if (sp2 > 22) {
             s.tooHard = true; // trop fort : il ne peut pas l'amortir
             continue;
@@ -1027,7 +1028,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
         // Juste après la passe, le palet est encore sur la palette : pas d'interception immédiate.
         if (since < 0.12) continue;
         const r = sp2 > 20 ? 0.6 : 0.95;
-        if (dist(b, p) < r || dist(a, p) < r) {
+        if (dist(b, p) < r - 0.13 || dist(a, p) < r) {
           const type = s.rebound ? 'save' : !p.team ? 'lost' : p.shot ? 'blocked' : sp2 > 0.5 ? 'intercept' : 'lost';
           gain(a);
           end(type);
@@ -1046,8 +1047,10 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     const p = s.puck;
     const b = blade(from);
     p.owner = null;
-    p.x = b.x;
-    p.z = b.z;
+    // coincé ou bousculé, le palet reste dans ses pieds ; crosse levée, il reste où était la palette
+    const k = how === 'lift' ? 1 : 0.45;
+    p.x = from.x + (b.x - from.x) * k;
+    p.z = from.z + (b.z - from.z) * k;
     p.y = 0.02;
     p.vy = 0;
     p.vx = vx;
@@ -1159,7 +1162,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
       const c = p.owner;
       // (À pleine vitesse, on ne contrôle pas sa crosse : il faut ralentir pour piquer le palet.)
       // (Le long de la bande, il protège le palet avec son corps : il faut le coincer ou lever sa crosse.)
-      if (c && !c.team && !c.goalie && dist(blade(me), p) < 0.85 && Math.abs(me.speed) < 4.2 && boardDist(c) >= 1.7) {
+      if (c && !c.team && !c.goalie && dist(blade(me), p) < 0.72 && Math.abs(me.speed) < 4.2 && boardDist(c) >= 1.7) {
         s.pokeT += dt;
         // Par derrière, impossible : il faut d'abord se replacer entre l'attaquant et le but.
         const behind = dist(me, OWN_NET) > dist(c, OWN_NET) + 0.5;
