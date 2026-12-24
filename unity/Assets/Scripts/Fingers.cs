@@ -68,7 +68,10 @@ public class Fingers
         bool touch = false;
         if (ts != null)
             foreach (var t in ts.touches)
+            {
                 if (t.press.isPressed || t.press.wasPressedThisFrame) { touch = true; See(t.touchId.ReadValue(), t.position.ReadValue()); }
+                else if (t.press.wasReleasedThisFrame) all.Find(q => q.id == t.touchId.ReadValue())?.Add(Time.unscaledTime, t.position.ReadValue()); // la fin du geste compte aussi
+            }
         var m = Mouse.current;
         if (!touch && m != null && m.leftButton.isPressed) See(-1, m.position.ReadValue());
         for (int i = all.Count - 1; i >= 0; i--)
