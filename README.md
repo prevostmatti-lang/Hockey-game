@@ -107,6 +107,7 @@ Les lois du mouvement sont dans `src/physics.js` (sans aucune règle de jeu), te
 - **Gardien** : il doit pousser pour partir et freiner. Mitaine et plastron gardent le palet ; jambières et bouclier peuvent donner un **rebond**, et l'action continue.
 - Pas de temps fixe : le résultat est le même sur un téléphone lent ou rapide.
 - **Gestes** : foulée continue (glisse, poussée, retour), pas croisés en virage, bras articulés. La crosse suit réellement le palet (dribble, réception, crosse tendue vers le porteur) ; le tir s'arme, frappe, puis accompagne. Tout passe par des ressorts amortis (`gesture` dans `src/world.js`), sans saut d'une image à l'autre.
+- **Gardien** : il tient sa crosse d'une seule main, en haut de la partie large, lame à plat devant les patins ; bouclier sur cette main, face au tireur ; mitaine ouverte de l'autre côté. Mitaine et bouclier hauts ou bas, jambières écartées : ce que l'enfant voit est ce que le jeu calcule, il peut donc lire l'espace libre. Sur un tir, la bonne main va vers le palet.
 - **Fluidité** : environ 85 000 triangles par image, public peint sauf aux premiers rangs. Réglages → Image : Auto (allège sous ~52 images/s), Fluide ou Belle ; les images par seconde mesurées y sont affichées.
 
 ## Mode Défense

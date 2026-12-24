@@ -931,7 +931,7 @@ const V4 = new THREE.Vector3();
 const HAND_LOW = STICK_HANDS.clone().lerp(new THREE.Vector3(STICK_HEEL.x, 0.1, STICK_HEEL.z), 0.4).sub(STICK_HANDS);
 
 /** Place un bras entre l'épaule et la main (coude vers l'extérieur et vers le bas). */
-function poseArm(arm, shoulder, hand) {
+function poseArm(arm, shoulder, hand, pole = 0.8) {
   V3.subVectors(hand, shoulder);
   const d = Math.max(0.12, V3.length());
   V3.normalize();
@@ -940,7 +940,7 @@ function poseArm(arm, shoulder, hand) {
   const a = ARM.up * st;
   const b = ARM.fore * st;
   const c = Math.max(-1, Math.min(1, (a * a + d * d - b * b) / (2 * a * d)));
-  V4.set(arm.sx * 0.8, -0.45, -0.5);
+  V4.set(arm.sx * pole, -0.45, -0.5);
   V4.addScaledVector(V3, -V4.dot(V3)).normalize();
   const el = V1.copy(shoulder).addScaledVector(V3, a * c).addScaledVector(V4, a * Math.sqrt(1 - c * c));
   arm.up.position.copy(shoulder);
@@ -949,20 +949,95 @@ function poseArm(arm, shoulder, hand) {
   arm.fore.position.copy(el);
   arm.fore.quaternion.setFromUnitVectors(DOWN, V2.subVectors(hand, el).normalize());
   arm.fore.scale.y = st;
+  arm.palm.position.copy(hand);
 }
 const SH = new THREE.Vector3();
 const HD = new THREE.Vector3();
-function poseUpper(an) {
+const M3 = new THREE.Matrix4();
+const AX = new THREE.Vector3();
+const AY = new THREE.Vector3();
+const AZ = new THREE.Vector3();
+/** Oriente le gant : les doigts s'enroulent autour du manche, le dos de la main vers l'extérieur. */
+function gripPalm(arm, shaft) {
+  AX.copy(shaft).normalize(); // le manche passe dans le creux des doigts
+  AZ.subVectors(arm.palm.position, arm.fore.position).normalize();
+  AY.copy(AZ).negate(); // le poignet, vers l'avant-bras
+  AY.addScaledVector(AX, -AY.dot(AX)).normalize();
+  AZ.crossVectors(AX, AY);
+  arm.palm.quaternion.setFromRotationMatrix(M3.makeBasis(AX, AY, AZ));
+}
+function poseUpper(an, dt = 0, m = null) {
   const P = an.pose;
   an.upper.rotation.set(an.tilt + P.bend, P.twist, P.side, 'YXZ');
   an.upper.updateMatrix();
+  if (an.goalie) {
+    poseGoalieHands(an, dt, m);
+    return;
+  }
   applyStick(an.stick, P);
   for (const arm of an.arms) {
-    SH.set(0.28 * arm.sx, 0.5, 0).applyMatrix4(an.upper.matrix);
+    SH.set(0.265 * arm.sx, 0.485, 0).applyMatrix4(an.upper.matrix);
     if (arm.sx > 0) HD.copy(an.stick.position);
     else HD.copy(HAND_LOW).applyQuaternion(an.stick.quaternion).add(an.stick.position);
-    if (an.goalie && arm.sx > 0) HD.set(0.46, 0.96, 0.36); // la mitaine est libre
     poseArm(arm, SH, HD);
+    gripPalm(arm, V2.copy(HAND_LOW).applyQuaternion(an.stick.quaternion));
+  }
+}
+
+/**
+ * Mains du gardien. Une seule main tient la crosse, en haut de la partie large ; la lame reste à plat sur la
+ * glace devant les patins. Le bouclier est sur le dos de cette main, face au tireur. La mitaine est ouverte
+ * vers le tireur, sur le côté ; elle monte ou descend selon son style et va chercher un tir de son côté.
+ */
+const E1 = new THREE.Euler();
+function poseGoalieHands(an, dt, m) {
+  const G = (an.hands ||= { gx: 0.47, gy: 0.74, gz: 0.36, bx: -0.4, by: 0.7, bz: 0.36, v: {} });
+  const drop = -an.body.position.y; // descendu en papillon : on compense pour rester au niveau de la glace
+  const low = an.butterfly ? 0.13 : 0;
+  const st = (m && m.keeper) || {};
+  // hauteurs mesurées depuis la glace
+  let gx = 0.47;
+  let gy = (st.gloveHigh ? 0.98 : 0.74) - low;
+  let gz = 0.38;
+  let bx = -0.41;
+  let by = (st.blockerHigh ? 0.8 : 0.68) - low;
+  let w = 11;
+  if (st.save) {
+    // un tir arrive (ou il l'a dans la mitaine) : la bonne main va à sa rencontre
+    w = 24;
+    if (st.save.x > 0.05) {
+      gx = Math.max(0.12, Math.min(0.85, st.save.x));
+      gy = Math.max(0.3, Math.min(1.3, st.save.y));
+      gz = 0.42;
+    } else if (st.save.y > 0.3) {
+      bx = Math.max(-0.75, Math.min(-0.2, st.save.x + 0.02));
+      by = Math.max(0.55, Math.min(1.12, st.save.y - 0.04));
+    }
+  }
+  spring(G, 'gx', gx, w, dt);
+  spring(G, 'gy', gy, w, dt);
+  spring(G, 'gz', gz, w, dt);
+  spring(G, 'bx', bx, w, dt);
+  spring(G, 'by', by, w, dt);
+  for (const arm of an.arms) {
+    SH.set(0.28 * arm.sx, 0.49, 0.01).applyMatrix4(an.upper.matrix);
+    if (arm.sx > 0) {
+      HD.set(G.gx, G.gy + drop, G.gz);
+      poseArm(arm, SH, HD, 1.3);
+      // paume vers le tireur, doigts en haut et un peu vers l'extérieur
+      arm.palm.quaternion.setFromEuler(E1.set(0.12, 0.12, -0.3 + (G.gx - 0.47) * -0.9));
+    } else {
+      HD.set(G.bx, G.by + drop, G.bz);
+      poseArm(arm, SH, HD, 1.3);
+      arm.palm.quaternion.setFromEuler(E1.set(-0.06, -0.12, 0.1));
+      // La lame reste à plat sur la glace : le manche ne bascule que d'avant en arrière. Si la main monte
+      // plus haut que la partie large, la crosse décolle avec elle.
+      const reach = G_STICK.paddle + 0.05;
+      const tall = Math.cos(G_STICK.angle) * reach;
+      const phi = Math.acos(Math.min(1, (G.by - 0.02) / tall));
+      an.stick.rotation.set(-phi, 0, 0);
+      an.stick.position.set(G.bx + Math.sin(G_STICK.angle) * reach, G.by + drop - Math.cos(phi) * tall, G.bz + 0.02 + Math.sin(phi) * tall);
+    }
   }
 }
 
@@ -1004,16 +1079,15 @@ const CREST = {};
 function crestGeometry(goalie) {
   const key = goalie ? 'g' : 's';
   if (!CREST[key]) {
-    const w = 0.29;
+    const w = goalie ? 0.28 : 0.27;
     const geo = new THREE.PlaneGeometry(w, w, 6, 4);
     const P = geo.attributes.position;
-    const rx = goalie ? 0.33 : 0.325;
-    const rz = goalie ? 0.27 : 0.232;
+    const rx = goalie ? 0.322 : 0.27;
+    const rz = (goalie ? 0.322 : 0.27) * (goalie ? 0.86 : 0.8);
     for (let i = 0; i < P.count; i++) {
       const x = P.getX(i);
       const y = P.getY(i);
-      const dy = Math.min(1, Math.abs(y + 0.33 - 0.38) / 0.4);
-      P.setXYZ(i, x, y + 0.33, 0.012 + rz * Math.sqrt(Math.max(0, 1 - (x / rx) ** 2)) * Math.sqrt(1 - dy * dy * 0.5) + 0.004);
+      P.setXYZ(i, x, y + 0.29, rz * Math.sqrt(Math.max(0, 1 - (x / rx) ** 2)) + 0.007);
     }
     geo.computeVertexNormals();
     CREST[key] = geo;
@@ -1128,6 +1202,104 @@ function poseLeg(leg, x, y, z) {
   leg.ankle.rotation.set(shin, 0, 0);
 }
 
+// ---------- équipement ----------
+// Formes construites une seule fois et partagées. Convention : y vers le haut, +z vers l'avant.
+const GEO = {};
+const geo = (key, make) => GEO[key] || (GEO[key] = make());
+/** Volume de révolution d'après un profil [rayon, hauteur], écrasé en profondeur par `flat`. */
+const lathe = (key, pts, flat = 1, seg = 11) =>
+  geo(key, () => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg).scale(1, 1, flat));
+/** Plaque découpée selon un contour (x, y), arrondie sur les bords, centrée en profondeur. */
+function plate(key, pts, depth, bevel = 0.012, smooth = true) {
+  return geo(key, () => {
+    const sh = new THREE.Shape();
+    const v = pts.map(([x, y]) => new THREE.Vector2(x, y));
+    if (smooth) {
+      const c = new THREE.CatmullRomCurve3(v.map((q) => new THREE.Vector3(q.x, q.y, 0)), true, 'catmullrom', 0.35);
+      sh.setFromPoints(c.getPoints(Math.round(pts.length * 1.6)).map((q) => new THREE.Vector2(q.x, q.y)));
+    } else sh.setFromPoints(v);
+    const g = new THREE.ExtrudeGeometry(sh, { depth: depth - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1, steps: 1, curveSegments: 1 });
+    return g.translate(0, 0, -depth / 2 + bevel);
+  });
+}
+/** Boîte aux arêtes adoucies. */
+const soft = (w, h, d, r = 0.015) =>
+  plate(`soft${w},${h},${d},${r}`, [[-w / 2 + r, -h / 2 + r], [w / 2 - r, -h / 2 + r], [w / 2 - r, h / 2 - r], [-w / 2 + r, h / 2 - r]], d, r, false);
+/** Grille de casque : de vrais barreaux, horizontaux et verticaux. */
+function cageGeometry(key, r, wide, y0, y1, rows, cols, tube = 0.0035) {
+  return geo(key, () => {
+    const list = [];
+    const bar = (pts) => list.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 4, tube, 3).toNonIndexed());
+    const at = (a, y) => new THREE.Vector3(Math.sin(a) * r * Math.cos(y * 2.2), y, Math.cos(a) * r * Math.cos(y * 2.2));
+    for (let i = 0; i < rows; i++) {
+      const y = y0 + ((y1 - y0) * i) / (rows - 1);
+      bar([-1, -0.5, 0, 0.5, 1].map((t) => at(t * wide, y)));
+    }
+    for (let i = 0; i < cols; i++) {
+      const a = -wide + (2 * wide * i) / (cols - 1);
+      bar([0, 0.5, 1].map((t) => at(a, y0 + (y1 - y0) * t)));
+    }
+    return joinPositions(list);
+  });
+}
+const GEAR = {
+  // chaussure de patin vue de profil (x = avant), extrudée en largeur
+  boot: () => geo('boot', () => plate('bootP', [[-0.07, -0.06], [0.12, -0.066], [0.172, -0.05], [0.176, -0.02], [0.14, 0.004], [0.078, 0.026], [0.056, 0.075], [0.05, 0.118], [-0.03, 0.118], [-0.072, 0.142], [-0.076, 0.07], [-0.08, 0.0]], 0.116, 0.024).clone().rotateY(-Math.PI / 2)),
+  tongue: () => geo('tongue', () => plate('tongueP', [[0.04, 0.02], [0.088, 0.015], [0.08, 0.08], [0.092, 0.155], [0.05, 0.15]], 0.07, 0.012).clone().rotateY(-Math.PI / 2)),
+  holder: () => geo('holder', () => plate('holderP', [[-0.09, -0.06], [-0.03, -0.06], [-0.02, -0.092], [0.05, -0.092], [0.065, -0.062], [0.135, -0.062], [0.15, -0.1], [-0.095, -0.1]], 0.026, 0.004, false).clone().rotateY(-Math.PI / 2)),
+  runner: () => geo('runner', () => plate('runnerP', [[-0.12, -0.093], [0.16, -0.093], [0.178, -0.082], [0.17, -0.1], [0.14, -0.11], [-0.1, -0.11], [-0.125, -0.103]], 0.007, 0.0015, false).clone().rotateY(-Math.PI / 2)),
+  // tibia : protège-tibia sous le bas, bombé au genou et au mollet
+  shin: () => lathe('shin', [[0.045, -0.34], [0.06, -0.29], [0.082, -0.22], [0.09, -0.14], [0.086, -0.06], [0.1, 0.0], [0.098, 0.045], [0.07, 0.08], [0.005, 0.095]], 1.12),
+  thigh: () => lathe('thigh', [[0.02, -0.3], [0.125, -0.335], [0.138, -0.32], [0.145, -0.22], [0.152, -0.1], [0.15, 0.02], [0.12, 0.09]], 1.08),
+  // maillot ample : large aux épaules, droit, un peu évasé en bas
+  jersey: () => lathe('jersey', [[0.05, -0.02], [0.262, -0.06], [0.272, -0.045], [0.262, 0.05], [0.262, 0.2], [0.275, 0.34], [0.27, 0.43], [0.22, 0.51], [0.14, 0.565], [0.085, 0.585]], 0.8, 16),
+  chest: () => lathe('chest', [[0.05, -0.02], [0.294, -0.06], [0.305, -0.04], [0.3, 0.05], [0.31, 0.2], [0.33, 0.34], [0.325, 0.44], [0.26, 0.53], [0.16, 0.585], [0.09, 0.6]], 0.86, 16),
+  sleeve: (g) => lathe(`sleeve${g}`, [[0.01, -0.33], [0.074 * g, -0.325], [0.084 * g, -0.29], [0.09 * g, -0.15], [0.1 * g, -0.03], [0.09 * g, 0.045], [0.04, 0.09]], 1),
+  cuffS: (g) => lathe(`cuffS${g}`, [[0.01, -0.23], [0.07 * g, -0.235], [0.074 * g, -0.22], [0.078 * g, -0.08], [0.079 * g, 0.03], [0.05, 0.075]], 1),
+  // gant : manchette évasée, puis dos de main en rouleaux
+  gauntlet: () => lathe('gauntlet', [[0.01, -0.315], [0.056, -0.312], [0.066, -0.29], [0.082, -0.2], [0.087, -0.17], [0.03, -0.16]], 1.05, 12),
+  // casque : coque ovale avec arrière descendant
+  shell: () => geo('shell', () => new THREE.SphereGeometry(0.128, 16, 7, 0, Math.PI * 2, 0, Math.PI * 0.54).scale(0.94, 1.02, 1.2)),
+  // jambière de gardien, vue de face : plus large au genou, resserrée à la cheville
+  pad: () => plate('pad', [[-0.1, -0.44], [0.1, -0.44], [0.135, -0.36], [0.142, -0.1], [0.145, 0.12], [0.135, 0.27], [0.08, 0.32], [-0.08, 0.32], [-0.135, 0.27], [-0.145, 0.12], [-0.142, -0.1], [-0.135, -0.36]], 0.1, 0.028),
+  // bouclier : rectangle aux coins ronds
+  blocker: () => plate('blocker', [[-0.1, -0.19], [0, -0.2], [0.1, -0.19], [0.108, 0], [0.1, 0.19], [0, 0.2], [-0.1, 0.19], [-0.108, 0]], 0.05, 0.014),
+  // mitaine vue de face (doigts en haut, pouce vers le corps) : contour, puis creux de la poche
+  mitt: () => plate('mitt', [[-0.09, -0.15], [0.06, -0.16], [0.125, -0.09], [0.15, 0.03], [0.13, 0.15], [0.06, 0.2], [0.0, 0.17], [-0.05, 0.19], [-0.12, 0.13], [-0.14, 0.02], [-0.12, -0.08]], 0.075, 0.022),
+  palm: () => plate('palm', [[-0.05, -0.09], [0.05, -0.09], [0.095, -0.03], [0.1, 0.07], [0.06, 0.13], [-0.01, 0.14], [-0.07, 0.1], [-0.085, 0.01]], 0.02, 0.008),
+};
+
+/** Crosse de gardien : lame, partie large (« paddle ») puis manche fin. Origine au talon, manche vers +y. */
+const G_STICK = { paddle: 0.62, length: 1.3 };
+function makeGoalieStick(trimMat) {
+  const g = new THREE.Group();
+  const add = (gm, m, x, y, z, rz = 0) => {
+    const q = new THREE.Mesh(gm, m);
+    q.position.set(x, y, z);
+    q.rotation.z = rz;
+    g.add(q);
+    return q;
+  };
+  const shell = mat('gstick', 0xf0f2f5);
+  const tape = mat('tape', 0x1a1d24);
+  // le manche part vers la main (côté -x) : la lame, elle, reste à plat vers +x
+  add(plate('gblade', [[-0.03, 0.0], [0.34, 0.0], [0.38, 0.03], [0.37, 0.085], [0.0, 0.1], [-0.05, 0.09]], 0.026, 0.006, false), tape, 0, 0, 0);
+  const a = G_STICK.angle;
+  const along = (d) => [-Math.sin(a) * d, Math.cos(a) * d];
+  const part = (len, from, w, d, m) => {
+    const [x, y] = along(from + len / 2);
+    add(new THREE.BoxGeometry(w, len, d), m, x, y + 0.03, 0, a);
+  };
+  part(G_STICK.paddle, 0, 0.088, 0.024, shell);
+  part(0.14, 0.2, 0.09, 0.026, trimMat);
+  part(0.05, 0.4, 0.09, 0.026, mat('fire', 0xf07a00));
+  part(G_STICK.length - G_STICK.paddle, G_STICK.paddle, 0.032, 0.024, shell);
+  part(0.12, G_STICK.length - 0.1, 0.038, 0.03, tape);
+  mergeStatic(g, { cast: true });
+  return g;
+}
+G_STICK.angle = 0.3; // inclinaison du manche par rapport à la verticale
+
 /**
  * Joueur de hockey (environ 1,75 m) : patins avec lame, bas rayés, culotte, maillot avec épaulières
  * et bandes, gants, casque avec grille, numéro dans le dos. Gardien : jambières, bouclier, mitaine,
@@ -1154,94 +1326,128 @@ function makePlayer({ team, num, goalie, hand = 'R', me = false }) {
   const body = new THREE.Group();
   g.add(body);
 
-  // --- Jambes : hanche → genou → cheville. Position fléchie du patineur, genoux au-dessus des orteils.
+  const piece = (parent, gm, m, x = 0, y = 0, z = 0) => at(parent, new THREE.Mesh(gm, m), x, y, z);
+  const black = mat('black', 0x14171e);
+  const lace = mat('lace', 0xe8ecf0);
+
+  // --- Jambes : hanche → genou → cheville
   const legs = [];
   for (const sx of [-0.13, 0.13]) {
+    const out = Math.sign(sx);
     const hip = new THREE.Group();
     hip.position.set(sx, LEG.hipY, -0.1);
     hip.rotation.order = 'ZXY';
-    // cuisse : la culotte rembourrée, jusqu'au genou
-    at(hip, cyl(0.15, 0.125, 0.33, trim), 0, -0.13, 0);
-    at(hip, ball(0.15, trim), 0, 0.01, 0);
-    at(hip, new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.28, 0.08), white), sx > 0 ? 0.135 : -0.135, -0.13, 0);
+    // culotte : coque rembourrée qui descend jusqu'au genou, bande sur le côté
+    piece(hip, GEAR.thigh(), trim);
+    piece(hip, soft(0.03, 0.27, 0.075), white, out * 0.142, -0.15, 0).rotation.z = out * -0.06;
     const knee = new THREE.Group();
     knee.position.y = -LEG.thigh;
     hip.add(knee);
-    // genou, jambière et bas rayé
-    at(knee, ball(0.095, goalie ? white : jersey), 0, 0.01, 0.015);
-    const sock = at(knee, cyl(0.095, 0.07, 0.34, goalie ? white : jersey), 0, -0.18, 0);
-    sock.scale.z = 1.15;
+    piece(knee, GEAR.shin(), goalie ? white : jersey, 0, 0, 0.012);
     if (!goalie) {
-      for (const [y, m, h] of [[-0.13, white, 0.06], [-0.19, trim, 0.05]]) {
-        const st = at(knee, cyl(0.094, 0.088, h, m), 0, y, 0);
-        st.scale.z = 1.15;
+      // bas rayé, avec la bosse du protège-tibia devant
+      for (const [y0, y1, r, m] of [[-0.105, -0.155, 0.0915, white], [-0.155, -0.19, 0.0905, trim], [-0.19, -0.24, 0.0885, white]]) {
+        piece(knee, lathe(`band${y0}`, [[r - 0.006, y1], [r, y1 + 0.002], [r + 0.001, y0 - 0.002], [r - 0.006, y0]], 1.12), m, 0, 0, 0.012);
       }
+      piece(knee, ball(0.07, jersey, 10, 7).geometry, jersey, 0, 0.0, 0.055).scale.set(1.05, 1.15, 0.75);
     } else {
-      const pad = at(knee, new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.52, 4, 10), white), 0, -0.1, 0.1);
-      pad.scale.set(1, 1, 0.55);
-      for (const y of [0.06, -0.24]) at(knee, new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.045, 0.06), jersey), 0, y, 0.165);
+      // jambière : grande plaque plate face au tireur, rouleaux de genou, bord extérieur relevé, pied couvert
+      const pad = new THREE.Group();
+      pad.position.set(0, -0.02, 0.115);
+      knee.add(pad);
+      piece(pad, GEAR.pad(), white);
+      piece(pad, soft(0.05, 0.66, 0.05, 0.02), jersey, out * 0.118, -0.07, 0.04); // bourrelet extérieur
+      for (const y of [0.02, 0.08, 0.14]) {
+        const roll = piece(pad, geo('roll', () => new THREE.CapsuleGeometry(0.03, 0.18, 2, 6).rotateZ(Math.PI / 2).scale(1, 1, 0.75)), white, -out * 0.012, y, 0.05);
+        roll.position.y = y;
+      }
+      piece(pad, soft(0.2, 0.05, 0.02, 0.008), jersey, -out * 0.02, -0.16, 0.048);
+      piece(pad, soft(0.2, 0.03, 0.02, 0.008), trim, -out * 0.02, -0.215, 0.048);
+      piece(pad, soft(0.2, 0.05, 0.02, 0.008), jersey, -out * 0.02, 0.23, 0.048);
+      const toe = piece(pad, soft(0.2, 0.12, 0.05, 0.02), white, 0, -0.42, 0.045);
+      toe.rotation.x = -0.75;
+      for (const y of [-0.28, -0.05]) piece(knee, soft(0.21, 0.03, 0.2, 0.008), black, 0, y, 0.0); // sangles derrière la jambe
     }
     const ankle = new THREE.Group();
     ankle.position.y = -LEG.shin;
     knee.add(ankle);
-    // patin : tige, chaussure, coque, porte-lame et lame
-    at(ankle, cyl(0.07, 0.065, 0.15, dark), 0, 0.03, -0.02);
-    const boot = at(ankle, new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.17, 4, 8), dark), 0, -0.035, 0.05);
-    boot.rotation.x = Math.PI / 2;
-    at(ankle, ball(0.055, steel), 0, -0.035, 0.145).scale.set(1, 0.8, 0.8);
-    at(ankle, new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.035, 0.25), white), 0, -0.08, 0.045);
-    at(ankle, new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.022, 0.3), steel), 0, -0.1, 0.045);
+    // patin : coque montante, languette, lacets, embout, porte-lame à deux piliers, lame
+    piece(ankle, GEAR.boot(), mat('boot', 0x4b5464));
+    for (const k of [-1, 1]) piece(ankle, soft(0.006, 0.026, 0.12, 0.002), goalie ? jersey : trim, 0.059 * k, -0.02, 0.01).rotation.x = -0.25; // liseré
+    piece(ankle, GEAR.tongue(), goalie ? white : mat('tongue', 0x3a4150));
+    for (const [y, z] of [[0.022, 0.1], [0.045, 0.091], [0.068, 0.086], [0.091, 0.087]]) piece(ankle, soft(0.074, 0.008, 0.014, 0.003), lace, 0, y, z);
+    piece(ankle, ball(0.047, black, 10, 7).geometry, mat('cap', 0x7c8797), 0, -0.03, 0.128).scale.set(1.24, 0.78, 1.08);
+    piece(ankle, GEAR.holder(), white);
+    piece(ankle, GEAR.runner(), steel);
     body.add(hip);
-    const leg = { hip, knee, ankle, side: Math.sign(sx) };
-    poseLeg(leg, sx * 1.35, 0, 0.02);
+    const leg = { hip, knee, ankle, side: out };
+    poseLeg(leg, sx * (goalie ? 2.3 : 1.35), 0, 0.02);
     legs.push(leg);
   }
 
-  // --- Haut du corps : buste penché en avant, tête relevée (le regard vers le jeu).
-  const tilt = goalie ? 0.4 : 0.55;
+  // --- Haut du corps : buste penché en avant, tête relevée (le regard vers le jeu)
+  const tilt = goalie ? 0.42 : 0.55;
   const upper = new THREE.Group();
   upper.position.set(0, LEG.hipY + 0.03, -0.1);
   upper.rotation.x = tilt;
-  const pelvis = at(upper, ball(0.2, trim, 14, 10), 0, 0, 0);
-  pelvis.scale.set(1.25, 0.8, 1);
-  const torso = at(upper, new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.26, 5, 16), jersey), 0, 0.3, 0);
-  torso.scale.set(1.25, 1, goalie ? 1.15 : 0.95);
-  const chest = at(upper, ball(0.23, jersey, 16, 10), 0, 0.42, 0.01);
-  chest.scale.set(1.35, 0.8, goalie ? 1.1 : 0.92);
-  // bas du maillot : il flotte un peu, avec ses bandes
-  for (const [y, r, h, m] of [[0.1, 0.225, 0.13, jersey], [0.075, 0.232, 0.05, white], [0.03, 0.236, 0.03, trim]]) {
-    const ring = at(upper, cyl(r, r + 0.012, h, m, 18), 0, y, 0);
-    ring.scale.set(1.16, 1, 0.95);
+  piece(upper, ball(0.19, trim, 14, 10).geometry, trim, 0, -0.02, 0).scale.set(1.28, 0.8, 1.05);
+  const fat = goalie ? 1.12 : 1;
+  const depth = goalie ? 0.86 : 0.8;
+  piece(upper, goalie ? GEAR.chest() : GEAR.jersey(), jersey);
+  // bandes du bas du maillot
+  const R0 = goalie ? 0.304 : 0.27;
+  for (const [y0, y1, m] of [[0.055, 0.02, white], [0.02, -0.005, trim], [-0.005, -0.04, white]]) {
+    piece(upper, lathe(`hem${y0}${goalie}`, [[R0 - 0.01, y1], [R0 + 0.003, y1 + 0.002], [R0 + 0.002, y0 - 0.002], [R0 - 0.012, y0]], depth, 16), m);
   }
-  for (const sx of [-1, 1]) at(upper, ball(0.125, jersey, 12, 9), 0.275 * sx, 0.5, 0).scale.set(1.15, 0.9, 1.05);
+  // épaulières sous le tissu, col
+  for (const sx of [-1, 1]) piece(upper, ball(0.105 * fat, jersey, 12, 8).geometry, jersey, 0.235 * sx * fat, 0.475, 0).scale.set(1.25, 0.72, 1.12);
+  piece(upper, lathe('collar', [[0.1, 0.55], [0.106, 0.575], [0.094, 0.605], [0.08, 0.6]], 0.95), white);
 
-  // --- Tête : casque et grille, ou masque de gardien
+  // --- Tête
   const headG = new THREE.Group();
-  headG.position.set(0, 0.62, 0.02);
-  headG.rotation.x = -tilt + 0.08;
+  headG.position.set(0, 0.6, 0.02);
+  headG.rotation.x = -tilt + 0.06;
   upper.add(headG);
-  at(headG, cyl(0.065, 0.08, 0.12, trim), 0, 0, 0);
-  at(headG, ball(0.108, skin, 14, 10), 0, 0.13, 0.015).scale.y = 1.12;
+  piece(headG, lathe('neck', [[0.07, -0.06], [0.06, 0.03], [0.055, 0.08]], 1), skin);
   if (goalie) {
-    at(headG, ball(0.145, white, 16, 12), 0, 0.14, 0.01).scale.set(0.95, 1.12, 1.08);
-    const grid = new THREE.Mesh(new THREE.SphereGeometry(0.15, 9, 7, Math.PI / 2 - 0.8, 1.6, 0.95, 0.95), GRID.goalie || (GRID.goalie = new THREE.MeshBasicMaterial({ color: 0x1b1f27, wireframe: true })));
-    grid.scale.set(0.95, 1.12, 1.08);
-    at(headG, grid, 0, 0.14, 0.012);
+    // masque : coque avec menton avancé, ouverture sombre et barreaux, protège-gorge
+    piece(headG, ball(0.128, white, 18, 12).geometry, white, 0, 0.145, -0.005).scale.set(0.95, 1.1, 1.12);
+    piece(headG, ball(0.085, white, 14, 9).geometry, white, 0, 0.055, 0.055).scale.set(1.05, 0.75, 1.05); // menton
+    piece(headG, geo('mcap', () => new THREE.SphereGeometry(0.13, 18, 6, 0, Math.PI * 2, 0, Math.PI * 0.27)), jersey, 0, 0.145, -0.005).scale.set(0.95, 1.1, 1.12); // calotte peinte
+    piece(headG, plate('eyes', [[-0.075, 0.03], [0, 0.045], [0.075, 0.03], [0.07, -0.035], [0.035, -0.06], [-0.035, -0.06], [-0.07, -0.035]], 0.03, 0.008), black, 0, 0.15, 0.125);
+    piece(headG, cageGeometry('gcage', 0.152, 0.52, -0.055, 0.045, 5, 6, 0.0032), steel, 0, 0.15, 0.002);
+    piece(headG, soft(0.12, 0.075, 0.012, 0.005), mat('clear', 0xb9cad8), 0, -0.035, 0.085).rotation.x = 0.25;
   } else {
     const hm = team ? mat('helmT', 0x0b2545) : mat('helmO', 0x16181f);
-    const helmet = at(headG, new THREE.Mesh(new THREE.SphereGeometry(0.135, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), hm), 0, 0.15, 0);
-    helmet.scale.set(0.95, 1, 1.18);
-    for (const sx of [-1, 1]) at(headG, new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.12, 0.11), hm), 0.108 * sx, 0.11, -0.02); // protège-oreilles
-    at(headG, new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.11, 0.08), hm), 0, 0.11, -0.095); // nuque
-    const grid = new THREE.Mesh(new THREE.SphereGeometry(0.142, 9, 6, Math.PI / 2 - 0.75, 1.5, 1.25, 0.95), GRID.skater || (GRID.skater = new THREE.MeshBasicMaterial({ color: 0xd4dae1, wireframe: true })));
-    at(headG, grid, 0, 0.14, 0.012);
+    const hm2 = team ? mat('helmT2', 0x1a3d73) : mat('helmO2', 0x333843);
+    piece(headG, ball(0.1, skin, 14, 10).geometry, skin, 0, 0.12, 0.012).scale.set(0.95, 1.15, 1);
+    piece(headG, GEAR.shell(), hm, 0, 0.15, -0.008);
+    // arête, aérations, protège-oreilles et nuque
+    piece(headG, geo('ridge', () => new THREE.TorusGeometry(0.139, 0.013, 5, 14, Math.PI * 0.78).rotateY(Math.PI / 2).rotateX(0.35)), hm2, 0, 0.147, -0.006).scale.set(1.6, 0.94, 1.08);
+    for (const sx of [-1, 1]) {
+      piece(headG, plate('ear', [[-0.05, 0.05], [0.055, 0.05], [0.05, -0.02], [0.015, -0.075], [-0.03, -0.07], [-0.055, -0.02]], 0.024, 0.008).clone().rotateY(Math.PI / 2), hm, 0.112 * sx, 0.115, -0.018);
+      piece(headG, ball(0.02, black, 8, 6).geometry, black, 0.122 * sx, 0.105, -0.012).scale.x = 0.5;
+      for (const z of [-0.055, 0.005]) piece(headG, soft(0.012, 0.012, 0.036, 0.004), black, 0.06 * sx, 0.255, z).rotation.z = -0.5 * sx;
+      piece(headG, soft(0.006, 0.09, 0.012, 0.002), black, 0.078 * sx, 0.045, 0.05).rotation.z = 0.35 * sx; // mentonnière
+    }
+    piece(headG, soft(0.19, 0.1, 0.05, 0.018), hm, 0, 0.105, -0.115);
+    // grille : vrais barreaux et coque de menton
+    piece(headG, cageGeometry('cage', 0.158, 0.78, -0.075, 0.045, 6, 7, 0.0028), steel, 0, 0.125, -0.012);
+    piece(headG, ball(0.045, white, 10, 7).geometry, white, 0, 0.026, 0.08).scale.set(0.8, 0.42, 0.65);
+    for (const sx of [-1, 1]) {
+      piece(headG, ball(0.015, white, 8, 6).geometry, white, 0.036 * sx, 0.13, 0.1).scale.set(1.2, 0.8, 0.6);
+      piece(headG, ball(0.0085, black, 7, 5).geometry, black, 0.035 * sx, 0.13, 0.109).scale.z = 0.5;
+      piece(headG, soft(0.034, 0.006, 0.008, 0.002), mat('brow', 0x4a3220), 0.037 * sx, 0.152, 0.104).rotation.z = 0.12 * sx;
+    }
+    piece(headG, ball(0.014, skin, 7, 5).geometry, skin, 0, 0.105, 0.112).scale.set(0.9, 1.2, 0.9);
+    piece(headG, soft(0.04, 0.006, 0.006, 0.002), mat('lip', 0xa8604e), 0, 0.072, 0.104);
   }
 
   // Numéro dans le dos (ou une bande pour ton joueur)
-  const back = num != null && num !== 'TOI' ? new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.3), backNumber(num)) : new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.06, 0.02), white);
+  const back = num != null && num !== 'TOI' ? new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.3), backNumber(num)) : new THREE.Mesh(soft(0.32, 0.055, 0.014, 0.005), white);
   back.rotation.y = Math.PI;
-  back.rotation.x = -0.06;
-  at(upper, back, 0, 0.34, goalie ? -0.262 : -0.222);
+  back.rotation.x = -0.04;
+  at(upper, back, 0, 0.3, goalie ? -0.288 : -0.228);
 
   // Écusson du club sur la poitrine (équipe bleue)
   let crest = null;
@@ -1250,8 +1456,7 @@ function makePlayer({ team, num, goalie, hand = 'R', me = false }) {
     upper.add(crest);
   }
 
-  // --- Bras : bras et avant-bras articulés ; les mains tiennent la crosse, qui suit le palet.
-  // Tout est construit pour un droitier ; un gaucher est le miroir (le numéro, lui, reste lisible).
+  // --- Bras et mains. Construit pour un droitier ; un gaucher est le miroir (le numéro reste lisible).
   const rig = new THREE.Group();
   const side = hand === 'L' ? -1 : 1;
   rig.scale.x = side;
@@ -1261,23 +1466,50 @@ function makePlayer({ team, num, goalie, hand = 'R', me = false }) {
   if (crest) crest.scale.x = side;
   const arms = [1, -1].map((sx) => {
     const up = new THREE.Group();
-    at(up, cyl(0.088, 0.076, ARM.up, jersey), 0, -ARM.up / 2, 0);
-    at(up, ball(0.085, jersey), 0, -ARM.up, 0); // coudière
+    piece(up, GEAR.sleeve(fat), jersey);
+    piece(up, lathe(`armband${fat}`, [[0.083 * fat, -0.235], [0.092 * fat, -0.233], [0.0945 * fat, -0.19], [0.084 * fat, -0.188]], 1), white);
     const fore = new THREE.Group();
-    at(fore, cyl(0.076, 0.062, ARM.fore * 0.6, jersey), 0, -ARM.fore * 0.3, 0);
-    at(fore, cyl(0.079, 0.074, 0.05, white), 0, -ARM.fore * 0.32, 0);
-    at(fore, cyl(0.068, 0.088, ARM.fore * 0.42, goalie ? white : trim), 0, -ARM.fore * 0.72, 0); // manchette du gant
-    at(fore, ball(0.075, goalie ? white : dark), 0, -ARM.fore, 0).scale.set(1, 1.15, 1);
-    if (goalie && sx < 0) at(fore, new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.36, 0.05), white), 0, -ARM.fore * 0.8, 0.09); // bouclier
-    if (goalie && sx > 0) {
-      at(fore, ball(0.16, white, 12, 9), 0.04, -ARM.fore, 0.04).scale.set(1, 1.1, 0.55);
-      at(fore, new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.022, 5, 12), jersey), 0.04, -ARM.fore, 0.1);
+    piece(fore, GEAR.cuffS(fat), jersey);
+    piece(fore, lathe(`cuffband${fat}`, [[0.07 * fat, -0.2], [0.0775 * fat, -0.198], [0.08 * fat, -0.15], [0.07 * fat, -0.148]], 1), white);
+    const palm = new THREE.Group(); // la main : gant, bouclier ou mitaine
+    if (!goalie) {
+      piece(fore, GEAR.gauntlet(), trim);
+      // gant refermé sur le manche : dos en trois rouleaux, doigts en deux phalanges, pouce
+      const roll = geo('groll', () => new THREE.CapsuleGeometry(0.021, 0.05, 1, 6).rotateZ(Math.PI / 2));
+      const finger = geo('gfinger', () => new THREE.CapsuleGeometry(0.0145, 0.026, 1, 5));
+      piece(palm, soft(0.1, 0.085, 0.05, 0.018), trim, 0, 0.012, -0.02);
+      for (const y of [0.045, 0.012, -0.02]) piece(palm, roll, y === 0.012 ? white : trim, 0, y, -0.045);
+      for (let f = 0; f < 4; f++) {
+        const x = -0.037 + f * 0.025;
+        piece(palm, finger, trim, x, -0.045, -0.018).rotation.x = 0.5;
+        piece(palm, finger, black, x, -0.05, 0.02).rotation.x = -1.0;
+      }
+      const thumb = piece(palm, finger, trim, sx * -0.055, -0.005, 0.018);
+      thumb.scale.set(1.25, 1.2, 1.25);
+      thumb.rotation.set(-0.9, 0, 0.35 * sx);
+    } else if (sx < 0) {
+      // main de la crosse : gant fermé, bouclier fixé sur le dos de la main, face au tireur
+      piece(palm, soft(0.09, 0.1, 0.075, 0.02), black);
+      piece(palm, GEAR.blocker(), white, -0.02, 0.035, 0.07);
+      piece(palm, soft(0.15, 0.05, 0.012, 0.005), jersey, -0.02, 0.13, 0.095);
+      piece(palm, soft(0.15, 0.025, 0.012, 0.005), trim, -0.02, 0.085, 0.095);
+      piece(palm, soft(0.15, 0.05, 0.012, 0.005), jersey, -0.02, -0.07, 0.095);
+      piece(fore, lathe('bcuff', [[0.075, -0.3], [0.09, -0.27], [0.095, -0.14], [0.08, -0.13]], 1), white);
+    } else {
+      // mitaine : manchette, paume creuse, poche en filet entre le pouce et les doigts
+      piece(palm, GEAR.mitt(), white);
+      piece(palm, GEAR.palm(), mat('leather', 0x23272f), 0.005, 0.01, 0.036);
+      piece(palm, geo('pocket', () => new THREE.TorusGeometry(0.072, 0.013, 5, 14, Math.PI * 1.15).rotateZ(-0.25)), jersey, 0.02, 0.075, 0.038);
+      for (const r of [-0.4, 0, 0.4]) piece(palm, soft(0.006, 0.12, 0.006, 0.002), lace, 0.02 + r * 0.09, 0.1, 0.048).rotation.z = r * 0.7;
+      for (const y of [0.075, 0.115]) piece(palm, soft(0.1, 0.006, 0.006, 0.002), lace, 0.02, y, 0.05);
+      piece(palm, soft(0.19, 0.11, 0.07, 0.02), white, -0.01, -0.185, -0.012); // manchette
+      piece(palm, soft(0.17, 0.03, 0.012, 0.005), jersey, -0.01, -0.185, 0.026);
     }
-    for (const q of [up, fore]) {
-      mergeStatic(q, { cast: false });
+    for (const q of [up, fore, palm]) {
+      mergeStatic(q, { cast: goalie && q === palm });
       rig.add(q);
     }
-    return { up, fore, sx };
+    return { up, fore, palm, sx };
   });
 
   // Une pièce par membre (plus la crosse) : léger, et tout reste articulé.
@@ -1286,7 +1518,7 @@ function makePlayer({ team, num, goalie, hand = 'R', me = false }) {
     for (const part of [leg.ankle, leg.knee, leg.hip]) mergeStatic(part, { cast: part !== leg.ankle });
   }
   mergeStatic(upper, { cast: true });
-  const stick = makeStick({ hand: 'R', goalie });
+  const stick = goalie ? makeGoalieStick(jersey) : makeStick({ hand: 'R' });
   rig.add(stick);
   if (goalie) g.scale.set(1.12, 1.04, 1.12);
 
@@ -1338,8 +1570,7 @@ function animateTo(mesh, x, z, motion = null) {
       an.body.rotation.set(-0.05, 0, 0);
       an.body.position.x = 0;
       an.body.position.y += (-0.32 - an.body.position.y) * f;
-      poseUpper(an);
-      an.stick.position.y -= an.body.position.y;
+      poseUpper(an, dt, motion);
     } else {
       const f = 1 - Math.exp(-dt * 9);
       const px = an.vx ?? vx;
@@ -1366,17 +1597,17 @@ function animateTo(mesh, x, z, motion = null) {
       // Cadence : départ en petites foulées rapides, puis longues foulées quand la vitesse est prise.
       an.phase += dt * (0.75 + 0.11 * v + 0.05 * Math.max(0, an.along)) * (0.15 + 0.85 * an.push);
       const sway = Math.cos((an.phase - 0.12) * Math.PI * 2) * s; // le poids passe d'une jambe à l'autre
-      const drop = 0.035 * k + 0.02 * s + an.pose.knees + 0.05 * Math.abs(lean);
+      const drop = (an.goalie ? 0.05 : 0) + 0.035 * k + 0.02 * s + an.pose.knees + 0.05 * Math.abs(lean);
       const cross = Math.max(0, Math.min(1, (Math.abs(lean) - 0.16) * 4)) * (1 - an.backw);
       for (let i = 0; i < 2; i++) {
         const leg = an.legs[i];
         const u = an.phase + i * 0.5;
-        const amp = s * (1 - 0.65 * an.backw);
+        const amp = an.goalie ? 0 : s * (1 - 0.65 * an.backw);
         const glide = 0.5 + 0.5 * Math.cos(2 * Math.PI * (u - 0.1));
         let gx = loop(GAIT.x, u);
         // virage appuyé : la jambe extérieure croise devant l'autre (pas croisés)
         if (leg.side * lean < 0) gx -= 0.3 * cross * glide;
-        const px0 = leg.side * (0.17 + 0.03 * k);
+        const px0 = leg.side * (an.goalie ? 0.3 + (motion && motion.keeper && motion.keeper.five ? 0.05 : 0) : 0.17 + 0.03 * k);
         const pz0 = 0.03 + leg.side * 0.05 * (1 - k);
         const zf = loop(GAIT.z, u);
         const tz = zf + (0.06 + 0.1 * Math.sin(2 * Math.PI * u) - zf) * an.backw;
@@ -1401,7 +1632,7 @@ function animateTo(mesh, x, z, motion = null) {
       const sx = P.dx;
       P.swing += 0.16 * sway * free * an.side;
       P.dx += 0.05 * sway * free * an.side;
-      poseUpper(an);
+      poseUpper(an, dt, motion);
       [P.twist, P.side, P.bend] = keep;
       P.swing = sw;
       P.dx = sx;

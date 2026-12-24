@@ -1235,7 +1235,25 @@ function motionOf(a, st, yaw) {
     const t = m.t - a.strike.t;
     if (t < 0.7) m.strike = { ...a.strike, t, aim: a.strike.aim * side };
   }
-  if (a.goalie) return m;
+  if (a.goalie) {
+    // Ce que montre le gardien est ce que le jeu calcule : mitaine et bouclier hauts ou bas, jambières écartées.
+    const g = a.style || {};
+    m.keeper = { gloveHigh: !!g.gloveHigh, blockerHigh: !!g.blockerHigh, five: !!g.five, save: null };
+    const c = Math.cos(yaw);
+    const n = Math.sin(yaw);
+    const local = (x, z) => [((x - a.x) * c - (z - a.z) * n) * side, (x - a.x) * n + (z - a.z) * c];
+    if (p.owner === a && p.y > 0.3) m.keeper.save = { x: local(p.x, p.z)[0], y: p.y };
+    else if (!p.owner && p.shot) {
+      const [lx, lz] = local(p.x, p.z);
+      const vl = p.vx * n + p.vz * c; // vitesse vers lui (négative quand le palet approche)
+      const tt = vl < -4 ? (lz - 0.4) / -vl : -1;
+      if (tt > 0 && tt < 0.32) {
+        const lat = (p.vx * c - p.vz * n) * side;
+        m.keeper.save = { x: lx + lat * tt, y: Math.max(0.05, p.y + p.vy * tt - 4.9 * tt * tt) };
+      }
+    }
+    return m;
+  }
   const dx = p.x - a.x;
   const dz = p.z - a.z;
   const d = Math.hypot(dx, dz);

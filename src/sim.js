@@ -671,13 +671,21 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     const push = level.goalie * (a.team ? 0.6 : 1) * 10;
     a.vx += clamp(want - a.vx, -push * dt, push * dt);
     a.x = clamp(a.x + a.vx * dt, -0.85, 0.85);
-    a.face = angleTo(a, p);
+    // Il reste face au jeu : il suit le palet du regard et des épaules, mais ne se retourne pas quand le
+    // palet est tout près, en train d'arriver sur lui ou déjà dans sa mitaine.
+    if (p.owner !== a && !p.shot && dist(a, p) > 1.6) {
+      const out = a.team ? 0 : Math.PI;
+      const want = clamp(wrap(angleTo(a, p) - out), -1.15, 1.15);
+      const now = wrap(a.face - out);
+      a.face = wrap(out + now + (want - now) * (1 - Math.exp(-dt * 10)));
+    }
     // Le palet est tout près : le gardien se met en papillon (tout le bas fermé, les coins hauts ouverts).
     // Posture : en papillon quand le palet est tout près ; elle ne change pas pendant un tir.
     // Nouvelle possession : le gardien se replace, avec un style tiré au hasard.
     if (p.owner && p.owner !== a.lastOwner) {
       a.lastOwner = p.owner;
       a.style = rollGoalieStyle(rand);
+      a.style.glove = a.team ? 1 : -1; // il attrape toujours de la main gauche, comme on le voit à l'écran
     }
     if (!(p.shot && !p.owner)) {
       const close = Math.hypot(p.x, netZ - p.z);
