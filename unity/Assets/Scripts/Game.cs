@@ -614,10 +614,11 @@ public class Game : MonoBehaviour
             float wide = tall ? 1.35f : 2.7f; // la cage occupe les deux tiers de la largeur sur un téléphone tenu droit
             if (state != State.Aim)
             {
-                // le tir est parti : la caméra file du côté visé (ou au-dessus, entre les jambes) pour voir le palet passer le gardien et finir au filet
-                float side = shotHole == 4 ? 0 : Mathf.Sign(Holes[shotHole].x);
-                at = goal + (side == 0 ? new Vector3(0, 1.9f, -2) : new Vector3(side * 1.2f, 1.1f, -3.2f));
-                look = goal + new Vector3(side * 0.35f, -0.1f, 0.2f);
+                // le tir est parti : la caméra file du côté visé pour voir le palet passer le gardien et finir au filet
+                bool legs = shotHole == 4; // entre les jambes : de plus en côté, sinon le gardien cache le palet derrière lui
+                float side = Mathf.Sign(legs ? pos.x : Holes[shotHole].x);
+                at = goal + (legs ? new Vector3(side * 1.9f, 1.35f, -2.2f) : new Vector3(side * 1.2f, 1.1f, -3.2f));
+                look = goal + (legs ? new Vector3(0, -0.4f, -0.2f) : new Vector3(side * 0.35f, -0.1f, 0.2f));
                 k = struck ? 4 : 0;
                 wide = tall ? 1 : 2.2f;
             }

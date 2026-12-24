@@ -260,12 +260,12 @@ public static class HockeyBuild
         if (what.Contains("croise"))
             foreach (int k in new[] { 1, -1 })
             {
-                // un tour complet de pas croisés, de face et de dos
-                g.Play(0);
-                Run(150, new Vector2(k * 0.8f, 0.6f));
+                // 1 : au menu, il tourne en rond ; -1 : en jeu, un seul coup de pouce à gauche
+                if (k > 0) { g.Demo(); Run(200, Vector2.zero); }
+                else { g.Play(0); Run(60, new Vector2(0, 1)); Run(12, new Vector2(-1, 0.6f)); }
                 for (int i = 0; i < 6; i++)
                 {
-                    Run(8, new Vector2(k * 0.8f, 0.6f));
+                    Run(k > 0 ? 8 : 9, new Vector2(-0.4f, 1));
                     Close($"x{k}-face{i}", "Joueur", new Vector3(0.5f, 1.1f, 3.6f), 0.7f, 36, 300, 380);
                     Close($"x{k}-dos{i}", "Joueur", new Vector3(0, 1.4f, -3.6f), 0.7f, 36, 300, 380);
                 }

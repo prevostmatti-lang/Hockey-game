@@ -9,7 +9,7 @@ public class Skater : Rig
     public float speed, turn, load; // vitesse (m/s), virage (-1..1), armé du tir (0..1)
     float phase, swing, lift, twist, sway, leanSide, strikeT = 9, strikeAim, dribble;
     bool strikeHigh;
-    float cross; // 0 : foulée droite, 1 : pas croisés
+    float cross, until; // 0 : foulée droite, 1 : pas croisés ; moment du cycle où le croisé en cours est fini
     int inside; // côté intérieur du virage
 
     // Croisé : trajet des deux patins sur un cycle, { x vers l'intérieur du virage, z, hauteur }. Expliqué et copié de src/gait.js.
@@ -82,7 +82,7 @@ public class Skater : Rig
     public void Pose(float dt)
     {
         float go = Mathf.Clamp01(speed / 5);
-        phase += dt * (0.35f + 0.13f * speed) * (speed > 0.4f ? 1 : 0);
+        phase += dt * (0.35f + 0.13f * speed) * (1 + 0.25f * cross) * (speed > 0.4f ? 1 : 0);
         dribble += dt * (3 + speed * 0.5f);
         strikeT += dt;
 
@@ -106,9 +106,14 @@ public class Skater : Rig
         twist = Follow(twist, wTwist, 14, dt);
         leanSide = Follow(leanSide, turn, 5, dt);
 
-        // croisés : virage appuyé et lancé ; on garde le côté choisi jusqu'à la fin du croisé
-        if (cross <= 0) inside = leanSide < 0 ? -1 : 1;
-        cross = Mathf.MoveTowards(cross, speed > 3 && leanSide * inside > (cross > 0 ? 0.15f : 0.25f) ? 1 : 0, dt * 4);
+        // croisés : virage appuyé et lancé ; un croisé commencé va au bout, même si le virage est bref
+        if (cross <= 0)
+        {
+            inside = leanSide < 0 ? -1 : 1;
+            until = Mathf.Abs(leanSide) > 0.25f ? phase + 0.9f : 0;
+        }
+        bool crossing = speed > 3 && (phase < until ? leanSide * inside > -0.15f : cross > 0 && leanSide * inside > 0.15f);
+        cross = Mathf.MoveTowards(cross, crossing ? 1 : 0, dt * 6);
         float look = leanSide * cross; // la tête et les épaules tournent dans le virage
 
         // jambes : une pousse vers l'extérieur et l'arrière pendant que l'autre glisse sous le corps

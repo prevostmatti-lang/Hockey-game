@@ -1772,10 +1772,14 @@ function animateTo(mesh, x, z, motion = null) {
       an.backw = (an.backw || 0) + ((fore < -0.4 ? 1 : 0) - (an.backw || 0)) * (1 - Math.exp(-dt * 6));
       // Cadence : départ en petites foulées rapides, puis longues foulées quand la vitesse est prise.
       an.phase += dt * (0.75 + 0.11 * v + 0.05 * Math.max(0, an.along)) * (0.15 + 0.85 * an.push);
-      // Croisés : virage appuyé, en avant et en poussant. On garde le côté choisi jusqu'à la fin du croisé.
-      if (!an.cross) an.inside = Math.sign(lean);
-      const crossing = !an.goalie && an.backw < 0.1 && k > 0.6 && an.push > 0.5 && lean * an.inside > (an.cross ? 0.07 : 0.12);
-      an.cross = Math.max(0, Math.min(1, (an.cross || 0) + (crossing ? dt : -dt) * 4));
+      // Croisés : virage appuyé, en avant et en poussant. Un croisé commencé va au bout, même si le virage est bref.
+      if (!an.cross) {
+        an.inside = Math.sign(lean);
+        an.until = Math.abs(lean) > 0.12 ? an.phase + 0.9 : 0;
+      }
+      const able = !an.goalie && an.backw < 0.1 && k > 0.6 && an.push > 0.5;
+      const crossing = able && (an.phase < an.until ? lean * an.inside > -0.07 : an.cross > 0 && lean * an.inside > 0.07);
+      an.cross = Math.max(0, Math.min(1, (an.cross || 0) + (crossing ? dt : -dt) * 6));
       const cross = an.cross * s;
       const sway = Math.cos((an.phase - 0.12) * Math.PI * 2) * s * (1 - cross); // le poids passe d'une jambe à l'autre
       const drop = (an.goalie ? 0.13 : 0) + 0.035 * k + 0.02 * s + an.pose.knees + 0.05 * Math.abs(lean);
