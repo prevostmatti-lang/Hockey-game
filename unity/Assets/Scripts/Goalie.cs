@@ -121,7 +121,7 @@ public class Goalie : Rig
             float t = MeshKit.Tight(v), y = Mathf.Lerp(-0.165f, 0.235f, t), e = MeshKit.End(t, 12);
             var r = MeshKit.Round(u, 0.108f * e, 0.019f, 7);
             return new Vector3(r.x, y, r.y + 0.07f - 0.05f * Mathf.Pow(Mathf.Max(0, (y - 0.08f) / 0.155f), 2));
-        }, (_, _) => C.White, (p, n) => n.z < -0.3f ? Plain : Sheet(342, 6, 260, 480, Mathf.Clamp01(p.x / 0.216f + 0.5f), Mathf.InverseLerp(-0.165f, 0.235f, p.y)));
+        }, (_, _) => C.White, (p, n) => n.z < -0.3f ? Plain : Sheet(342, 6, 260, 480, Mathf.Clamp01(0.5f - p.x / 0.216f), Mathf.InverseLerp(-0.165f, 0.235f, p.y)));
         var t = Part(g, "Bouclier", gear);
         var k = new MeshKit();
         k.Ball(new Vector3(0, -0.01f, 0.01f), new Vector3(0.052f, 0.056f, 0.05f), C.White);
@@ -131,24 +131,54 @@ public class Goalie : Rig
         return t;
     }
 
-    /// Mitaine ouverte face au tireur : poche creuse, panier lacé en haut, manchette. Origine dans la main, +y vers les doigts, +z face au tireur.
+    /// Contour de la mitaine (x vers le pouce, y vers les doigts), le même que dans tools/unity_art/gear.py.
+    static readonly Vector2[] MittEdge =
+    {
+        new(0.080f, -0.105f), new(0.128f, -0.045f), new(0.152f, 0.035f), new(0.150f, 0.105f), new(0.128f, 0.150f), new(0.118f, 0.205f), new(0.060f, 0.248f),
+        new(-0.030f, 0.240f), new(-0.110f, 0.200f), new(-0.158f, 0.125f), new(-0.170f, 0.035f), new(-0.145f, -0.050f), new(-0.085f, -0.105f),
+    };
+    static readonly Vector2 PocketAt = new(0.045f, 0.165f);
+
+    static Vector2 MittRim(float u)
+    {
+        int n = MittEdge.Length;
+        float x = Mathf.Repeat(u, 1) * n, q = x - Mathf.Floor(x);
+        int i = (int)x;
+        Vector2 a = MittEdge[(i + n - 1) % n], b = MittEdge[i % n], c = MittEdge[(i + 1) % n], d = MittEdge[(i + 2) % n];
+        return 0.5f * (2 * b + (c - a) * q + (2 * a - 5 * b + 4 * c - d) * (q * q) + (3 * b - a - 3 * c + d) * (q * q * q));
+    }
+
+    /// Mitaine ouverte face au tireur : paume presque plate, doigts et pouce rembourrés qui se referment un peu,
+    /// panier lacé entre le pouce et l'index, manchette. Origine dans la main, +y vers les doigts, +z face au tireur.
     Transform Mitt(Material gear, C main)
     {
         var g = new MeshKit();
-        float[] rr = { 0, 0.3f, 0.6f, 0.8f, 0.93f, 1, 0.99f, 0.86f, 0.55f, 0 }, zz = { -0.052f, -0.047f, -0.026f, 0.004f, 0.036f, 0.026f, -0.012f, -0.062f, -0.09f, -0.098f };
-        Vector2 Prof(float v) { float x = v * 9; int i = Mathf.Min(8, (int)x); float q = Mathf.SmoothStep(0, 1, x - i) * 0.35f + (x - i) * 0.65f; return new Vector2(Mathf.Lerp(rr[i], rr[i + 1], q), Mathf.Lerp(zz[i], zz[i + 1], q)); }
-        g.Surf(30, 27, (u, v) =>
+        var mid = new Vector2(0, 0.06f);
+        // creux de la paume : doux partout, plus profond dans le panier ; les bords remontent, sauf au poignet
+        float Palm(Vector2 p, float s)
         {
-            var p = Prof(v);
-            float a = u * Mathf.PI * 2, c = Mathf.Cos(a), s = Mathf.Sin(a);
-            float w = 0.158f + 0.012f * s, h = s > 0 ? 0.185f : 0.15f; // plus haute que large, doigts en haut
-            float nib = 1 + 0.07f * Mathf.Exp(-Mathf.Pow((a - 0.95f) / 0.28f, 2)); // pouce, côté corps
-            return new Vector3(c * w * p.x * nib, 0.05f + s * h * p.x * nib, p.y);
-        }, (_, _) => C.White, (p, n) => n.z < -0.05f ? Plain : Sheet(342, 506, 470, 480, Mathf.Clamp01(p.x / 0.35f + 0.5f), Mathf.InverseLerp(-0.115f, 0.245f, p.y)));
+            float lift = Mathf.Lerp(0.012f, 0.05f, Mathf.InverseLerp(-0.09f, 0.03f, p.y)) * Mathf.Lerp(1, 0.55f, Mathf.Exp(-(p - new Vector2(0.09f, 0.22f)).sqrMagnitude / 0.004f));
+            return lift * s * s * s - 0.034f * Mathf.Exp(-(p - PocketAt).sqrMagnitude / 0.0032f) * (1 - s * s * s * s);
+        }
+        g.Surf(78, 30, (u, v) =>
+        {
+            var rim = MittRim(u) - mid;
+            if (v < 0.6f)
+            {
+                float s = v / 0.6f;
+                var p = mid + rim * s;
+                return new Vector3(p.x, p.y, Palm(p, s));
+            }
+            // tranche rembourrée, puis le dos bombé
+            float k = (v - 0.6f) / 0.4f, a = Mathf.Min(1, k / 0.45f) * Mathf.PI, back = Mathf.Max(0, (k - 0.45f) / 0.55f);
+            float top = Palm(mid + rim, 1), puff = 1 + 0.075f * Mathf.Sin(a) * (1 - back);
+            var o = mid + rim * (puff * Mathf.Sqrt(Mathf.Max(0, 1 - back * back)));
+            return new Vector3(o.x, o.y, top - 0.024f * (1 - Mathf.Cos(a)) - 0.05f * Mathf.Sin(back * Mathf.PI / 2));
+        }, (_, _) => C.White, (p, _) => Sheet(342, 506, 470, 480, Mathf.Clamp01(0.5f - p.x / 0.4f), Mathf.InverseLerp(-0.13f, 0.27f, p.y)));
         var t = Part(g, "Mitaine", gear);
-        var k = new MeshKit();
-        k.Surf(20, 8, (u, v) => { float q = MeshKit.Tight(v), e = MeshKit.End(q, 8); var r = MeshKit.Round(u, Mathf.Lerp(0.098f, 0.088f, q) * e, 0.05f * e, 4); return new Vector3(r.x, -0.2f + q * 0.14f, r.y - 0.02f); }, (_, v) => v is > 0.35f and < 0.6f ? main : C.White);
-        k.Spawn("Manchette", t, Mats.Matte);
+        var c = new MeshKit();
+        c.Surf(26, 10, (u, v) => { float q = MeshKit.Tight(v), e = MeshKit.End(q, 9); var r = MeshKit.Round(u, Mathf.Lerp(0.112f, 0.088f, q) * e, 0.042f * e, 3.4f); return new Vector3(r.x, -0.235f + q * 0.15f, r.y - 0.022f); }, (_, v) => v is > 0.3f and < 0.42f ? C.White : v is > 0.42f and < 0.5f ? C.Fire : main);
+        c.Spawn("Manchette", t, Mats.Matte);
         return t;
     }
 
@@ -156,7 +186,7 @@ public class Goalie : Rig
     Transform Shaft(Material gear, C main)
     {
         var g = new MeshKit();
-        g.Surf(20, 6, (u, v) => { var r = MeshKit.Round(u, Mathf.Lerp(0.047f, 0.044f, v), 0.0125f, 6); return new Vector3(r.x, Mathf.Lerp(0.02f, 0.68f, v), r.y); }, (_, _) => C.White, (p, n) => Sheet(618, 6, 100, 660, Mathf.Clamp01(p.x / 0.094f + 0.5f), Mathf.InverseLerp(0.02f, 0.68f, p.y)));
+        g.Surf(20, 6, (u, v) => { var r = MeshKit.Round(u, Mathf.Lerp(0.047f, 0.044f, v), 0.0125f, 6); return new Vector3(r.x, Mathf.Lerp(0.02f, 0.68f, v), r.y); }, (_, _) => C.White, (p, n) => Sheet(618, 6, 100, 660, Mathf.Clamp01(0.5f - p.x / 0.094f), Mathf.InverseLerp(0.02f, 0.68f, p.y)));
         var t = Part(g, "Crosse", gear);
         var k = new MeshKit();
         k.Surf(12, 4, (u, v) => { var r = MeshKit.Round(u, Mathf.Lerp(0.044f, 0.0155f, Mathf.Min(1, v * 4)), 0.0115f, 5); return new Vector3(r.x, Mathf.Lerp(0.675f, 1.24f, v), r.y); }, (_, _) => main);
@@ -186,6 +216,8 @@ public class Goalie : Rig
         return Part(k, "Avant-bras", Mats.Matte);
     }
 
+    static readonly Vector3 Low = new(0, -0.045f, 0.012f); // la tête rentrée dans les épaules, menton en avant
+
     /// Masque : coque, menton avancé, grille en acier, visage derrière.
     void Mask(C main)
     {
@@ -198,16 +230,39 @@ public class Goalie : Rig
             return new Vector3(x * k2, y * k2 + 0.13f, z * k2 + 0.035f);
         }
         bool Hole(float u, float v) { float a = Mathf.Abs((u - 0.25f) * 360); return v is > 0.4f and < 0.68f && a < 47 - 26 * Mathf.Abs(v - 0.53f) / 0.14f * 0.5f; }
-        k.Surf(48, 30, (u, v) => Shell(u, v, 1), (u, v) =>
+        // peinture du masque : dessus aux couleurs de l'équipe, flammes sur les côtés, bande au milieu
+        var paint = new Texture2D(512, 256, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 4 };
+        Color tone = main == C.Blue ? new Color(0.11f, 0.36f, 0.88f) : new Color(0.84f, 0.12f, 0.16f), white = new(0.94f, 0.95f, 0.97f), fire = new(0.98f, 0.55f, 0.05f), dark = new(0.1f, 0.11f, 0.14f);
+        var ink = new Color[512 * 256];
+        for (int y = 0; y < 256; y++) for (int x = 0; x < 512; x++)
         {
-            if (Hole(u, v)) return null;
-            float a = Mathf.Abs((u - 0.25f) * 360);
-            if (a > 180) a = 360 - a;
-            if (v < 0.4f && a < 9) return C.Fire;
-            if (v < 0.36f - 0.1f * Mathf.Cos(a * Mathf.Deg2Rad * 3)) return main;
-            if (a is > 62 and < 72 && v is > 0.35f and < 0.75f) return main;
-            return v > 0.93f ? C.Dark : C.White;
-        });
+            float v = 1 - (y + 0.5f) / 256, a = Mathf.Abs(Mathf.DeltaAngle((x + 0.5f) / 512 * 360, 90));
+            var c = white;
+            void On(float inside, Color q) => c = Color.Lerp(c, q, Mathf.Clamp01(inside + 0.5f)); // inside : en points
+            float edge = 0.37f + 0.22f * Mathf.SmoothStep(0, 1, (a - 30) / 90) + 0.055f * Mathf.Sin(a * 0.21f) * Mathf.InverseLerp(20, 50, a);
+            On((edge + 0.022f - v) * 256, fire);
+            On((edge - v) * 256, tone);
+            On(Mathf.Min((8 - a) * 1.42f, (0.4f - v) * 256), white);
+            On(Mathf.Min((5.5f - a) * 1.42f, (0.4f - v) * 256), fire);
+            On((v - 0.94f) * 256, dark);
+            ink[y * 512 + x] = c;
+        }
+        paint.SetPixels(ink);
+        paint.Apply(true, true);
+        var shell = new MeshKit();
+        shell.Surf(72, 44, (u, v) => Shell(u, v, 1), (u, v) => Hole(u, v) ? null : C.White, null, true);
+        shell.Spawn("Coque", head, Mats.Gloss(paint)).transform.localPosition = Low;
+        // tour de l'ouverture
+        for (int i = 0; i < 40; i++)
+        {
+            Vector3 Rim(float q)
+            {
+                float t = Mathf.Repeat(q, 40) / 40 * Mathf.PI * 2, y = 0.54f + 0.142f * Mathf.Sign(Mathf.Sin(t)) * Mathf.Pow(Mathf.Abs(Mathf.Sin(t)), 0.35f);
+                float wide = 48 - 13 * Mathf.Abs(y - 0.53f) / 0.14f;
+                return Shell(0.25f + wide / 360 * Mathf.Sign(Mathf.Cos(t)) * Mathf.Pow(Mathf.Abs(Mathf.Cos(t)), 0.35f), y, 1.0f);
+            }
+            k.Tube(Rim(i), Rim(i + 1), 0.0065f, main, 6);
+        }
         k.Surf(30, 16, (u, v) => Shell(u, v, 0.93f), (u, v) => Mathf.Abs((u - 0.25f) * 360) < 70 && v is > 0.3f and < 0.8f ? null : C.Black);
         // visage
         k.Ball(new Vector3(0, 0.115f, 0.03f), new Vector3(0.084f, 0.115f, 0.098f), C.Skin, null, 20);
@@ -218,8 +273,12 @@ public class Goalie : Rig
             k.Ball(new Vector3(s * 0.031f, 0.128f, 0.12f), new Vector3(0.0075f, 0.0085f, 0.004f), C.Black, null, 8);
             k.Ball(new Vector3(s * 0.033f, 0.148f, 0.113f), new Vector3(0.021f, 0.0045f, 0.008f), C.Dark, Quaternion.Euler(0, 0, s * 8), 8);
         }
-        k.Surf(14, 3, (u, v) => { var r = MeshKit.Round(u, 0.07f, 0.075f, 2); return new Vector3(r.x, -0.09f + v * 0.14f, r.y + 0.005f); }, (_, _) => C.Dark); // cou
-        k.Spawn("Masque", head, Mats.Shiny);
+        k.Spawn("Masque", head, Mats.Shiny).transform.localPosition = Low;
+        // protège-cou et col du maillot
+        var n = new MeshKit();
+        n.Surf(18, 5, (u, v) => { var r = MeshKit.Round(u, Mathf.Lerp(0.1f, 0.066f, v), Mathf.Lerp(0.1f, 0.072f, v), 2.2f); return new Vector3(r.x, -0.12f + v * 0.16f, r.y + 0.012f); }, (_, _) => C.Dark);
+        n.Surf(22, 5, (u, v) => { var r = MeshKit.Round(u, 0.116f - 0.022f * v, 0.112f - 0.02f * v, 2.2f); return new Vector3(r.x, -0.11f + v * 0.06f, r.y); }, (_, v) => v > 0.5f ? C.White : main);
+        n.Spawn("Cou", head, Mats.Matte);
         // grille : barreaux ronds qui suivent la coque
         var w = new MeshKit();
         void Wire(System.Func<float, (float, float)> f, float r)
@@ -229,7 +288,7 @@ public class Goalie : Rig
         }
         foreach (float v in new[] { 0.395f, 0.44f, 0.535f, 0.585f, 0.635f, 0.685f }) Wire(q => (0.25f + Mathf.Lerp(-1, 1, q) * (48 - 13 * Mathf.Abs(v - 0.53f) / 0.14f) / 360, v), v is 0.395f or 0.685f ? 0.0042f : 0.0032f);
         foreach (float a in new[] { -44f, -29, -14.5f, 0, 14.5f, 29, 44 }) Wire(q => (0.25f + a / 360, Mathf.Lerp(0.395f, 0.685f, q)), Mathf.Abs(a) > 40 ? 0.0042f : 0.003f);
-        w.Spawn("Grille", head, Mats.Shiny, false);
+        w.Spawn("Grille", head, Mats.Shiny, false).transform.localPosition = Low;
     }
 
     // ---------- postures ----------
@@ -287,7 +346,7 @@ public class Goalie : Rig
         gr = Vector3.Lerp(gr, new Vector3(0.4f, Mathf.Lerp(0.42f, 0.55f, blockHi), 0.33f), both);
         gl += new Vector3(go * 0.012f, sway, 0);
         gr += new Vector3(go * 0.012f, -sway, 0);
-        if (saveHole == 1) gl = Vector3.Lerp(gl, savePoint + new Vector3(0, -0.05f, 0.03f), save);
+        if (saveHole == 1) gl = Vector3.Lerp(gl, savePoint + new Vector3(-0.05f, -0.16f, -0.07f), save);
         if (saveHole == 0) gr = Vector3.Lerp(gr, savePoint + new Vector3(0, -0.03f, -0.07f), save);
         handL = Follow(handL, gl, saveHole == 1 ? 26 : 13, dt);
         handR = Follow(handR, gr, saveHole == 0 ? 26 : 13, dt);
@@ -297,8 +356,8 @@ public class Goalie : Rig
         handR = Hold(armR, foreR);
 
         // mitaine ouverte vers le tireur, doigts vers le haut et l'extérieur ; bouclier le long de l'avant-bras
-        mitt.localPosition = handL;
         mitt.localRotation = Quaternion.Euler(Mathf.Lerp(4, -8, gloveHi), 8, Mathf.Lerp(34, 14, gloveHi));
+        mitt.localPosition = handL + mitt.localRotation * new Vector3(0, 0.02f, 0.075f); // la paume est devant la main
         var up = Vector3.Slerp((At(armR.b) - handR).normalized, Vector3.up, 0.45f);
         blocker.localPosition = handR;
         blocker.localRotation = Frame(up, new Vector3(0.12f, 0, 1));
@@ -344,8 +403,11 @@ public class Goalie : Rig
         var lie = Frame(new Vector3(-l.s, 0.02f, l.s > 0 ? 0.2f : 0.15f), new Vector3(0, 0.13f, 1));
         l.pos = Vector3.Lerp(foot, toe, b) + Vector3.up * Mathf.Sin(b * Mathf.PI) * 0.03f;
         l.rot = Quaternion.Slerp(stand, lie, b);
+        // les genoux se touchent mais ne se traversent pas
+        float inner = l.s * (l.pos + l.rot * new Vector3(0, PadLen, 0)).x - 0.13f * Mathf.Abs((l.rot * Vector3.right).x), limit = Mathf.Lerp(-0.01f, -0.1f, Mathf.InverseLerp(0.8f, 1, b));
+        if (inner < limit) l.pos.x += l.s * (limit - inner);
     }
 
     /// Centre de la mitaine (le palet y reste quand il l'attrape).
-    public Vector3 Pocket => mitt.TransformPoint(new Vector3(0, 0.05f, 0.0f));
+    public Vector3 Pocket => mitt.TransformPoint(new Vector3(PocketAt.x, PocketAt.y - 0.02f, 0.0f));
 }

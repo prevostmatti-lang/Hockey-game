@@ -117,7 +117,7 @@ public class MeshKit
     public static float End(float v, float n = 8) => Mathf.Pow(Mathf.Max(0, 1 - Mathf.Pow(Mathf.Abs(2 * v - 1), n)), 1 / n);
 
     /// Surface lisse f(u, v) : u fait le tour, v avance. `col` rend null là où il y a un trou ; `tex` donne le point de la planche de textures.
-    public void Surf(int nu, int nv, System.Func<float, float, Vector3> f, System.Func<float, float, C?> col, System.Func<Vector3, Vector3, Vector2> tex = null)
+    public void Surf(int nu, int nv, System.Func<float, float, Vector3> f, System.Func<float, float, C?> col, System.Func<Vector3, Vector3, Vector2> tex = null, bool own = false)
     {
         var p = new Vector3[nu + 1, nv + 1];
         var m = new Vector3[nu + 1, nv + 1];
@@ -130,10 +130,12 @@ public class MeshKit
         for (int j = 0; j <= nv; j++)
         {
             float u = i / (float)nu, w = Mathf.Clamp(j / (float)nv, e * 2, 1 - e * 2);
-            m[i, j] = Vector3.Cross(f(u, w + e) - f(u, w - e), f(u + e, w) - f(u - e, w)).normalized;
+            // « normalized » rend zéro (donc du noir) pour les très petits produits : on agrandit d'abord
+            m[i, j] = (Vector3.Cross((f(u, w + e) - f(u, w - e)) * 1000, (f(u + e, w) - f(u - e, w)) * 1000)).normalized;
             vote += Vector3.Dot(m[i, j], p[i, j] - mid);
         }
         if (vote < 0) for (int i = 0; i <= nu; i++) for (int j = 0; j <= nv; j++) m[i, j] = -m[i, j];
+        for (int i = 0; i <= nu; i++) for (int j = 0; j <= nv; j++) if (m[i, j].sqrMagnitude < 0.5f) m[i, j] = (p[i, j] - mid).normalized;
         for (int i = 0; i < nu; i++)
         for (int j = 0; j < nv; j++)
         {
@@ -144,6 +146,7 @@ public class MeshKit
             {
                 Add(p[a, b], m[a, b], c.Value);
                 if (tex != null) uv[^1] = tex(p[a, b], m[a, b]);
+                if (own) uv[^1] = new Vector2(a / (float)nu, 1 - b / (float)nv);
             }
             var face = Vector3.Cross(v[k + 1] - v[k], v[k + 2] - v[k]) + Vector3.Cross(v[k + 2] - v[k], v[k + 3] - v[k]);
             bool ok = Vector3.Dot(face, m[i, j] + m[i + 1, j + 1]) >= 0;
@@ -193,6 +196,7 @@ public static class Mats
     public static Material Net(Texture t) => Get("Net", t);
     public static Material Decal(Texture t) => Get("Net", t);
     public static Material Cloth(Texture t) => Get("Matte", t);
+    public static Material Gloss(Texture t) => Get("Shiny", t);
     public static Material Crowd(Texture t) => Get("Crowd", t);
     public static Material Sign(Texture t) => Get("Sign", t);
 }

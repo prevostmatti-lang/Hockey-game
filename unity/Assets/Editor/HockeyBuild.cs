@@ -153,6 +153,7 @@ public static class HockeyBuild
         var g = Object.FindFirstObjectByType<Game>();
         g.Build();
         g.Demo();
+        foreach (var sk in Object.FindObjectsByType<SkinnedMeshRenderer>(FindObjectsSortMode.None)) sk.forceMatrixRecalculationPerRender = true; // plusieurs photos dans la même image
         void Save(string name, int w, int h)
         {
             var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
@@ -216,6 +217,7 @@ public static class HockeyBuild
             Close("g7-bouclier", "Gardien", new Vector3(0, 1.1f, 3.6f), 0.68f);
             Hold(0, new float[] { 0, 1, 1, 0, 0 });
             Close("g8-trous", "Gardien", new Vector3(0, 1.1f, 3.6f), 0.68f);
+            Close("g10-mitaine", "Gardien", new Vector3(-0.5f, 1.05f, 1.7f), 0.85f, 24);
             Close("g9-masque", "Gardien", new Vector3(0.35f, 1.35f, 1.5f), 1.15f, 26);
         }
         if (what.Contains("jeu"))
@@ -244,8 +246,20 @@ public static class HockeyBuild
                 for (; n < 200 && g.state == Game.State.Shot; n++) g.Tick(1 / 120f, 1 / 120f, Vector2.zero);
                 Run(6, Vector2.zero, 1 / 120f);
                 Snap2($"f{hole}-{(wide ? "but" : "arret")}");
+                if (wide) Net("n" + hole);
                 Debug.Log($"HOCKEY: cible {hole} ouverte={wide} -> buts {g.goals}, état {g.state}, {n} images");
             }
+        void Net(string name)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                g.cam.transform.position = new Vector3(-2.6f, 1.7f, Rink.GoalZ + 1.9f);
+                g.cam.transform.LookAt(new Vector3(0, 0.6f, Rink.GoalZ + 0.4f));
+                g.cam.fieldOfView = 46;
+                Save($"{name}-{i}", 520, 420);
+                Run(4, Vector2.zero, 1 / 120f);
+            }
+        }
         void Snap2(string name) { g.cam.aspect = 390 / 520f; Save(name, 390, 520); }
         Debug.Log("HOCKEY: captures faites");
     }

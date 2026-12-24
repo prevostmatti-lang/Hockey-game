@@ -61,8 +61,6 @@ def pad(main, trim):
     for x in (.15, .9):
         d.line(P((x, 0), (x, 1)), fill=(186, 192, 202), width=2 * S)
         stitch(d, P((x + .02, 0), (x + .02, 1)))
-    t = text('VISION', 50, trim, 90)
-    im.paste(t, (int(.5 * 320 * S), int(.53 * 980 * S)), t)
     return shade(im, .2, [(.2, .16), (.27, .16), (.345, .16), (.62, .06), (.86, .1)])
 
 
@@ -88,20 +86,56 @@ def paddle(main, trim):
     return shade(im, .18)
 
 
+# contour de la mitaine gauche en mètres (x vers le pouce, y vers les doigts) : le même que Goalie.MittEdge
+MITT = [(.080, -.105), (.128, -.045), (.152, .035), (.150, .105), (.128, .150), (.118, .205), (.060, .248), (-.030, .240), (-.110, .200), (-.158, .125), (-.170, .035), (-.145, -.050), (-.085, -.105)]
+
+
+def spline(pts, n=14):
+    out = []
+    for i in range(len(pts)):
+        a, b, c, d = (np.array(pts[(i + k) % len(pts)], float) for k in (-1, 0, 1, 2))
+        for q in np.linspace(0, 1, n, endpoint=False):
+            out.append(.5 * (2 * b + (c - a) * q + (2 * a - 5 * b + 4 * c - d) * q * q + (3 * b - a - 3 * c + d) * q ** 3))
+    return np.array(out)
+
+
 def mitt(main, trim):
-    # face de la mitaine gauche, vue du tireur : doigts en haut, pouce vers le corps, panier entre les deux
-    im, d, P = panel(470, 480, WHITE)
-    d.ellipse(P((.02, .02), (.98, .98))[0] + P((.02, .02), (.98, .98))[1], fill=main)
-    d.ellipse(P((.10, .09), (.90, .90))[0] + P((.10, .09), (.90, .90))[1], fill=(38, 41, 50))
-    for r in (.30, .23, .16):
-        d.ellipse(P((.5 - r, .52 - r), (.5 + r, .52 + r))[0] + P((.5 - r, .52 - r), (.5 + r, .52 + r))[1], outline=(62, 67, 80), width=3 * S)
-    # panier : lacets croisés entre pouce et index
-    for i in range(7):
-        a = .30 + i * .066
-        d.line(P((a, .07), (a + .03, .36)), fill=(214, 218, 226), width=5 * S)
-        d.line(P((.27 + i * .01, .09 + i * .044), (.74 - i * .01, .09 + i * .044)), fill=(214, 218, 226), width=4 * S)
-    d.rectangle(P((.2, .86), (.8, 1))[0] + P((.2, .86), (.8, 1))[1], fill=WHITE)
-    return shade(im, .1)
+    """Paume de la mitaine, vue du tireur : cuir clair, doigts et pouce rembourrés, panier lacé entre pouce et index."""
+    W, H = 470, 480
+    im = Image.new('RGB', (W * S, H * S), main)
+    d = ImageDraw.Draw(im)
+    Q = lambda pts: [((.5 - x / .40) * W * S, (.27 - y) / .40 * H * S) for x, y in pts]
+    edge, mid = spline(MITT), np.array([.0, .06])
+    inset = lambda k: mid + (edge - mid) * k
+    d.polygon(Q(inset(.93)), fill=trim)
+    d.polygon(Q(inset(.90)), fill=OFF)
+    mask = Image.new('L', im.size, 0); ImageDraw.Draw(mask).polygon(Q(inset(.90)), fill=255)
+    art = im.copy(); a = ImageDraw.Draw(art)
+    # doigts (côté extérieur) et pouce : panneaux de couleur, coutures entre les doigts
+    a.polygon(Q([(-.045, .26), (-.03, .12), (-.055, .02), (-.075, -.12), (-.3, -.12), (-.3, .26)]), fill=main)
+    a.line(Q([(-.045, .26), (-.03, .12), (-.055, .02), (-.075, -.12)]), fill=WHITE, width=7 * S)
+    for q in ([(-.052, .055), (-.17, .165)], [(-.06, .005), (-.19, .075)], [(-.04, .105), (-.1, .235)]):
+        a.line(Q(q), fill=trim, width=4 * S); stitch(a, [(x + 5 * S, y + 4 * S) for x, y in Q(q)], (236, 190, 190))
+    a.polygon(Q([(.092, .125), (.2, .125), (.2, -.12), (.105, -.12), (.085, .0)]), fill=main)
+    a.line(Q([(.2, .125), (.092, .125), (.085, .0), (.105, -.12)]), fill=WHITE, width=7 * S)
+    # pli de la paume, là où la mitaine se ferme
+    a.line(Q([(.035, .115), (.02, .03), (.012, -.12)]), fill=(178, 184, 194), width=5 * S)
+    for dx in (-.007, .007): stitch(a, Q([(.035 + dx, .115), (.02 + dx, .03), (.012 + dx, -.12)]), (196, 201, 210))
+    # panier : filet de lacets blancs sur fond sombre, bordé de cuir
+    web = [(.03, .118), (.092, .135), (.112, .20), (.055, .24), (-.03, .235), (-.02, .16)]
+    a.polygon(Q(web), fill=(34, 37, 46))
+    wm = Image.new('L', im.size, 0); ImageDraw.Draw(wm).polygon(Q(web), fill=255)
+    lace = art.copy(); l = ImageDraw.Draw(lace)
+    for k in range(-14, 16):
+        for sg in (-1, 1):
+            c = np.array([.045 + k * .017, .18]); v = np.array([.6 * sg, 1.0]) * .12
+            l.line(Q([c - v, c + v]), fill=(120, 126, 138), width=6 * S); l.line(Q([c - v, c + v]), fill=(236, 239, 244), width=4 * S)
+    art.paste(lace, (0, 0), wm)
+    a.line(Q(web + web[:2]), fill=WHITE, width=9 * S, joint='curve')
+    for q in zip(web, web[1:] + web[:1]): stitch(a, Q(q), (150, 156, 166))
+    im.paste(art, (0, 0), mask)
+    stitch(d, Q(list(inset(.965)) + [inset(.965)[0]]), (240, 200, 200))
+    return shade(im, .0)
 
 
 for team, (main, trim) in TEAMS.items():

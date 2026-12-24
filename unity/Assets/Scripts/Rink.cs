@@ -38,19 +38,25 @@ public static class Rink
             int i = Mathf.RoundToInt((x + HX) * S), j = Mathf.RoundToInt((z + HZ) * S);
             if (i >= 0 && j >= 0 && i < W && j < H) px[j * W + i] = c;
         }
-        void Rect(float x0, float x1, float z0, float z1, Color32 c)
+        // trait lissé : `far` est la distance au bord du dessin (négative dedans)
+        void Fill(float x0, float x1, float z0, float z1, System.Func<float, float, float> far, Color32 c)
         {
-            for (float z = z0; z < z1; z += 1 / S) for (float x = x0; x < x1; x += 1 / S) Dot(x, z, c);
-        }
-        void Ring(float cx, float cz, float r0, float r1, Color32 c, System.Func<float, float, bool> keep = null)
-        {
-            for (float z = -r1; z <= r1; z += 1 / S)
-            for (float x = -r1; x <= r1; x += 1 / S)
+            int i0 = Mathf.Max(0, Mathf.FloorToInt((x0 + HX) * S) - 1), i1 = Mathf.Min(W - 1, Mathf.CeilToInt((x1 + HX) * S) + 1);
+            int j0 = Mathf.Max(0, Mathf.FloorToInt((z0 + HZ) * S) - 1), j1 = Mathf.Min(H - 1, Mathf.CeilToInt((z1 + HZ) * S) + 1);
+            for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++)
             {
-                float d = x * x + z * z;
-                if (d <= r1 * r1 && d >= r0 * r0 && (keep == null || keep(x, z))) Dot(cx + x, cz + z, c);
+                float k = 0.5f - far((i + 0.5f) / S - HX, (j + 0.5f) / S - HZ) * S;
+                if (k > 0) px[j * W + i] = Color32.Lerp(px[j * W + i], c, k);
             }
         }
+        void Rect(float x0, float x1, float z0, float z1, Color32 c) => Fill(x0, x1, z0, z1, (x, z) => Mathf.Max(Mathf.Max(x0 - x, x - x1), Mathf.Max(z0 - z, z - z1)), c);
+        // `half` : 0 cercle entier, 1 ou -1 seulement la moitié tournée vers le centre
+        void Ring(float cx, float cz, float r0, float r1, Color32 c, int half = 0) => Fill(cx - r1, cx + r1, cz - r1, cz + r1, (x, z) =>
+        {
+            float d = Mathf.Sqrt((x - cx) * (x - cx) + (z - cz) * (z - cz)), f = d - r1;
+            if (r0 > 0) f = Mathf.Max(f, r0 - d);
+            return half == 0 ? f : Mathf.Max(f, (z - cz) * half);
+        }, c);
         // traces de lames
         for (int k = 0; k < 900; k++)
         {
@@ -65,8 +71,8 @@ public static class Rink
         }
         foreach (int s in new[] { -1, 1 })
         {
-            Ring(0, s * GoalZ, 0, 1.8f, crease, (_, z) => z * s < 0);
-            Ring(0, s * GoalZ, 1.75f, 1.8f, red, (_, z) => z * s < 0);
+            Ring(0, s * GoalZ, 0, 1.8f, crease, s);
+            Ring(0, s * GoalZ, 1.75f, 1.8f, red, s);
             Rect(-11.8f, 11.8f, s * GoalZ - 0.03f, s * GoalZ + 0.03f, red);
             Rect(-13, 13, s * 7.5f - 0.15f, s * 7.5f + 0.15f, blue);
             foreach (int q in new[] { -1, 1 })
@@ -192,8 +198,7 @@ public static class Rink
             Along(off + 0.42f, (a, b, sa, sb) =>
             {
                 var up = Vector3.up * y;
-                int block = Mathf.RoundToInt(sa / 0.66f) % 15;
-                if (block >= 13)
+                if (Aisle((a + b) * 0.5f, off))
                 {
                     // escalier : une marche intermédiaire et son nez jaune
                     var o = Out(a, b);
@@ -286,6 +291,19 @@ public static class Rink
         }
         var a = Point(0);
         for (int i = 0; i < n; i++) { var b = Point((i + 1) * each); go(a, b, i * pas, (i + 1) * pas); a = b; }
+    }
+
+    /// Escaliers : aux mêmes endroits à chaque rang, bien droits du bas vers le haut.
+    static bool Aisle(Vector3 p, float off)
+    {
+        float cx = HX - R, cz = HZ - R, qx = Mathf.Abs(p.x), qz = Mathf.Abs(p.z);
+        if (qx > cx && qz > cz)
+        {
+            float a = Mathf.Atan2(qz - cz, qx - cx);
+            foreach (float at in new[] { 0.3f, 1.27f }) if (Mathf.Abs(a - at) * (R + off) < 0.62f) return true;
+            return false;
+        }
+        return qz <= cz && (Mathf.Abs(qz - 5) < 0.62f || Mathf.Abs(qz - 14) < 0.62f);
     }
 
     static Vector3 Out(Vector3 a, Vector3 b) => Vector3.Cross(b - a, Vector3.up).normalized;

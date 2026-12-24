@@ -104,12 +104,16 @@ public class Game : MonoBehaviour
         }
         ring = r.Spawn("Toi", world, Mats.Matte, false).transform;
         var l = new MeshKit();
-        l.Ball(Vector3.zero, new Vector3(0.16f, 0.2f, 0.16f), MeshKit.C.Red);
+        l.Surf(18, 10, (u, v) => { var q = MeshKit.Round(u, 0.085f * MeshKit.End(0.5f + v * 0.5f, 3), 0.085f * MeshKit.End(0.5f + v * 0.5f, 3), 2); return new Vector3(q.x, v * 0.19f, q.y); }, (_, _) => MeshKit.C.Red);
+        var foot = new MeshKit();
+        foot.Box(new Vector3(0, -0.05f, 0), new Vector3(0.3f, 0.1f, 0.2f), MeshKit.C.Dark);
+        foot.Bar(new Vector3(0, -0.1f, 0), new Vector3(0, -0.75f, 0), 0.05f, 0.05f, MeshKit.C.Steel);
         lampMat = new Material(Mats.Matte);
         lampMat.EnableKeyword("_EMISSION");
         lampMat.SetColor("_EmissionColor", Color.black);
         lampT = l.Spawn("Lampe de but", world, lampMat, false).transform;
-        lampT.position = new Vector3(0, 2.8f, Rink.HZ + 0.1f);
+        lampT.position = new Vector3(0, 2.75f, Rink.HZ + 0.1f);
+        foot.Spawn("Boîtier", lampT, Mats.Matte, false);
 
         cam = new GameObject("Caméra").AddComponent<Camera>();
         cam.gameObject.AddComponent<AudioListener>();
