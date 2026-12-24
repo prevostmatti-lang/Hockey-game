@@ -257,6 +257,31 @@ public static class HockeyBuild
             g.cam.fieldOfView = 60;
             Save("j5-arena", 760, 430);
         }
+        if (what.Contains("vitesse"))
+        {
+            // temps d'une image à la taille d'un iPhone, avec puis sans chaque effet
+            g.Play(0);
+            Run(80, new Vector2(0.2f, 1));
+            var rt = new RenderTexture(1170, 2100, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
+            g.cam.targetTexture = rt;
+            g.cam.aspect = 1170 / 2100f;
+            var dot = new Texture2D(1, 1);
+            float Time(int n)
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                for (int i = 0; i < n; i++) { g.cam.Render(); RenderTexture.active = rt; dot.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); } // la lecture attend la fin du dessin
+                return (float)watch.Elapsed.TotalMilliseconds / n;
+            }
+            Time(60);
+            var all = Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None);
+            string log = $"tout {Time(150):0.00} ms";
+            foreach (var (nom, shader) in new[] { ("sans joueurs reflétés", "Hockey/Reflet"), ("sans décor reflété", "Hockey/Glace fond"), ("sans glace peinte", "Hockey/Glace") })
+            {
+                foreach (var r in all) r.sharedMaterials = System.Array.FindAll(r.sharedMaterials, m => m && m.shader.name != shader);
+                log += $", puis {nom} {Time(150):0.00} ms";
+            }
+            Debug.Log("HOCKEY: une image : " + log);
+        }
         if (what.Contains("bandes"))
         {
             // tour complet des balustrades, à hauteur d'homme
