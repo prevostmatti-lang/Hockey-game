@@ -10,7 +10,7 @@ public class Puck
     public Quaternion rot = Quaternion.identity;
     public Vector3 spin; // degrés par seconde
     public Cage cage; // le but attaqué
-    bool wasNet;
+    float quiet; // le filet ne « sonne » qu'une fois par choc
     const float G = 9.81f, R = 0.038f, T = 0.0127f, Post = Cage.Tube;
 
     public void Step(float dt)
@@ -20,7 +20,7 @@ public class Puck
         // tout près de la cage on découpe finement : rien n'est traversé et le filet reste stable
         int n = Mathf.Max(1, Mathf.CeilToInt(Mathf.Max(vel.magnitude * dt / 0.025f, near ? dt / 0.003f : 0)));
         float h = dt / n;
-        wasNet = false;
+        quiet -= dt;
         for (int i = 0; i < n; i++) Small(h);
         // il tourne à plat ; après un choc il voltige, puis se recouche sur la glace
         rot = Quaternion.Euler(spin * dt) * rot;
@@ -75,7 +75,7 @@ public class Puck
         {
             var at = pos - new Vector3(0, 0, Rink.GoalZ);
             float v0 = vel.magnitude;
-            if (cage.Hold(ref at, ref vel, inNet, h) && !wasNet) { wasNet = true; if (v0 > 5) { hit = "net"; hitVel = vel; } }
+            if (cage.Hold(ref at, ref vel, inNet, h) && v0 > 5 && quiet <= 0) { quiet = 0.6f; hit = "net"; hitVel = vel; }
         }
         if (inNet && z < 0.05f && vel.z < 0) { vel.z *= -0.1f; pos.z = Rink.GoalZ + 0.05f; } // un but reste un but
         float gap = Rink.Edge(pos, out var o);
