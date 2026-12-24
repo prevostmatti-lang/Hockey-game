@@ -131,9 +131,13 @@ $('end-again').onclick = start;
 $('quit').onclick = $('end-menu').onclick = () => call('Demo');
 $('snd').onclick = () => { mute = mute ? 0 : 1; store.set('mute', mute); sound(); };
 const pucks = (h) => Array.from({ length: h.tries }, (_, i) => `<b class="${h.marks[i] === '1' ? 'g' : h.marks[i] === '0' ? 'm' : i === h.marks.length ? 'now' : ''}"></b>`).join('');
+// Le bouton ne s'allume que quand Unity est chargé ET a dessiné sa première image : avant, « Jouer » planterait.
+let on = false;
+const ready = () => { if (on || !window.unity || !window.hudNow) return; on = true; $('fill').remove(); $('play').disabled = false; $('play-txt').textContent = '▶ JOUER'; sound(); };
 // Unity appelle ceci à chaque changement (voir Assets/Scripts/Hud.cs)
 window.hudSet = (h) => {
   window.hudNow = h;
+  ready();
   $('home').hidden = h.state !== 'menu';
   $('end').hidden = h.state !== 'end';
   $('hud').hidden = h.state === 'menu' || h.state === 'end';
@@ -184,7 +188,7 @@ createUnityInstance($('unity-canvas'), {
   productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
   devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
 }, (p) => { $('fill').style.width = p * 100 + '%'; })
-  .then((u) => { window.unity = u; window.loadMs = performance.now() - t0; $('fill').remove(); $('play').disabled = false; $('play-txt').textContent = '▶ JOUER'; sound(); })
+  .then((u) => { window.unity = u; window.loadMs = performance.now() - t0; ready(); })
   .catch((e) => { $('play-txt').textContent = 'Le jeu ne peut pas démarrer ici'; console.error(e); });
 </script>
 </body>

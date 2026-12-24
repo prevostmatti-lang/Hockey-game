@@ -421,6 +421,16 @@ public class Game : MonoBehaviour
             if (vn > 0) vel -= 1.1f * vn * o;
         }
         if (Mathf.Abs(pos.x) < 1.25f && pos.z > 25.5f && pos.z < 27.4f) { pos.z = 25.5f; vel *= 0.3f; }
+        // on ne passe pas à travers le gardien
+        var off = pos - keep;
+        off.y = 0;
+        if (off.magnitude < 1.05f && off.sqrMagnitude > 1e-4f)
+        {
+            var side = off.normalized;
+            pos = new Vector3(keep.x, 0, keep.z) + side * 1.05f;
+            float into = Vector3.Dot(vel, side);
+            if (into < 0) vel -= into * side;
+        }
         me.speed = Mathf.Max(want > v - 0.05f ? vel.magnitude : vel.magnitude * 0.35f, 0);
         me.root.SetPositionAndRotation(pos, Quaternion.Euler(0, yaw * Mathf.Rad2Deg, 0));
         sfx?.Glide(vel.magnitude / vmax);
