@@ -74,7 +74,13 @@ export function evaluate(scn) {
     const space = Math.min(...all.map((o) => dist(o, target)));
     let score;
     let reason;
-    if (space >= 5) [score, reason] = [70, 'open'];
+    // Du temps (personne près de moi) et de l'espace vers la cage : on avance pour remplir l'espace. On s'arrête
+    // de foncer à une dizaine de mètres du but : là, il faut tirer ou passer, pas rentrer dans le gardien.
+    const net = dist(me, NET);
+    const far = { x: me.x + ((NET.x - me.x) / net) * Math.min(8, net - 7), z: me.z + ((NET.z - me.z) / net) * Math.min(8, net - 7) };
+    const free = net > 11 && skaters.every((o) => dist(o, me) >= 4.5 && distToSegment(o, me, far).dist >= 4);
+    if (free) [score, reason] = [88, 'space'];
+    else if (space >= 5) [score, reason] = [70, 'open'];
     else if (space >= 3) [score, reason] = [35, 'tight'];
     else [score, reason] = [10, 'blocked'];
     options.push({ key: 'skate', type: 'skate', target, score, reason });
@@ -95,7 +101,7 @@ export function gradeDecision(option, best) {
 export function describeOption(o) {
   if (o.type === 'pass') return `passer au n°${o.num}`;
   if (o.type === 'shoot') return 'tirer au but';
-  if (o.type === 'skate') return 'patiner avec le palet';
+  if (o.type === 'skate') return o.reason === 'space' ? 'patiner vers la cage' : 'patiner avec le palet';
   return 'ne rien faire';
 }
 
@@ -112,6 +118,7 @@ export function explain(o) {
     if (o.reason === 'angle') return "L'angle était trop fermé : tu étais trop sur le côté.";
     return 'Un adversaire était entre toi et le but : tir bloqué.';
   }
+  if (o.reason === 'space') return 'Tu avais du temps et de l’espace : avance vers la cage pour remplir l’espace !';
   if (o.reason === 'open') return 'Il y avait de la place devant toi pour avancer avec le palet.';
   return 'Un adversaire te barrait la route.';
 }

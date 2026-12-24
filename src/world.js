@@ -1014,10 +1014,10 @@ function poseGoalieHands(an, dt, m) {
   const st = (m && m.keeper) || {};
   // hauteurs mesurées depuis la glace
   let gx = 0.44;
-  let gy = (st.gloveHigh ? 0.96 : 0.74) - low;
+  let gy = (0.74 + 0.22 * (st.gloveHigh || 0)) - low;
   let gz = 0.5;
   let bx = -0.37;
-  let by = (st.blockerHigh ? 0.8 : 0.67) - low;
+  let by = (0.67 + 0.13 * (st.blockerHigh || 0)) - low;
   let w = 11;
   if (an.keep) G.bz = an.keep.bz;
   if (st.save) {
@@ -1036,8 +1036,8 @@ function poseGoalieHands(an, dt, m) {
   if (K) {
     if (!st.save) {
       gx = K.gx;
-      gy = K.gy + (st.gloveHigh ? 0.14 : -0.06) - low;
-      by = K.by + (st.blockerHigh ? 0.09 : -0.03) - low * 1.3;
+      gy = K.gy + (-0.06 + 0.2 * (st.gloveHigh || 0)) - low;
+      by = K.by + (-0.03 + 0.12 * (st.blockerHigh || 0)) - low * 1.3;
       bx = K.bx;
       gz = K.gz;
     }
@@ -1798,7 +1798,7 @@ function animateTo(mesh, x, z, motion = null) {
         let gx = loop(GAIT.x, u);
         // virage appuyé : la jambe extérieure croise devant l'autre (pas croisés)
         if (leg.side * lean < 0) gx -= 0.3 * cross * glide;
-        const px0 = leg.side * (an.goalie ? (an.keep ? 0.4 : 0.29) + (motion && motion.keeper && motion.keeper.five ? 0.06 : 0) : 0.17 + 0.03 * k);
+        const px0 = leg.side * (an.goalie ? (an.keep ? 0.4 : 0.29) + (motion && motion.keeper ? 0.06 * motion.keeper.five + 0.1 * (leg.side > 0 ? motion.keeper.padWide : motion.keeper.stick) : 0) : 0.17 + 0.03 * k);
         const pz0 = an.goalie ? 0.02 : 0.03 + leg.side * 0.05 * (1 - k);
         const zf = loop(GAIT.z, u);
         const tz = zf + (0.06 + 0.1 * Math.sin(2 * Math.PI * u) - zf) * an.backw;
@@ -2242,8 +2242,21 @@ export function createWorld(canvas) {
         mesh.add(hit);
         pickables.push(hit);
       }
+      let ring = null;
       return {
         mesh,
+        /** Anneau vert au sol : « je suis libre, passe-la moi ! » */
+        setFree(on, t) {
+          if (!on && !ring) return;
+          if (!ring) {
+            ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.82, 32), new THREE.MeshBasicMaterial({ color: 0x2fd37a, transparent: true, opacity: 0.85, depthWrite: false }));
+            ring.rotation.x = -Math.PI / 2;
+            ring.position.y = 0.014;
+            mesh.add(ring);
+          }
+          ring.visible = on;
+          if (on) ring.scale.setScalar(1 + 0.1 * Math.sin(t * 7));
+        },
         setPos(x, z, motion = null) {
           const skid = animateTo(mesh, x, z, motion);
           if (skid > 0.05 && motion) snow.emit(x, z, motion.vx, motion.vz, skid);

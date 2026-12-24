@@ -109,6 +109,8 @@ function thud(freq, dur, vol, type = 'lowpass') {
 const force = (impact, max) => Math.min(1, Math.max(0.15, impact / max));
 
 export const sfx = {
+  /** Deux coups de crosse sur la glace : un coéquipier demande le palet. */
+  call: () => [0, 0.13].forEach((w) => tone(520, 0.05, 'triangle', 0.12, 240, w)),
   board: (v) => thud(420, 0.22, 0.9 * force(v, 14)), // le palet claque sur la bande
   post: (v) => {
     for (const [f, k] of [[1750, 1], [2930, 0.6], [4100, 0.35]]) tone(f, 0.7, { vol: 0.16 * k * force(v, 14) });

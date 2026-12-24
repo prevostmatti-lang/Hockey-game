@@ -4,7 +4,7 @@
 //   - pouce sur le côté : tourner selon l'angle ; tiré vers le bas : reculer
 //   - lâcher l'écran : glisser ; double tap : freiner
 import { LEVELS, SCENARIOS, DEFENSE_SCENARIOS } from './scenarios.js';
-import { explain, describeOption } from './evaluate.js';
+import { evaluate, explain, describeOption } from './evaluate.js';
 import { createSim, angleTo, wrap, goalieShape, boardDist } from './sim.js';
 import { createWorld, loadModels } from './world.js';
 import { drawReplay } from './diagram.js';
@@ -719,7 +719,7 @@ function tryFlick(p) {
 // et la taille du gardien selon la catégorie). On a un temps limité (selon la catégorie) pour
 // toucher une cible. Trop tard : le tir part là où on a swipé, sans aide.
 // En U13, la cage est vue DEPUIS LA PALETTE : de côté, elle paraît plus étroite.
-const AIM_SLOWMO = 0.15;
+const AIM_SLOWMO = 0.3; // réglé par catégorie (aimSlow) : on continue de glisser, l'angle et les trous changent
 const NET = { x: 0, z: 26 }; // but attaqué
 
 function shotPanelVisible() {
@@ -775,8 +775,12 @@ function drawShotPanel() {
   // U13 : vue depuis la palette. De côté, la cage paraît plus étroite (angle de tir réel).
   const st = G.sim.state;
   const from = G.sim.blade(st.me);
-  let squeeze = 1;
-  if (G.level.stickAngle) squeeze = Math.max(0.35, Math.abs(NET.z - from.z) / (Math.hypot(NET.x - from.x, NET.z - from.z) || 1));
+  // De côté, la cage paraît plus étroite : moins marqué chez les petits, pour garder des cibles faciles à toucher.
+  const squeeze = Math.max(G.level.stickAngle ? 0.35 : 0.62, Math.abs(NET.z - from.z) / (Math.hypot(NET.x - from.x, NET.z - from.z) || 1));
+  if (squeeze < 0.72 && !G.aiming.warned) {
+    G.aiming.warned = true;
+    $('#shot-title').textContent = '📐 L’angle se ferme : tire vite !';
+  }
   const cx = W / 2;
   const by = H - 6;
   const X = (x) => cx - x * sc * squeeze;
@@ -835,9 +839,11 @@ function drawShotPanel() {
   }
   for (const z of zones) {
     const b = panel.querySelector(`[data-zone="${z.id}"]`);
-    b.style.left = `${X(z.x)}px`;
+    b.style.left = `${X(z.aimX ?? z.x)}px`;
     b.style.top = `${Y(z.y)}px`;
     b.classList.toggle('open', z.open);
+    b.classList.toggle('closing', z.open && z.room < 0.55);
+    b.style.setProperty('--room', z.open ? (0.62 + 0.38 * z.room).toFixed(2) : 0.72);
   }
 }
 
@@ -892,14 +898,22 @@ function handleEvents() {
     const ev = st.events[G.evIdx++];
     if ((ev.type === 'oppPass' || ev.type === 'oppShot') && G.radar == null) G.radar = allSeen();
     if (ev.type === 'oppPass' || ev.type === 'oppShot') sfx.puck();
+    else if (ev.type === 'call') sfx.call();
     else if (ev.type === 'pass' && st.passer && ev.from === st.passer.num && !st.received) {
       setBanner('🏒 Le palet arrive…', 'info');
       sfx.puck();
     } else if (ev.type === 'receive' && !st.defense) {
       sfx.puck();
       if (st.releases.length === 0) {
-        setBanner('👉 À toi ! Swipe pour passer ou tirer', 'decide');
-        speak('À toi !');
+        // Du temps et de l'espace vers la cage ? On l'encourage à avancer.
+        const ev0 = evaluate({ me: st.me, teammates: st.actors.filter((a) => a.team && !a.goalie), opponents: st.actors.filter((a) => !a.team).map((a) => ({ x: a.x, z: a.z, goalie: a.goalie })) });
+        if (ev0.options.some((o) => o.type === 'skate' && o.reason === 'space')) {
+          setBanner('⛸️ Tu as de l’espace : patine vers la cage !', 'decide');
+          speak('Tu as de l’espace, patine !');
+        } else {
+          setBanner('👉 À toi ! Swipe pour passer ou tirer', 'decide');
+          speak('À toi !');
+        }
       }
     } else if (ev.type === 'mateReceive' && st.scn.giveGo && st.lastPassFromMe === ev.num && !st.returned) {
       sfx.puck();
@@ -1238,7 +1252,7 @@ function motionOf(a, st, yaw) {
   if (a.goalie) {
     // Ce que montre le gardien est ce que le jeu calcule : mitaine et bouclier hauts ou bas, jambières écartées.
     const g = a.style || {};
-    m.keeper = { gloveHigh: !!g.gloveHigh, blockerHigh: !!g.blockerHigh, five: !!g.five, save: null };
+    m.keeper = { gloveHigh: +(g.gloveHigh || 0), blockerHigh: +(g.blockerHigh || 0), five: +(g.five || 0), padWide: +(g.padWide || 0), stick: +(g.stick || 0), save: null };
     const c = Math.cos(yaw);
     const n = Math.sin(yaw);
     const local = (x, z) => [((x - a.x) * c - (z - a.z) * n) * side, (x - a.x) * n + (z - a.z) * c];
@@ -1278,6 +1292,8 @@ function syncRender() {
     // Gardien en papillon : à genoux, jambières écartées sur la glace (vraie posture, pas un écrasement).
     if (a.goalie) G.meshes[i].setButterfly(a.butterfly);
     G.meshes[i].setPos(a.x, a.z, motionOf(a, st, m.rotation.y));
+    // Anneau vert sous un coéquipier démarqué (U9 et U11) ; en U13, à toi de le voir.
+    if (a.team && !a.goalie) G.meshes[i].setFree(!!a.free && st.puck.owner === st.me && !G.level.stickAngle, st.t);
   });
   const p = st.puck;
   // Le palet a sa propre vie, même sur ta palette (réception amortie, dribble) : on dessine toujours le vrai.
@@ -1380,7 +1396,7 @@ function update(dt) {
     }
     if (input.brake && Math.abs(G.sim.state.me.speed) > 1.5) sfx.stop();
     input.load = !!G.aiming; // pendant la visée, le joueur arme son tir
-    G.sim.step(G.aiming ? dt * AIM_SLOWMO : dt, input);
+    G.sim.step(G.aiming ? dt * (G.level.aimSlow ?? AIM_SLOWMO) : dt, input);
     if (G.radar == null) trackSeen();
     handleEvents();
     const st = G.sim.state;
@@ -1545,7 +1561,7 @@ function launchDrill(seg, base, label) {
   world.showMe(false);
   world.setThirdPerson(false);
   // « Lis le jeu » cadre lui-même sa caméra (vue d'en haut) ; les autres exercices sont en vue joueur.
-  world.setPlainLens(seg.drill === 'lecture' || seg.drill === 'coupdoeil' ? true : 'drill');
+  world.setPlainLens(seg.drill !== 'arret' ? true : 'drill');
   const defPool = DEFENSE_SCENARIOS.filter((x) => x.level === base.id);
   G.drill = createDrill(seg.drill, { world, canvas, seg, rand: Math.random, sfx, speak, pool, defPool, hand: G.hand });
   G.drill.kind = seg.drill;

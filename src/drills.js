@@ -6,7 +6,7 @@
 //
 // Chaque exercice dure un temps fixe et renvoie ses statistiques à la fin.
 import { evaluate, explain, describeOption, finalPos, NET } from './evaluate.js';
-import { makeVariant } from './generator.js';
+import { makeVariant, randomScene } from './generator.js';
 import { angleTo, wrap } from './sim.js';
 
 const $ = (s) => document.querySelector(s);
@@ -87,6 +87,69 @@ function shuffle(arr, rand) {
     [a[i], a[j]] = [a[j], a[i]];
   }
   return a;
+}
+
+/** Tire au sort sans répétition : tout le sac passe avant de recommencer. */
+function bag(items, rand) {
+  let left = [];
+  return () => {
+    if (!left.length) left = shuffle(items, rand);
+    return left.pop();
+  };
+}
+
+/** Cadre large : tous les points sont visibles, vus d'assez haut. */
+function frameOf(pts, dir, max = 9) {
+  const mid = (k) => (Math.min(...pts.map((p) => p[k])) + Math.max(...pts.map((p) => p[k]))) / 2;
+  const cx = mid('x');
+  const cz = mid('z');
+  return { cx, cz, dir, ext: Math.min(max, Math.max(4, ...pts.map((p) => Math.hypot(p.x - cx, p.z - cz)))) };
+}
+function frameView(world, f) {
+  const c = world.camera;
+  c.up.set(0, 1, 0);
+  if (c.aspect < 1) {
+    // Portrait : l'écran est étroit → on règle la distance pour que la largeur de l'action
+    // remplisse l'écran, avec une vue plongeante (55°).
+    const hf = Math.min(world.getHfov(), 2 * Math.atan(Math.tan((c.fov * Math.PI) / 360) * c.aspect));
+    const d = (1.8 * (f.ext + 2)) / Math.tan(hf / 2); // marge : l’image est déformée sur les bords
+    const pitch = 55 * (Math.PI / 180);
+    const tz = f.cz + f.dir * f.ext * 0.3; // l'action un peu plus bas : la question occupe le haut
+    c.position.set(f.cx, Math.sin(pitch) * d, tz - f.dir * Math.cos(pitch) * d);
+    c.lookAt(f.cx, 0, tz);
+  } else {
+    const back = 3 + f.ext * 0.8;
+    const h = 4 + f.ext * 0.95;
+    c.position.set(f.cx, h, f.cz - f.dir * back);
+    // l'action un peu plus bas : la question occupe le haut de l'écran
+    c.lookAt(f.cx, 0, f.cz + f.dir * (1.5 + f.ext * 0.45));
+  }
+}
+
+/** Caméra au plus près, avec tous les points à l'écran (sous le bandeau, au-dessus du bas). */
+function fitView(world, pts) {
+  const c = world.camera;
+  const tall = c.aspect < 1;
+  const pitch = (tall ? 58 : 46) * (Math.PI / 180);
+  const f = frameOf(pts, 1, 99);
+  const top = tall ? 0.42 : 0.12;
+  c.up.set(0, 1, 0);
+  for (let d = 7; d < 22; d += 0.8) {
+    // le centre de l'action se place entre le bandeau et le bas de l'écran
+    for (const shift of [0, 0.08, 0.16, 0.24]) {
+      const z = f.cz + d * shift;
+      c.position.set(f.cx, Math.sin(pitch) * d, z - Math.cos(pitch) * d);
+      c.lookAt(f.cx, 0, z);
+      c.updateMatrixWorld(true);
+      const inside = pts.every((p) =>
+        [0, 1.9].every((y) => {
+          const q = c.position.clone().set(p.x, y, p.z).project(c);
+          return Math.abs(q.x) < 0.8 && q.y < top && q.y > -0.82;
+        }),
+      );
+      if (inside) return;
+    }
+  }
 }
 
 // =====================================================================
@@ -361,25 +424,7 @@ function lisLeJeu(ctx) {
           const m = trial.puckActor.mesh;
           world.puck.position.set(m.position.x + Math.sin(m.rotation.y) * 0.9, 0.02, m.position.z + Math.cos(m.rotation.y) * 0.9);
         }
-        const c = world.camera;
-        const f = trial.frame;
-        c.up.set(0, 1, 0);
-        if (c.aspect < 1) {
-          // Portrait : l'écran est étroit → on règle la distance pour que la largeur de l'action
-          // remplisse l'écran, avec une vue plongeante (55°).
-          const hf = Math.min(world.getHfov(), 2 * Math.atan(Math.tan((c.fov * Math.PI) / 360) * c.aspect));
-          const d = (1.8 * (f.ext + 2)) / Math.tan(hf / 2); // marge : l’image est déformée sur les bords
-          const pitch = 55 * (Math.PI / 180);
-          const tz = f.cz + f.dir * f.ext * 0.3; // l'action un peu plus bas : la question occupe le haut
-          c.position.set(f.cx, Math.sin(pitch) * d, tz - f.dir * Math.cos(pitch) * d);
-          c.lookAt(f.cx, 0, tz);
-        } else {
-          const back = 3 + f.ext * 0.8;
-          const h = 4 + f.ext * 0.95;
-          c.position.set(f.cx, h, f.cz - f.dir * back);
-          // l'action un peu plus bas : la question occupe le haut de l'écran
-          c.lookAt(f.cx, 0, f.cz + f.dir * (1.5 + f.ext * 0.45));
-        }
+        frameView(world, trial.frame);
       }
       return t >= seg.seconds && pause <= 0;
     },
@@ -403,9 +448,13 @@ function arretSurImage(ctx) {
   let trial = null;
   let pause = 0;
   const ANIM = 1.4;
+  // On varie la bonne réponse (patiner vers la cage, passer, tirer) et on invente presque toutes les situations.
+  const level = pool[0].level;
+  const wants = bag(['skate', 'skate', 'pass', 'pass', 'shoot'], rand);
+  const base = bag(pool, rand);
 
   function newTrial() {
-    const scn = makeVariant(pick(pool, rand), rand);
+    const scn = (rand() < 0.85 && randomScene(level, wants(), rand)) || makeVariant(base(), rand);
     world.clearActors();
     const me = scn.me;
     const yaw = angleTo(me, NET);
@@ -434,7 +483,7 @@ function arretSurImage(ctx) {
       cutter = { a, from: { x: mid.x + side * 4, z: mid.z + 1 }, to: mid };
       a.setPos(cutter.from.x, cutter.from.z);
     }
-    trial = { scn, ev, stop, cutter, actors, me, yaw, t: 0, frozen: false, done: false, decideT: 0 };
+    trial = { scn, ev, stop, cutter, go: 0, actors, me, yaw, t: 0, frozen: false, done: false, decideT: 0 };
     world.setStickVisible(true);
     world.setHolding(true);
     U.prompt('Regarde bien…');
@@ -461,9 +510,10 @@ function arretSurImage(ctx) {
       const opt = trial.ev.options.find((o) => o.key === key);
       ok = !!opt && opt.score >= trial.ev.best.score - 5;
       if (choice === 'keep') text = `❌ Il y avait une bonne option : ${describeOption(trial.ev.best)}.`;
-      else if (ok) text = `✅ ${explain(trial.ev.best)}`;
+      else if (ok) text = `✅ ${explain(opt)}`;
       else text = `❌ ${opt ? explain(opt) : ''} Mieux : ${describeOption(trial.ev.best)}.`;
     }
+    if (ok && choice === 'skate') trial.go = 1; // bonne lecture : on avance vraiment dans l'espace
     if (ok) {
       stats.hits += 1;
       sfx.good();
@@ -508,10 +558,10 @@ function arretSurImage(ctx) {
         if (k >= 1) {
           trial.frozen = true;
           st.canLook = true;
-          U.prompt('⏸️ Décide ! Touche un coéquipier, le but, ou garde le palet.');
+          U.prompt('⏸️ Décide ! Touche un coéquipier ou le but, patine s’il y a de l’espace, ou garde le palet.');
           U.buttons([
             { label: '🛡️ Garder le palet', onClick: () => answer('keep') },
-            { label: '⛸️ Patiner', onClick: () => answer('skate') },
+            { label: '⛸️ Patiner vers la cage', onClick: () => answer('skate') },
           ]);
         }
       } else if (trial && !trial.done) {
@@ -527,6 +577,10 @@ function arretSurImage(ctx) {
           U.buttons([]);
           pause = 1.4;
         }
+      }
+      if (trial && trial.go && Math.hypot(NET.x - trial.me.x, NET.z - trial.me.z) > 8) {
+        trial.v = Math.min(5, (trial.v || 0) + dt * 6);
+        trial.me = { x: trial.me.x + Math.sin(trial.yaw) * trial.v * dt, z: trial.me.z + Math.cos(trial.yaw) * trial.v * dt };
       }
       if (trial) {
         world.setBody(trial.me.x, trial.me.z, trial.yaw);
@@ -547,6 +601,7 @@ function arretSurImage(ctx) {
 function memoire(ctx) {
   const { world, seg, rand, sfx, pool } = ctx;
   const U = ui('🧠 Mémoire de glace');
+  const SHOW = seg.showTime + 0.8; // l'action bouge : un peu plus de temps pour la suivre
   const stats = { reps: 0, hits: 0 };
   let t = 0;
   let q = null;
@@ -560,33 +615,32 @@ function memoire(ctx) {
     return rel > 0 ? 'à ta gauche' : 'à ta droite';
   }
 
+  const level = pool[0].level;
+  const kinds = bag(['where', 'where', 'free', 'free', 'count'], rand);
+
   function newQuestion() {
-    const scn = makeVariant(pick(pool, rand), rand);
+    // La scène est vivante : tout le monde patine, puis l'image disparaît. On demande où étaient les joueurs à la fin.
+    const kind = kinds();
+    const scn = randomScene(level, kind === 'free' ? 'pass' : pick(['skate', 'pass'], rand), rand, 2, 7.5) || makeVariant(pick(pool, rand), rand);
     world.clearActors();
     const me = scn.me;
     const yaw = angleTo(me, NET);
-    const mates = scn.teammates.map((m) => ({ ...m, ...finalPos(m) }));
+    const all = scn.teammates.map((m) => ({ ...m, ...finalPos(m) }));
     const opps = scn.opponents.filter((o) => !o.goalie);
-    const passer = scn.passer ? { ...scn.passer } : null;
-    const all = passer ? [...mates, passer] : mates;
-    for (const m of all) {
-      const a = world.addActor({ team: true, num: m.num, hand: m.num % 2 ? 'L' : 'R' });
-      a.setPos(m.x, m.z);
-      a.face(me.x, me.z);
-    }
-    for (const o of scn.opponents) {
-      const p = finalPos(o);
-      const a = world.addActor({ team: false, goalie: o.goalie, hand: 'R' });
+    const actors = [];
+    const add = (p, team, extra = {}) => {
+      const a = world.addActor({ team, num: p.num, goalie: p.goalie, hand: (p.num || 0) % 2 ? 'L' : 'R', ...extra });
       a.setPos(p.x, p.z);
-      if (o.goalie) a.face(0, 0);
-      else a.face(me.x, me.z);
-    }
-    const me3 = world.addActor({ team: true, num: 'TOI', hand: 'R' });
-    me3.setPos(me.x, me.z);
-    me3.face(NET.x, NET.z);
+      if (p.goalie) a.face(0, 0);
+      else actors.push({ a, from: { x: p.x, z: p.z }, to: finalPos(p) });
+    };
+    for (const m of scn.teammates) add(m, true);
+    for (const o of scn.opponents) add(o, false);
+    add({ x: me.x - Math.sin(yaw) * 3, z: me.z - Math.cos(yaw) * 3, to: { x: me.x, z: me.z } }, true, { me: true, hand: ctx.hand || 'R' });
+    // Tout ce qu'on peut demander est à l'image, y compris derrière toi.
+    const frame = [me, ...all, ...opps.map(finalPos), ...actors.map((x) => x.from)];
 
     // Trois types de questions, en alternance.
-    const kind = pick(['where', 'free', 'free'], rand);
     let question;
     let answers;
     let correct;
@@ -600,14 +654,17 @@ function memoire(ctx) {
       correct = String(opps.length);
       answers = ['1', '2', '3', '4'];
     } else {
-      const m = pick(all, rand);
-      question = `Où était le n°${m.num} ?`;
+      // on choisit un joueur dont la place est claire (pas entre deux réponses)
+      const clear = (m) => Math.abs((Math.abs(wrap(angleTo(me, m) - yaw)) % (Math.PI / 2)) - Math.PI / 4) > 0.21;
+      const sure = all.filter(clear);
+      const m = pick(sure.length ? sure : all, rand);
+      question = `À la fin, où était le n°${m.num} par rapport à TOI (anneau jaune) ?`;
       correct = where(me, yaw, m);
       answers = ['à ta gauche', 'devant toi', 'à ta droite', 'derrière toi'];
     }
-    q = { me, yaw, question, answers, correct, t: 0, phase: 'look', done: false };
+    q = { me, yaw, actors, frame, question, answers, correct, t: 0, phase: 'look', done: false };
     U.cover(false);
-    U.prompt('👀 Mémorise la scène !');
+    U.prompt('👀 Suis bien l’action, puis réponds de mémoire !');
     U.feedback('', true);
     U.buttons([]);
   }
@@ -644,8 +701,15 @@ function memoire(ctx) {
         if (pause <= 0 && t < seg.seconds) newQuestion();
       } else if (q && q.phase === 'look') {
         q.t += dt;
-        U.rep(1 - q.t / seg.showTime);
-        if (q.t >= seg.showTime) {
+        U.rep(1 - q.t / SHOW);
+        // ils patinent, puis glissent jusqu'à leur place
+        const k = Math.min(1, q.t / (SHOW * 0.8));
+        const e = 1 - (1 - k) ** 2;
+        for (const x of q.actors) {
+          x.a.setPos(x.from.x + (x.to.x - x.from.x) * e, x.from.z + (x.to.z - x.from.z) * e);
+          if (k < 0.9 && Math.hypot(x.to.x - x.from.x, x.to.z - x.from.z) > 0.3) x.a.face(x.to.x + (x.to.x - x.from.x) * 2, x.to.z + (x.to.z - x.from.z) * 2);
+        }
+        if (q.t >= SHOW) {
           q.phase = 'ask';
           U.cover(true, '❓');
           U.prompt(q.question);
@@ -653,11 +717,7 @@ function memoire(ctx) {
         }
       }
       if (q) {
-        // Vue un peu en hauteur, derrière le joueur, pour voir toute la scène.
-        const c = world.camera;
-        c.position.set(q.me.x - Math.sin(q.yaw) * 4, 4.5, q.me.z - Math.cos(q.yaw) * 4);
-        c.up.set(0, 1, 0);
-        c.lookAt(q.me.x + Math.sin(q.yaw) * 7, 0, q.me.z + Math.cos(q.yaw) * 7);
+        fitView(world, q.frame);
       }
       return t >= seg.seconds && pause <= 0;
     },
@@ -671,6 +731,11 @@ function memoire(ctx) {
 export { buildSoutien, buildDuel, buildMarquage };
 
 export function createDrill(kind, ctx) {
+  // « Lis le jeu » : des situations inventées s'ajoutent aux situations de base.
+  if (kind === 'lecture' || kind === 'coupdoeil') {
+    const extra = ['skate', 'pass', 'shoot', 'pass', 'skate', 'pass', 'shoot', 'pass'].map((w) => randomScene(ctx.pool[0].level, w, ctx.rand));
+    ctx = { ...ctx, pool: [...ctx.pool, ...extra.filter(Boolean)] };
+  }
   if (kind === 'lecture' || kind === 'coupdoeil') return lisLeJeu(ctx);
   if (kind === 'arret') return arretSurImage(ctx);
   return memoire(ctx);

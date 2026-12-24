@@ -903,6 +903,20 @@ p {
   box-shadow: 0 0 0 4px rgba(31, 163, 92, 0.35);
   animation: pulse 1s ease-in-out infinite;
 }
+.zone-btn {
+  transform: scale(var(--room, 1));
+}
+.zone-btn::after {
+  content: '';
+  position: absolute;
+  inset: -9px; /* la cible rétrécit, mais reste facile à toucher */
+  border-radius: 50%;
+}
+/* le trou se referme : plus petit et orange */
+.zone-btn.open.closing {
+  background: rgba(245, 150, 20, 0.95);
+  box-shadow: 0 0 0 4px rgba(245, 150, 20, 0.4);
+}
 @keyframes pulse {
   50% {
     box-shadow: 0 0 0 9px rgba(31, 163, 92, 0.15);

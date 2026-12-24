@@ -66,6 +66,9 @@ Patinoire aux coins arrondis (le palet rebondit le long de la bande), foulées e
 
 ### Tir et cage
 - **Swipe vers le but** : le jeu passe au ralenti et la **cage** apparaît, vue de face, avec le gardien et 5 cibles (coins, entre les jambières). **Verte** = trou libre, **rouge** = couvert par le gardien (selon sa position, sa posture debout ou en papillon, le temps qu'il a pour glisser) ou par un défenseur sur la trajectoire. On touche une cible pour tirer dedans.
+  Pendant la visée on continue de glisser : l'angle change, le gardien referme un trou et en ouvre un autre. Une cible qui se referme rétrécit et devient **orange**. Les trous sont répartis partout (haut, bas, entre les jambières), et une passe oblige le gardien à se déplacer : il laisse un trou de plus.
+- **Coéquipiers** : en attaque, ils patinent vers un espace libre où la passe est possible et tapent la glace pour demander le palet. En U9 et U11, un **anneau vert** montre celui qui est démarqué ; en U13, à l'enfant de le voir. Avec le palet, ils esquivent et le redonnent à un joueur libre.
+- **Du temps et de l'espace ?** La meilleure décision est de patiner vers la cage (sans rentrer dans le gardien : à une dizaine de mètres, on tire ou on passe).
 - **Selon la catégorie** :
 
 | | U9 | U11 | U13 |
