@@ -210,23 +210,29 @@ Si les modèles ne se chargent pas, le jeu garde ses anciens joueurs.
 
 Version en cours d'essai, à part du jeu actuel : [essai-unity/](https://prevostmatti-lang.github.io/Hockey-game/essai-unity/).
 Le joueur patine vers la cage, swipe vers le haut pour tirer, puis touche un trou ouvert.
-Un changement de côté rapide devant la cage est une feinte : le gardien part du mauvais côté, les deux trous de l'autre côté s'ouvrent 1,6 s, et l'essai rapporte une ⭐ de plus.
+Un changement de côté rapide devant la cage est une feinte. Elle ne marche pas à tous les coups (environ 2 fois sur 3 en U9, 1 fois sur 3 en U13, moins si on répète) : quand le gardien mord, un trou s'ouvre et l'essai rapporte une ⭐ de plus.
+À la fin de la 4e partie, puis des 9e, 13e, 18e…, un message rappelle que rien ne remplace le vrai entraînement (même règle dans le jeu complet : `trainReminder`).
 
 ```
 unity/Assets/Scripts/Game.cs      déroulement, patinage, tir, arrêts, caméra
 unity/Assets/Scripts/Goalie.cs    gardien : équipement et postures
+unity/Assets/Scripts/Skater.cs    joueur : équipement et gestes
 unity/Assets/Scripts/Cage.cs      poteaux, barre, filet souple, gourde
 unity/Assets/Scripts/Puck.cs      physique du palet
 unity/Assets/Scripts/Rink.cs      glace, bandes, gradins ; Crowd.cs : public
 unity/Assets/WebGLTemplates/      page web : menu, score, messages, lecture des gestes
 unity/Assets/Editor/HockeyBuild.cs  Setup (réglages), Shots (captures et test des tirs), Web (fabrication)
 unity/Assets/Scripts/Gear.cs      lecture des pièces fabriquées sous Blender
-tools/unity_art/                  dessins : panneaux (signs.html), public (public.py : personnes CC0 de mint.gg rendues sous Blender)
+unity/Assets/Shaders/             tissu et équipement (Tenue) ; glace en trois couches : décor reflété (GlaceFond), joueurs à l'envers (Reflet), glace peinte et rayée (Glace)
+tools/unity_art/                  dessins : panneaux (signs.html), traces de patins (glace.py), public (public.py : personnes CC0 de mint.gg rendues sous Blender)
 tools/unity_art/gardien/          gardien fabriqué sous Blender (module Python `bpy`), dans l'ordre :
                                   tenue.py .016 6 .08 maillot (tissu), habit.py (dessin du maillot),
                                   atelier.py (pièces et planche), voir.py debout (image de contrôle), verif.py (rien ne traverse ni ne dépasse),
                                   ombre.py (ombres fines), export.py (vers Unity).
                                   Visage : corps libre MakeHuman (CC0), dépôt makehumancommunity/mpfb2.
+tools/unity_art/joueur/           joueur, avec les mêmes outils. Depuis ce dossier, `SORTIE=<dossier> PYTHONSAFEPATH=1 PYTHONPATH=.:../gardien` puis :
+                                  atelier.py (pièces), ../gardien/tenue.py .014 4 .03 maillot, ../gardien/habit.py,
+                                  voir.py face (image de contrôle), ../gardien/ombre.py, envoi.py (vers Unity).
 ```
 
 Fabrication avec Unity 6000.7.1f1 : menu « Hockey » dans l'éditeur, ou `unity run <projet> -- -buildTarget WebGL
