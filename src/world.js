@@ -2017,8 +2017,8 @@ export function createWorld(canvas) {
     const portrait = aspect < 1;
     camera.clearViewOffset();
     if (third) {
-      // 3e personne : champ classique (95° en paysage, 64° en portrait) ; vue de haut un peu plus large.
-      const t3 = (high ? (portrait ? 78 : 100) : portrait ? 64 : 95) * DEG;
+      // 3e personne : champ classique (95° en paysage, 54° en portrait) ; vue de haut un peu plus large.
+      const t3 = (high ? (portrait ? 78 : 100) : portrait ? 54 : 95) * DEG;
       let v3 = 2 * Math.atan(Math.tan(t3 / 2) / aspect);
       v3 = Math.min(118 * DEG, Math.max(40 * DEG, v3));
       baseFov3 = v3 / DEG;

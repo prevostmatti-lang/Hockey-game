@@ -284,7 +284,7 @@ public static class Rink
         var o = Outline(grow); // même contour que les murs : sinon ils passent devant les panneaux dans les coins
         float total = 0;
         for (int i = 0; i < o.Count; i++) total += (o[(i + 1) % o.Count] - o[i]).magnitude;
-        int n = Mathf.FloorToInt(total / pas), at = 0;
+        int n = Mathf.RoundToInt(total / pas), at = 0;
         float each = total / n, seg = (o[1] - o[0]).magnitude, done = 0;
         Vector3 Point(float s)
         {

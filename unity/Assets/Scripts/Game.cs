@@ -577,7 +577,7 @@ public class Game : MonoBehaviour
             // toute la patinoire, qui balance doucement : le logo et le titre tombent sur le plafond sombre
             float w = Mathf.Sin(Time.unscaledTime * 0.12f);
             at = new Vector3(w * 3, 2.8f, -19);
-            look = new Vector3(w * -2, 2.8f, 0);
+            look = new Vector3(w * -2, tall ? 2.8f : 1.7f, 0); // couché : le tableau d'affichage reste hors de l'image
             f = tall ? 64 : 50;
             if (camPos == Vector3.zero) { camPos = at; camLook = look; fov = f; }
         }
