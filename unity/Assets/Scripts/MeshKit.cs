@@ -191,6 +191,10 @@ public static class Mats
     public static Material Matte => matte ? matte : matte = Get("Matte", MeshKit.Palette);
     static Material shiny;
     public static Material Shiny => shiny ? shiny : shiny = Get("Shiny", MeshKit.Palette);
+    static Material steel;
+    public static Material Steel { get { if (!steel) { steel = Get("Shiny"); steel.SetFloat("_Metallic", 0.9f); steel.SetFloat("_Smoothness", 0.8f); steel.SetColor("_BaseColor", new Color(0.78f, 0.8f, 0.83f)); } return steel; } }
+    /// Image + relief (Art/<nom> et Art/<nom>-relief) ; la brillance est dans l'alpha de l'image.
+    public static Material Relief(string name) { var m = Get("Relief", Resources.Load<Texture2D>("Art/" + name)); m.SetTexture("_BumpMap", Resources.Load<Texture2D>($"Art/{name}-relief")); return m; }
     public static Material Ice(Texture t) => Get("Ice", t);
     public static Material Glass => Get("Glass");
     public static Material Net(Texture t) => Get("Net", t);

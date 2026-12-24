@@ -58,6 +58,7 @@ public class Rig
         legR = Make("thighR", "shinR", "footR", pelvis, J.hipR, J.knR, J.anR);
         restAnL = V(J.anL);
 
+        if (team == null) return; // le gardien a son propre maillot (Goalie)
         // peau
         int count = h.parts.position[1] / 3;
         var v = new Vector3[count];

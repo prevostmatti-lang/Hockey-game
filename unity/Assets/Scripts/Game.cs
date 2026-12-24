@@ -49,7 +49,7 @@ public class Game : MonoBehaviour
     readonly float[] age = new float[5];
     int shotHole = -1;
     bool shotOpen, saved, caught, rang, carrying = true, struck;
-    float shotPower = 1, shakeT;
+    float shotPower = 1;
     int cut; // dernier côté pris en patinant (-1 gauche, 1 droite)
     float cutT, beat; // moment de ce crochet ; temps pendant lequel le gardien reste à contre-pied
     bool deked;
@@ -94,7 +94,7 @@ public class Game : MonoBehaviour
         sun.transform.rotation = Quaternion.Euler(58, 28, 0);
 
         me = new Skater(world, "blue");
-        keeper = new Goalie(world, "red");
+        keeper = new Goalie(world);
         puck.cage = Rink.goal;
         var k = new MeshKit();
         k.Tube(new Vector3(0, -0.0127f, 0), new Vector3(0, 0.0127f, 0), 0.038f, MeshKit.C.Black, 20);
@@ -483,7 +483,6 @@ public class Game : MonoBehaviour
             if (puck.hit is "post" or "bar")
             {
                 Rink.goal.Knock(puck.hitVel, puck.pos);
-                shakeT = 0.35f;
                 rang = true;
             }
             puck.hit = null;
@@ -611,10 +610,8 @@ public class Game : MonoBehaviour
         fov = Mathf.Lerp(fov, f, a);
         bool eyes = state == State.Aim || (state is State.Shot or State.Result && shotHole >= 0);
         me.Show(!eyes || state == State.Aim && new Vector2(camPos.x - pos.x, camPos.z - pos.z).magnitude > 2);
-        shakeT = Mathf.Max(0, shakeT - dt);
-        float jolt = shakeT * shakeT * 0.12f;
         cam.transform.position = camPos;
-        cam.transform.LookAt(camLook + new Vector3(Mathf.Sin(shakeT * 90), Mathf.Cos(shakeT * 77), 0) * jolt);
+        cam.transform.LookAt(camLook);
         cam.fieldOfView = fov;
     }
 }

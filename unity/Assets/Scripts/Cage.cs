@@ -1,7 +1,7 @@
 using UnityEngine;
 using C = MeshKit.C;
 
-/// Cage : montants en acier, filet souple qui se gonfle et tremble, gourde du gardien posée dessus.
+/// Cage : montants en acier, filet souple qui se gonfle, gourde du gardien posée dessus.
 /// Repère : origine au milieu de la ligne, +z vers le fond.
 public class Cage
 {
@@ -14,7 +14,9 @@ public class Cage
     readonly bool[] pin;
     readonly float[] lenU, lenV;
     readonly Mesh mesh;
-    float awake, shake, shakeV, tilt, tiltV;
+    /// Plus grand mouvement d'un nœud à la dernière image (mètres), pour les contrôles.
+    public float Stir { get { float m = 0; if (awake > 0) for (int i = 0; i < p.Length; i++) m = Mathf.Max(m, (p[i] - old[i]).magnitude); return m; } }
+    float awake;
     Vector3 bottlePos, bottleVel, bottleSpin;
     bool bottleOff;
 
@@ -140,11 +142,9 @@ public class Cage
         bottle.localRotation = Quaternion.identity;
     }
 
-    /// Le palet a tapé un montant : la cage vibre, la gourde peut tomber.
+    /// Le palet a tapé un montant : la cage, ancrée dans la glace, ne bouge pas ; la gourde peut tomber.
     public void Knock(Vector3 vel, Vector3 at)
     {
-        shakeV += Mathf.Clamp(vel.z * 0.012f, -0.35f, 0.35f);
-        tiltV += Mathf.Clamp(vel.z * at.x * 0.6f, -9, 9);
         if (at.y > H - 0.12f) Pop(vel * 0.09f);
     }
 
@@ -185,7 +185,7 @@ public class Cage
             float vn0 = Vector3.Dot(vel, n);
             vel += n * ((2600 * (r - d) - 34 * vn0) * h);
             vel *= Mathf.Exp(-3 * h);
-            Touch(at, -n);
+            Touch(at, -n, vel);
             return true;
         }
         d += r;
@@ -197,12 +197,13 @@ public class Cage
         vel -= n * ((3400 * hard * d + (vn > 0 ? 52 : 90) / give * vn) * h);
         var side = vel - Vector3.Dot(vel, n) * n;
         vel -= side * Mathf.Min(1, 9 * h);
-        Touch(at, n);
+        Touch(at, n, vel);
         return true;
     }
 
-    void Touch(Vector3 at, Vector3 n)
+    void Touch(Vector3 at, Vector3 n, Vector3 vel)
     {
+        if (vel.sqrMagnitude < 0.25f) return; // palet posé contre le filet : la toile se calme au lieu de vibrer
         pushing = true;
         pushAt = at + n * 0.045f;
         pushN = n;
@@ -213,13 +214,6 @@ public class Cage
     public void Step(float dt)
     {
         if (dt <= 0) return;
-        // montants : ressort amorti, on voit la cage encaisser
-        shakeV += (-900 * shake - 14 * shakeV) * dt;
-        shake += shakeV * dt;
-        tiltV += (-1400 * tilt - 12 * tiltV) * dt;
-        tilt += tiltV * dt;
-        frame.localPosition = new Vector3(0, 0, shake);
-        frame.localRotation = Quaternion.Euler(0, tilt, 0);
         if (bottleOff)
         {
             bottleVel += Vector3.down * 9.81f * dt;

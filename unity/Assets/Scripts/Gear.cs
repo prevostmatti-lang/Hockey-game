@@ -1,0 +1,73 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+/// Pièces du gardien fabriquées sous Blender (tools/unity_art/gardien, format décrit dans export.py).
+public static class Gear
+{
+    [Serializable] class Part { public string name; public int nv, nt, at; public bool skin; }
+    [Serializable] class Head { public Part[] parts; }
+
+    static byte[] data;
+    static int start;
+    static Head head;
+    static readonly Dictionary<string, Mesh> made = new();
+
+    public static Mesh Mesh(string name)
+    {
+        if (made.TryGetValue(name, out var m) && m) return m;
+        if (data == null)
+        {
+            data = Resources.Load<TextAsset>("Models/gardien").bytes;
+            int n = BitConverter.ToInt32(data, 0);
+            start = 4 + n;
+            head = JsonUtility.FromJson<Head>(System.Text.Encoding.UTF8.GetString(data, 4, n));
+        }
+        var p = Array.Find(head.parts, q => q.name == name) ?? throw new Exception("Pièce inconnue : " + name);
+        int at = start + p.at;
+        var v = new Vector3[p.nv];
+        var nn = new Vector3[p.nv];
+        var uv = new Vector2[p.nv];
+        float S() { at += 2; return BitConverter.ToInt16(data, at - 2) / 16000f; }
+        float U() { at += 2; return BitConverter.ToUInt16(data, at - 2) / 65535f; }
+        for (int i = 0; i < p.nv; i++) v[i] = new Vector3(S(), S(), S());
+        for (int i = 0; i < p.nv; i++, at += 3) nn[i] = new Vector3((sbyte)data[at], (sbyte)data[at + 1], (sbyte)data[at + 2]).normalized;
+        for (int i = 0; i < p.nv; i++) uv[i] = new Vector2(U(), U());
+        BoneWeight[] bw = null;
+        if (p.skin)
+        {
+            bw = new BoneWeight[p.nv];
+            var order = new int[6];
+            var w = new float[6];
+            for (int i = 0; i < p.nv; i++, at += 6)
+            {
+                for (int k = 0; k < 6; k++) { order[k] = k; w[k] = -data[at + k]; }
+                Array.Sort(w, order); // les quatre os les plus forts
+                float sum = -(w[0] + w[1] + w[2] + w[3]);
+                bw[i] = new BoneWeight { boneIndex0 = order[0], boneIndex1 = order[1], boneIndex2 = order[2], boneIndex3 = order[3], weight0 = -w[0] / sum, weight1 = -w[1] / sum, weight2 = -w[2] / sum, weight3 = -w[3] / sum };
+            }
+        }
+        var t = new int[p.nt * 3];
+        for (int i = 0; i < t.Length; i++, at += 2) t[i] = BitConverter.ToUInt16(data, at);
+        m = new Mesh { name = name, vertices = v, normals = nn, uv = uv, triangles = t };
+        if (bw != null) m.boneWeights = bw;
+        m.RecalculateTangents();
+        m.RecalculateBounds();
+        return made[name] = m;
+    }
+
+    /// Pose une pièce sous `parent` ; `flip` : version pour l'autre côté du corps.
+    public static Transform Spawn(string name, Transform parent, Material mat, bool flip = false, bool shadows = true)
+    {
+        var at = new GameObject(name).transform; // ce repère-ci bouge, le miroir reste en dessous
+        at.SetParent(parent, false);
+        var go = new GameObject("Maillage");
+        go.transform.SetParent(at, false);
+        go.transform.localScale = new Vector3(flip ? -1 : 1, 1, 1);
+        go.AddComponent<MeshFilter>().sharedMesh = Mesh(name);
+        var r = go.AddComponent<MeshRenderer>();
+        r.sharedMaterial = mat;
+        r.shadowCastingMode = shadows ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
+        return at;
+    }
+}

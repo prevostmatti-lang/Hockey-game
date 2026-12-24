@@ -19,7 +19,8 @@ public static class HockeyBuild
         {
             var path = AssetDatabase.GUIDToAssetPath(guid);
             var ti = (TextureImporter)AssetImporter.GetAtPath(path);
-            bool alpha = path.Contains("logo") || path.Contains("back9") || path.Contains("crowd"), big = path.Contains("crowd") || path.Contains("signs");
+            bool alpha = path.Contains("logo") || path.Contains("back9") || path.Contains("crowd"), bump = path.Contains("relief"), fine = path.Contains("/gardien") || path.Contains("/maillot."), big = path.Contains("crowd") || path.Contains("signs") || fine;
+            ti.textureType = bump ? TextureImporterType.NormalMap : TextureImporterType.Default;
             ti.maxTextureSize = big ? 2048 : 1024;
             ti.anisoLevel = 8;
             ti.filterMode = FilterMode.Trilinear;
@@ -29,7 +30,7 @@ public static class HockeyBuild
             ti.alphaTestReferenceValue = 0.5f;
             ti.textureCompression = TextureImporterCompression.CompressedHQ;
             // ASTC : le format des téléphones et tablettes
-            ti.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "WebGL", overridden = true, maxTextureSize = big ? 2048 : 1024, format = path.Contains("logo") || path.Contains("gear") ? TextureImporterFormat.ASTC_5x5 : TextureImporterFormat.ASTC_6x6 });
+            ti.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "WebGL", overridden = true, maxTextureSize = big ? 2048 : 1024, format = path.Contains("logo") ? TextureImporterFormat.ASTC_5x5 : bump ? TextureImporterFormat.ASTC_8x8 : TextureImporterFormat.ASTC_6x6 });
             ti.SaveAndReimport();
         }
 
@@ -51,6 +52,11 @@ public static class HockeyBuild
         }
         Mat("Matte", 0.22f, 0, false, Color.white);
         Mat("Shiny", 0.72f, 0.1f, false, Color.white);
+        var relief = Mat("Relief", 1, 0, false, Color.white); // brillance lue dans l'alpha de l'image
+        relief.SetFloat("_SmoothnessTextureChannel", 1);
+        relief.EnableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
+        relief.SetTexture("_BumpMap", Resources.Load<Texture2D>("Art/gardien-relief"));
+        relief.EnableKeyword("_NORMALMAP");
         Mat("Ice", 0.9f, 0, false, Color.white);
         var glass = Mat("Glass", 0.35f, 0, true, new Color(0.7f, 0.85f, 1, 0.06f), true);
         glass.SetFloat("_EnvironmentReflections", 0);
@@ -301,7 +307,7 @@ public static class HockeyBuild
                 var from = new Vector3(1.5f, 0.05f, 16);
                 var line = new Vector3(0, 0, Rink.GoalZ);
                 var p = new Puck { pos = from, vel = Puck.Aim(from, to + line, speed), cage = Rink.goal };
-                float deep = 0;
+                float deep = 0, stir = 0;
                 string hits = "";
                 int shot = 0;
                 for (int i = 0; i < 260; i++)
@@ -309,6 +315,7 @@ public static class HockeyBuild
                     p.Step(1 / 60f);
                     if (p.hit != null) { hits += " " + p.hit; if (p.hit is "post" or "bar") Rink.goal.Knock(p.hitVel, p.pos); p.hit = null; if (shot == 0) shot = i; }
                     Rink.goal.Step(1 / 60f);
+                    if (i > 200) stir = Mathf.Max(stir, Rink.goal.Stir); // le filet doit s'être calmé
                     if (p.inNet) deep = Mathf.Max(deep, p.pos.z - Rink.GoalZ);
                     if (shot > 0 && (i == shot + 1 || i == shot + 4) && (name is "mi" or "haut" or "barre"))
                     {
@@ -322,7 +329,7 @@ public static class HockeyBuild
                 var end = p.pos - line;
                 bool through = p.inNet && (end.z > 1.12f || end.z < -0.05f || Mathf.Abs(end.x) > 1f || end.y > 1.3f);
                 if (through) bad++;
-                Debug.Log($"HOCKEY: palet {name} -> but={p.inNet}, chocs:{hits}, fond {deep:0.00} m, arrêt ({end.x:0.00} {end.y:0.00} {end.z:0.00}){(through ? " TRAVERSE" : "")}");
+                Debug.Log($"HOCKEY: palet {name} -> but={p.inNet}, chocs:{hits}, fond {deep:0.00} m, arrêt ({end.x:0.00} {end.y:0.00} {end.z:0.00}), filet encore agité de {stir * 1000:0.0} mm{(through ? " TRAVERSE" : "")}");
             }
             Debug.Log($"HOCKEY: {bad} palet(s) à travers le filet");
         }
