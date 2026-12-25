@@ -200,10 +200,10 @@ vendor/               three.js r160 (licence MIT)
 
 ## Modèles 3D
 
-Les joueurs viennent d'un modèle libre (CC0, domaine public) de mint.gg :
-[Ice Hockey Player](https://mint.gg/free-3d-models/ice-hockey-player). `tools/build_models.py` l'allège, le
-repeint aux couleurs des équipes avec le logo du club, et lui attache un squelette. Les gants, les lames et la crosse
-restent dessinés par `src/world.js`. S'il ne se charge pas, le jeu garde ses anciens joueurs.
+Les joueurs sont modelés sous Blender d'après les planches générées avec Canva (`tools/unity_art/joueur/planches/`).
+`python3 web.py` (dans `tools/unity_art/joueur/`) fabrique les pièces, les allège (15 000 triangles de près, 5 000 de loin),
+calcule les ombres fines, puis écrit `player.bin` et ses images bleue et rouge. Le numéro et le logo du club sont posés par
+`src/world.js`. S'il ne se charge pas, le jeu garde ses anciens joueurs dessinés.
 
 Le gardien est celui de l'essai Unity, fabriqué sous Blender (`tools/unity_art/gardien/`).
 `python3 tools/unity_art/jeu_complet.py` prépare ses pièces et ses images, en rouge et en bleu, pour le jeu complet.

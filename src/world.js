@@ -692,7 +692,7 @@ function numberSprite(num, color) {
 // Dimensions d'une crosse junior conformes au règlement IIHF (section 2) :
 // palette ≤ 32 cm de long, 5 à 7,5 cm de haut, courbure ≤ 1,5 cm ; manche ≤ 3 cm de large.
 // =====================================================================
-const STICK = { L: 0.28, H: 0.065, T: 0.012, hook: 0.012, shaftW: 0.029, shaftD: 0.021, lie: 0.83 };
+const STICK = { L: 0.28, H: 0.065, T: 0.012, hook: 0.012, shaftW: 0.029, shaftD: 0.021, lie: 0.62 };
 
 /** Courbe la palette : la pointe se recourbe vers la face coup droit (côté -z local). */
 function bend(geo, L, hook) {
@@ -726,7 +726,7 @@ function bladeGeometry(L, H, T, hook) {
   return bend(g, L, hook);
 }
 
-/** Ruban blanc sur la palette (un peu plus épais pour qu'il dépasse des deux côtés). */
+/** Ruban sur la palette (un peu plus épais pour qu'il dépasse des deux côtés). */
 function tapeGeometry(L, H, T, hook) {
   const s = new THREE.Shape();
   const x0 = 0.07;
@@ -761,13 +761,12 @@ function shaftBetween(a, b, mat, w = 0.03, d = 0.022) {
 }
 
 // Prise de crosse d'un DROITIER, dans le repère du joueur (+z devant lui, +x à sa gauche) :
-//   - main du haut (gauche) au bout du manche, devant la hanche gauche, à ~20 cm du corps, coude plié
-//     vers l'arrière ;
-//   - main du bas (droite) ~30 cm plus loin sur le manche, bras presque tendu ; pouces vers la palette ;
-//   - manche à ~48° de la glace, palette à plat loin devant le patin droit.
+//   - main du haut (gauche) au bout du manche, devant la hanche, tout près du corps, coude sorti ;
+//   - main du bas (droite) 28 cm plus loin sur le manche, bras presque tendu ; pouces vers la palette ;
+//   - manche à ~55° de la glace, palette à plat devant les patins (cotes de planches/position.png).
 // Un gaucher est le miroir exact.
-const STICK_HANDS = new THREE.Vector3(0.2, 0.92, 0.38);
-const STICK_U = new THREE.Vector2(-0.72, 0.69).normalize(); // direction talon → pointe, vue de dessus
+const STICK_HANDS = new THREE.Vector3(0.12, 0.9, 0.2);
+const STICK_U = new THREE.Vector2(-0.6, 0.8).normalize(); // direction talon → pointe, vue de dessus
 export const STICK_HEEL = new THREE.Vector3(STICK_HANDS.x + STICK_U.x * STICK.lie, 0, STICK_HANDS.z + STICK_U.y * STICK.lie);
 const STICK_N = new THREE.Vector2(-STICK_U.y, STICK_U.x).negate(); // normale côté coup droit (avant-gauche)
 /** Où se trouve le palet porté (centre), dans le repère du joueur droitier. */
@@ -780,8 +779,8 @@ export const STICK_PUCK = new THREE.Vector3(
 /** Crosse, avec son pivot à la main du haut : la tourner fait balayer la palette, comme en vrai. */
 function makeStick({ hand = 'R', mine = false } = {}) {
   const { L, H } = STICK;
-  const mat = std(0x1f2430);
-  const tapeMat = std(0xf2f2f2);
+  const mat = std(0x14161a);
+  const tapeMat = std(0xb4b9c0); // ruban clair : le palet noir se voit sur la palette
   const inner = new THREE.Group();
   const blade = new THREE.Group();
   blade.add(new THREE.Mesh(bladeGeometry(L, H, STICK.T, STICK.hook), mat));
@@ -918,7 +917,7 @@ const V3 = new THREE.Vector3();
 const V4 = new THREE.Vector3();
 const HAND_LOW = STICK_HANDS.clone().lerp(new THREE.Vector3(STICK_HEEL.x, 0.1, STICK_HEEL.z), 0.27).sub(STICK_HANDS);
 // Épaules au repos : celle du bas avance et descend vers la palette.
-const READY = { twist: 0.27, side: 0.12 };
+const READY = { twist: 0.12, side: 0.06 };
 
 /** Place un bras entre l'épaule et la main (coude vers l'extérieur et vers le bas). */
 function poseArm(arm, shoulder, hand, out = 0.8, back = 0.5, down = 0.45) {
@@ -954,6 +953,7 @@ function gripPalm(arm, shaft) {
   AZ.subVectors(arm.palm.position, arm.fore.position).normalize();
   AY.copy(AZ).negate(); // le poignet, vers l'avant-bras
   AY.addScaledVector(AX, -AY.dot(AX)).normalize();
+  AY.applyAxisAngle(V4.copy(shaft).normalize(), arm.sx > 0 ? -0.9 : 0.9); // le poignet tourne : on voit le dessus du gant, pas la paume
   AZ.crossVectors(AX, AY);
   arm.palm.quaternion.setFromRotationMatrix(M3.makeBasis(AX, AY, AZ));
 }
@@ -974,7 +974,7 @@ function poseUpper(an) {
     SH.applyMatrix4(an.upper.matrix);
     if (arm.sx > 0) {
       HD.copy(an.stick.position);
-      poseArm(arm, SH, HD, 0.45, 0.9, 0.25); // coude plié, près des côtes, vers l'arrière
+      poseArm(arm, SH, HD, 0.95, 0.5, 0.2); // coude plié, sorti sur le côté
     } else {
       HD.copy(HAND_LOW).applyQuaternion(an.stick.quaternion).add(an.stick.position);
       poseArm(arm, SH, HD, 0.5, 0.35, 0.75); // bras presque tendu, coude vers le bas
@@ -989,12 +989,24 @@ function mat(key, color, extra) {
   if (!MAT[key]) MAT[key] = std(color, extra);
   return MAT[key];
 }
+/** Tache ronde qui s'efface vers le bord : l'ombre douce sous les patins. */
+function spot() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const d = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  for (const [t, a] of [[0, 1], [0.35, 0.7], [0.7, 0.2], [1, 0]]) d.addColorStop(t, `rgba(255,255,255,${a})`);
+  g.fillStyle = d;
+  g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
 /** Ombre douce sous les joueurs (partagée), au-dessus des lignes de la glace. */
 function shadowMat() {
-  if (!MAT.shadow) MAT.shadow = new THREE.MeshBasicMaterial({ color: 0x0b2545, transparent: true, opacity: 0.1, depthWrite: false, ...decal(7) });
+  if (!MAT.shadow) MAT.shadow = new THREE.MeshBasicMaterial({ color: 0x14202e, transparent: true, opacity: 0.32, depthWrite: false, map: spot(), ...decal(7) });
   return MAT.shadow;
 }
 const BACK_TEX = new Map();
+const SPARE = Object.assign([6, 13, 21, 44, 55, 61, 72, 83], { next: 0 });
 const CREST = {};
 /** Petit carré bombé qui épouse la poitrine. */
 function crestGeometry() {
@@ -1011,25 +1023,27 @@ function crestGeometry() {
   return CREST.geo;
 }
 const GRID = {}; // grilles de casque (matériaux partagés)
-/** Numéro imprimé dans le dos du maillot. */
-function backNumber(num) {
-  const key = String(num);
+/** Numéro du maillot à gauche de l'image (chiffres.webp), logo du club à droite pour l'équipe bleue. */
+function backNumber(num, team) {
+  const key = String(num) + (team ? 'T' : '');
   if (!BACK_TEX.has(key)) {
     const c = document.createElement('canvas');
-    c.width = 128;
-    c.height = 128;
+    c.width = 512;
+    c.height = 256;
     const g = c.getContext('2d');
-    g.font = `900 ${key.length > 2 ? 52 : 86}px system-ui, sans-serif`;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.lineWidth = 10;
-    g.strokeStyle = '#0b2545';
-    g.strokeText(key, 64, 70);
-    g.fillStyle = '#ffffff';
-    g.fillText(key, 64, 70);
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    BACK_TEX.set(key, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+    const text = String(num);
+    const w = 256 / Math.max(2, text.length);
+    [...text].forEach((d, i) => g.drawImage(MODEL.player.digits, +d * 64, 0, 64, 128, 128 + (i - text.length / 2) * w, 0, w, 256));
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.flipY = false;
+    map.anisotropy = 4;
+    const crest = () => {
+      g.drawImage(LOGO.img, 260, 4, 248, 248);
+      map.needsUpdate = true;
+    };
+    if (team) logoReady() ? crest() : LOGO.wait.push(crest);
+    BACK_TEX.set(key, new THREE.MeshLambertMaterial({ map, color: new THREE.Color().setScalar(1.25), toneMapped: false, transparent: true, depthWrite: false, ...decal(2) }));
   }
   return BACK_TEX.get(key);
 }
@@ -1248,7 +1262,7 @@ function makePlayer({ team, num, hand = 'R', me = false }) {
   }
 
   // --- Haut du corps : buste penché en avant, tête relevée (le regard vers le jeu)
-  const tilt = 0.55;
+  const tilt = 0.64;
   const upper = new THREE.Group();
   upper.position.set(0, LEG.hipY + 0.03, -0.1);
   upper.rotation.x = tilt;
@@ -1294,11 +1308,8 @@ function makePlayer({ team, num, hand = 'R', me = false }) {
   piece(headG, ball(0.014, skin, 7, 5).geometry, skin, 0, 0.105, 0.112).scale.set(0.9, 1.2, 0.9);
   piece(headG, soft(0.04, 0.006, 0.006, 0.002), mat('lip', 0xa8604e), 0, 0.072, 0.104);
 
-  // Numéro dans le dos (ou une bande pour ton joueur)
-  const back = num != null && num !== 'TOI' ? new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.3), backNumber(num)) : new THREE.Mesh(soft(0.32, 0.055, 0.014, 0.005), white);
-  back.rotation.y = Math.PI;
-  back.rotation.x = -0.04;
-  at(upper, back, 0, 0.3, -0.228);
+  // Numéro, posé sur le maillot par dress() (17 pour ton joueur, un numéro libre pour un adversaire qui n'en a pas)
+  g.userData.num = num != null && num !== 'TOI' ? num : team ? 17 : SPARE[(SPARE.next = (SPARE.next + 1) % SPARE.length)];
 
   // Écusson du club sur la poitrine (équipe bleue)
   let crest = null;
@@ -1313,7 +1324,6 @@ function makePlayer({ team, num, hand = 'R', me = false }) {
   rig.scale.x = side;
   body.add(rig);
   rig.add(upper);
-  back.scale.x = side;
   if (crest) crest.scale.x = side;
   const arms = [1, -1].map((sx) => {
     const up = new THREE.Group();
@@ -1358,7 +1368,7 @@ function makePlayer({ team, num, hand = 'R', me = false }) {
 
   // Ombre douce sous le joueur
   const shadow = new THREE.Mesh(
-    new THREE.CircleGeometry(0.42, 20),
+    new THREE.CircleGeometry(0.66, 24),
     shadowMat(),
   );
   shadow.rotation.x = -Math.PI / 2;
@@ -1377,9 +1387,8 @@ function makePlayer({ team, num, hand = 'R', me = false }) {
 }
 
 // ---------- vrais modèles 3D ----------
-// Joueur « Ice Hockey Player » de mint.gg (CC0, domaine public), préparé par tools/build_models.py : allégé,
-// repeint aux couleurs des équipes, peau attachée à des os. Chaque os suit un membre du squelette articulé
-// ci-dessus, donc tous les gestes du jeu s'appliquent au modèle.
+// Joueur modelé d'après les planches du projet (tools/unity_art/joueur/web.py) : une peau attachée à des os. Chaque
+// os suit un membre du squelette articulé ci-dessus, donc tous les gestes du jeu s'appliquent au modèle.
 // Tant qu'il n'est pas chargé (ou hors ligne sans cache), on garde les joueurs dessinés par le code.
 const MODEL = { player: null, wait: new Set() };
 const V = (a) => new THREE.Vector3(...a);
@@ -1391,23 +1400,33 @@ async function loadModel(name) {
   const n = new DataView(buf).getUint32(0, true);
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
   const part = (k, T) => new T(buf, 4 + n + head.parts[k][0], head.parts[k][1]);
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(part('position', Float32Array), 3));
-  geometry.setAttribute('normal', new THREE.BufferAttribute(part('normal', Int8Array), 4, true));
-  geometry.setAttribute('uv', new THREE.BufferAttribute(part('uv', Float32Array), 2));
-  geometry.setAttribute('skinIndex', new THREE.BufferAttribute(part('skinIndex', Uint8Array), 4));
-  geometry.setAttribute('skinWeight', new THREE.BufferAttribute(part('skinWeight', Uint8Array), 4, true));
-  geometry.setIndex(new THREE.BufferAttribute(part('index', Uint16Array), 1));
+  /** '' : modèle complet, 'lo_' : version légère pour les joueurs éloignés, 'no_' : tissu qui porte les numéros. */
+  const shape = (pre) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(part(`${pre}position`, Float32Array), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(part(`${pre}normal`, Int8Array), 4, true));
+    g.setAttribute('uv', new THREE.BufferAttribute(part(`${pre}uv`, Float32Array), 2));
+    g.setAttribute('color', new THREE.BufferAttribute(part(`${pre}color`, Uint8Array), 4, true)); // ombres fines calculées par Blender
+    g.setAttribute('skinIndex', new THREE.BufferAttribute(part(`${pre}skinIndex`, Uint8Array), 4));
+    g.setAttribute('skinWeight', new THREE.BufferAttribute(part(`${pre}skinWeight`, Uint8Array), 4, true));
+    g.setIndex(new THREE.BufferAttribute(part(`${pre}index`, Uint16Array), 1));
+    return g;
+  };
+  const tex = async (f, color) => {
+    const map = await new THREE.TextureLoader().loadAsync(url(f));
+    map.flipY = false;
+    if (color) map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = 4;
+    return map;
+  };
+  const [blue, red, normalMap, roughnessMap, digits] = await Promise.all([tex(`${name}-blue.webp`, true), tex(`${name}-red.webp`, true), tex(`${name}-relief.webp`), tex(`${name}-mat.webp`), new THREE.ImageLoader().loadAsync(url('chiffres.webp'))]);
   const mats = {};
-  await Promise.all(
-    ['blue', 'red'].map(async (t) => {
-      const map = await new THREE.TextureLoader().loadAsync(url(`${name}-${t}.webp`));
-      map.flipY = false;
-      map.colorSpace = THREE.SRGBColorSpace;
-      map.anisotropy = 4;
-      mats[t] = new THREE.MeshLambertMaterial({ map });
-    }),
-  );
+  for (const [t, map] of [['blue', blue], ['red', red]]) mats[t] = new THREE.MeshStandardMaterial({ map, normalMap, normalScale: new THREE.Vector2(1.6, 1.6), roughnessMap, roughness: 1, vertexColors: true, side: THREE.DoubleSide, toneMapped: false }); // deux faces : on voit l'intérieur du maillot ; toneMapped : mêmes couleurs que les planches
+  for (const m of Object.values(mats)) {
+    m.color.setScalar(1.3);
+    // Un tissu mat ne prend pas de voile gris : seuls le casque, les patins et les gants brillent.
+    m.onBeforeCompile = (sh) => (sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n\tmaterial.specularColor *= 1.0 - 0.9 * smoothstep(0.55, 0.85, roughnessFactor);'));
+  }
   const J = {};
   for (const [k, a] of Object.entries(head.joints)) J[k] = V(a);
   // Pose d'origine de chaque os : position de l'articulation et direction du membre
@@ -1431,7 +1450,7 @@ async function loadModel(name) {
     put(`foot${S}`, J[`an${S}`]);
   }
   const inChest = (p) => p.clone().sub(J.waist).applyQuaternion(lean.clone().invert());
-  MODEL[name] = { geometry, mats, bones: head.bones, rest, J, back: head.back, inChest };
+  MODEL[name] = { near: shape(''), far: shape('lo_'), num: shape('no_'), mats, digits, bones: head.bones, rest, J, inChest };
 }
 /** À appeler une fois : charge les modèles, puis habille tous les joueurs déjà présents. */
 export async function loadModels() {
@@ -1448,20 +1467,17 @@ function dress(g, team) {
   }
   const an = g.userData.anim;
   const { J } = M;
-  // On retire les pièces dessinées, sauf les gants fermés sur la crosse, la crosse et le numéro.
-  const strip = (o, keep = () => false) => {
-    for (const c of [...o.children]) if (c.isMesh && !keep(c)) o.remove(c);
+  // On retire les pièces dessinées, sauf la crosse.
+  const strip = (o) => {
+    for (const c of [...o.children]) if (c.isMesh) o.remove(c);
   };
-  strip(an.upper, (c) => c.material.map && c.material.type === 'MeshBasicMaterial');
+  strip(an.upper);
   strip(an.head);
-  for (const a of an.arms) {
-    strip(a.up);
-    strip(a.fore);
-  }
+  for (const a of an.arms) for (const k of ['up', 'fore', 'palm']) strip(a[k]);
   for (const l of an.legs) for (const k of ['hip', 'knee', 'ankle']) strip(l[k]);
   // Longueurs du modèle
   const len = (a, b) => J[a].distanceTo(J[b]);
-  const dim = { hipY: 0.79, thigh: (len('hipL', 'knL') + len('hipR', 'knR')) / 2, shin: (len('knL', 'anL') + len('knR', 'anR')) / 2, foot: (J.anL.y + J.anR.y) / 2 };
+  const dim = { hipY: 0.87, thigh: (len('hipL', 'knL') + len('hipR', 'knR')) / 2, shin: (len('knL', 'anL') + len('knR', 'anR')) / 2, foot: (J.anL.y + J.anR.y) / 2 };
   an.hipY = dim.hipY;
   an.hipX = Math.abs(J.hipL.x - J.hipR.x) / 2;
   for (const l of an.legs) {
@@ -1469,23 +1485,12 @@ function dress(g, team) {
     l.flat = 0.35;
     l.knee.position.y = -dim.thigh;
     l.ankle.position.y = -dim.shin;
-    // vraies lames sous les chaussures
-    const irons = new THREE.Group();
-    irons.position.set(0, 0.11 - dim.foot, 0.02);
-    for (const [gm, m] of [[GEAR.holder(), mat('white', 0xf4f6f8)], [GEAR.runner(), mat('steel', 0xc9d1d9)]]) irons.add(new THREE.Mesh(gm, m));
-    mergeStatic(irons);
-    l.ankle.add(irons);
   }
   const shL = M.inChest(J.shL);
   const shR = M.inChest(J.shR);
   an.shoulder = new THREE.Vector3((shL.x - shR.x) / 2, (shL.y + shR.y) / 2, (shL.z + shR.z) / 2);
-  for (const a of an.arms) {
-    a.dim = { up: (len('shL', 'elL') + len('shR', 'elR')) / 2, fore: (len('elL', 'haL') + len('elR', 'haR')) / 2 };
-    a.palm.scale.setScalar(1.22);
-  }
+  for (const a of an.arms) a.dim = { up: (len('shL', 'elL') + len('shR', 'elR')) / 2, fore: (len('elL', 'haL') + len('elR', 'haR')) / 2 };
   an.head.position.copy(M.inChest(J.neck));
-  const num = an.upper.children.find((c) => c.isMesh);
-  if (num) num.position.copy(M.inChest(new THREE.Vector3(0, M.back[0], M.back[1] - 0.012)));
   an.pelvis = new THREE.Group();
   an.rig.add(an.pelvis);
 
@@ -1502,12 +1507,18 @@ function dress(g, team) {
     host[b].add(o);
     return o;
   });
-  const skin = new THREE.SkinnedMesh(M.geometry, M.mats[team ? 'blue' : 'red']);
-  skin.frustumCulled = false;
+  const skeleton = new THREE.Skeleton(bones, M.bones.map((b) => M.rest[b]));
+  const skin = new THREE.SkinnedMesh(M.near, M.mats[team ? 'blue' : 'red']);
+  Object.assign(skin.material, { envMap: studio, envMapIntensity: 0.8 });
   skin.castShadow = true;
-  g.add(skin);
+  skin.onBeforeRender = (r, s, camera) => (skin.geometry = V1.setFromMatrixPosition(g.matrixWorld).distanceTo(V2.setFromMatrixPosition(camera.matrixWorld)) * camera.projectionMatrix.elements[5] ** -1 > 6.5 ? M.far : M.near); // vaut dès l'image suivante
+  const num = new THREE.SkinnedMesh(M.num, backNumber(g.userData.num, team));
+  g.add(skin, num);
   g.updateMatrixWorld(true);
-  skin.bind(new THREE.Skeleton(bones, M.bones.map((b) => M.rest[b])), new THREE.Matrix4());
+  for (const m of [skin, num]) {
+    m.frustumCulled = false;
+    m.bind(skeleton, new THREE.Matrix4());
+  }
   if (an.last) an.last = null; // nouvelle pose dès la prochaine image
   poseUpper(an);
 }
@@ -1563,13 +1574,13 @@ function animateTo(mesh, x, z, motion = null) {
     an.cross = Math.max(0, Math.min(1, (an.cross || 0) + (crossing ? dt : -dt) * 2.5));
     const cross = an.cross * an.cross * (3 - 2 * an.cross) * s; // passage en douceur, sans à-coup
     const sway = Math.cos((an.phase - 0.12) * Math.PI * 2) * s * (1 - cross); // le poids passe d'une jambe à l'autre
-    const drop = 0.035 * k + 0.02 * s + an.pose.knees + 0.14 * Math.abs(lean) + 0.05 * cross; // plus il penche, plus il plie les genoux
+    const drop = 0.03 + 0.015 * k + 0.02 * s + an.pose.knees + 0.14 * Math.abs(lean) + 0.05 * cross; // plus il penche, plus il plie les genoux
     const tip = -lean; // le corps penche, les lames restent sur la glace
     for (let i = 0; i < 2; i++) {
       const leg = an.legs[i];
       const u = an.phase + i * 0.5;
       const amp = s * (1 - 0.65 * an.backw);
-      const px0 = leg.side * (0.17 + 0.03 * k);
+      const px0 = leg.side * 0.31; // position de base : patins plus écartés que les épaules
       const pz0 = 0.03 + leg.side * 0.05 * (1 - k);
       const zf = loop(GAIT.z, u);
       const tz = zf + (0.06 + 0.1 * Math.sin(2 * Math.PI * u) - zf) * an.backw;
@@ -1728,6 +1739,27 @@ function buildMyStick(hand) {
   return grp;
 }
 
+/** Reflets des joueurs : une salle sombre avec quelques grands projecteurs, calculée une seule fois. */
+let studio = null;
+function softboxes(renderer) {
+  const room = new THREE.Scene();
+  const panel = (color, k, w, h, x, y, z) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k), side: THREE.DoubleSide }));
+    m.position.set(x, y, z);
+    m.lookAt(0, 0, 0);
+    room.add(m);
+  };
+  room.background = new THREE.Color(0x2a3442);
+  for (const x of [-7, 0, 7]) panel(0xffffff, 7, 1.6, 9, x, 8, 0);
+  panel(0xdfeaff, 1.1, 40, 40, 0, -6, 0); // la glace renvoie la lumière
+  panel(0xffffff, 2, 5, 3, -9, 3, 6);
+  panel(0xffffff, 2, 5, 3, 9, 3, -6);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const map = pmrem.fromScene(room, 0.03).texture;
+  pmrem.dispose();
+  return map;
+}
+
 export function createWorld(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -1779,6 +1811,7 @@ export function createWorld(canvas) {
   sun.shadow.radius = 3;
   scene.add(sun);
 
+  studio = softboxes(renderer);
   buildRink(scene);
   const netHit = buildNetHit(scene);
   const cages = { 1: makeCage(scene, 1, GOAL_LINE), '-1': makeCage(scene, -1, GOAL_LINE) };

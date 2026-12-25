@@ -71,16 +71,17 @@ def plis_maillot(X, a, qa, ra, t, qt, rt):
 EMP_F, EMP_D = ([12, 21, 37, 97, 119, 144, 158], [207, 224, 216, 221, 232, 247, 245]), ([0, 75, 91, 107, 122, 132, 144, 158], [204, 204, 210, 220, 230, 240, 247, 245])  # bas de l'empiècement noir, devant et derrière
 def maillot_c(X, n, cr, num='17'):
     a, qa, ra, t, qt, rt = pres_manche(X); y = X[:, 1]; py = ry(y); s = cotes(X); ax = abs(X[:, 0]) * E; av = sm(X[:, 2], -.06, -.01); man = sm(t - a, -.002, .002)
-    d_axe = ax * .395 + py * .919; bm = np.maximum(entre(d_axe, 411.5, 437.5), entre(d_axe, 445.5, 472)) * man; bt = entre(py + 6 * (1 - av), 476.5, 500.5) * sm(rt, -.56, -.54) * (1 - man) * (ax < 142)
+    d_axe = ax * .395 + py * .919; bm = np.maximum(entre(d_axe, 411.5, 437.5), entre(d_axe, 445.5, 472)) * man; bt = entre(py + 6 * (1 - av), 476.5, 500.5) * (1 - man) * (ax < 142)
     h = av * np.interp(ax, *EMP_F) + (1 - av) * np.interp(ax, *EMP_D); emp = np.clip((h - py) / .8 + .5, 0, 1) * np.where(ax < 12, 1 - av, 1); col = (np.hypot(X[:, 0] / .078, (X[:, 2] + .014) / .066) - 1) * .07 * E
     anneau = np.clip((13 - col) / .8 + .5, 0, 1) * (py < 206) * (ax < 80); bord = np.clip((3.2 - col) / .8 + .5, 0, 1) * (py < 214) * (ax < 80)
-    c = peins(BLEU_, (bm, BLANC_), (bt, BLANC_), (emp, NOIR_), (anneau, BLEU_), (bord, NOIR_)); N_ = numero(num)
-    c = pose_numero(c, N_, X[:, 0] * E / 141 + .5 - .02, (py - 259) / 139, (X[:, 2] < 0) & (man < .5)); c = pose_numero(c, N_, s * (X[:, 2] * E + 16) / 54 + .5, (py - 261) / 50, (qa > .15) & (man > .5))
+    c = peins(BLEU_, (bm, BLANC_), (bt, BLANC_), (emp, NOIR_), (anneau, BLEU_), (bord, NOIR_)); N_ = num and numero(num)
+    if num: c = pose_numero(c, N_, X[:, 0] * E / 141 + .5 - .02, (py - 259) / 139, (X[:, 2] < 0) & (man < .5))
+    if num: c = pose_numero(c, N_, s * (X[:, 2] * E + 16) / 54 + .5, (py - 261) / 50, (qa > .15) & (man > .5))
     dedans = np.maximum(((X[:, [0, 2]] * n[:, [0, 2]]).sum(1) < -.02) * (py > 480) * (abs(X[:, 0]) < .30), (n[:, 1] < -.7) * 1.); return tissu(c, plis_maillot(X, a, qa, ra, t, qt, rt), .85 - .5 * np.maximum(np.maximum(emp, bm), bt)) * (1 - .6 * dedans)[:, None], .14
 def maillot_poids(V):  # os : pelvis chest upL foreL upR foreR
     a, _, _, t, _, _ = pres_manche(V); B = tour(); w = np.zeros((len(V), 6)); s = V[:, 0] > 0
     for i, n in enumerate('LR'):
-        S_, E_ = B['up' + n][1], B['fore' + n][1]; W_ = B['palm' + n][1]; u = (E_ - S_) / np.linalg.norm(E_ - S_); br = sm((V - S_) @ u, -.05, .09) * sm(t - a, -.035, .030) * (s if n == 'R' else ~s); bi = norm(norm(E_ - S_) + norm(W_ - E_)); fo = sm((V - E_) @ bi, -.06, .06)
+        S_, E_ = B['up' + n][1], B['fore' + n][1]; W_ = B['palm' + n][1]; u = (E_ - S_) / np.linalg.norm(E_ - S_); br = sm((V - S_) @ u, -.05, .09) * sm(t - a, -.035, .030) * (s if n == 'R' else ~s); bi = norm(norm(E_ - S_) + norm(W_ - E_)); fo = sm((V - E_) @ bi, -.10, .10)
         w[:, 2 + 2 * i], w[:, 3 + 2 * i] = br * (1 - fo), br * fo
     r = 1 - w.sum(1); c = sm(V[:, 1], .98, 1.24); w[:, 0], w[:, 1] = r * (1 - c), r * c; return w
 
@@ -95,8 +96,8 @@ def plis_culotte(X, q, r):
     cx, _, rx, _ = JAMBE(X[..., 1]); Y = np.minimum(X[..., 1], (SOL_ - np.where(X[..., 2] > 0, 545, 566)) / E); Y = np.stack([X[..., 0], Y, X[..., 2]], -1); return vues(Y, (q, r), cotes(X) * np.clip(abs(X[..., 0]), 0, cx + .88 * rx), True, lambda p: np.maximum(p, 600), 0)
 def culotte_c(X, n, cr):
     py = ry(X[:, 1]); ax = abs(X[:, 0]) * E; _, q, r = tube(X, JAMBE, cotes(X), 2.7); av = X[:, 2] > 0; th = np.arctan2(r, q); cote = np.clip((.034 - abs(th - .07) * .13) * E / .8 + .5, 0, 1) * (py > 520)
-    fourche = np.where(av, np.interp(py, [530, 548, 575, 592, 620, 690], [50, 38, 24, 17, 15, 17]), np.interp(py, [545, 560, 585, 606, 640, 690], [86, 74, 46, 27, 17, 17])); f = np.clip((fourche - ax) / .8 + .5, 0, 1)
-    c = peins(MARINE_, (np.maximum(cote, f), NOIR_ * .9), ((py < 512) * 1., NOIR_)); return tissu(c, plis_culotte(X, q, r), .9), .34 - .16 * np.maximum(cote, f)
+    fourche = np.where(av, np.interp(py, [530, 548, 575, 592, 620, 690], [50, 38, 24, 17, 15, 17]), np.interp(py, [545, 560, 585, 606, 640, 690], [40, 34, 26, 20, 17, 17])); f = np.clip((fourche - ax) / .8 + .5, 0, 1)
+    c = peins(MARINE_, (np.maximum(cote, f), NOIR_ * .9), ((py < 485) * 1., NOIR_)); return tissu(c, plis_culotte(X, q, r), .9), .34 - .16 * np.maximum(cote, f)
 def culotte_poids(V):
     B = tour(); w = np.zeros((len(V), 3)); lr = sm(V[:, 0], -.03, .03)
     for i, n in enumerate('LR'): a, b = B['thigh' + n][1], B['shin' + n][1]; w[:, 1 + i] = sm((V - a) @ norm(b - a), -.02, .14) * (lr if n == 'R' else 1 - lr)
@@ -178,7 +179,7 @@ def support2_c(X, n, cr): py = pq(X[:, 1]); c = np.array([.86, .87, .88]) * (1 -
 # gant : dessus noir en blocs, colonne bleue du côté du petit doigt, gros boudin bleu à la manchette, doublure noire
 from pieces import gant_f, gant_c, manchette_f
 def gant2_c(X, n, cr):
-    c, g = gant_c(X, n, cr); sombre = c.max(-1) < .5; bleu = c[:, 2] > c[:, 0] * 2; c = np.where((bleu | sombre)[:, None], NOIR_ * 1.05, c); col = np.clip((-.0275 - X[:, 2]) / .001 + .5, 0, 1) * (sombre | bleu); pouce = (X[:, 2] > .045) * (X[:, 1] < .066) * sombre; return np.where((np.maximum(col, pouce) > .5)[:, None], np.array([.10, .17, .36]), c), g
+    c, g = gant_c(X, n, cr); c = np.where((c.min(-1) > .5)[:, None], NOIR_ * .9, c); sombre = c.max(-1) < .5; bleu = c[:, 2] > c[:, 0] * 2; c = np.where((bleu | sombre)[:, None], np.array([.11, .17, .34]), c); col = np.clip((-.0275 - X[:, 2]) / .001 + .5, 0, 1) * (sombre | bleu); pouce = (X[:, 2] > .045) * (X[:, 1] < .066) * sombre; return np.where((np.maximum(col, pouce) > .5)[:, None], NOIR_ * 1.05, c), g
 def manchette2_f(X, fin):
     x, y, z = X[..., 0], X[..., 1], X[..., 2]; h = y - .10 * np.maximum(0, x); e = np.clip((y + .01) / .09, 0, 1); rx, rz = .052 + .030 * e, .058 + .030 * e; t = (np.hypot(x / rx, z / rz) - 1) * .058
     r = t - .009 * np.sqrt(np.clip(1 - ((h - .034) / .026)**2, 0, 1)) - .005 * np.sqrt(np.clip(1 - ((h - .071) / .012)**2, 0, 1)); d = smax(smax(r, -(t + .010), .004), smax(-.012 - y, h - .083, .004), .006)

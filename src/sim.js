@@ -417,8 +417,8 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     const f = fwd(yaw);
     const side = p.isMe ? (hand === 'R' ? 1 : -1) : p.hand === 'L' ? -1 : 1;
     const r = rightOf(yaw);
-    // Même position que le palet porté sur la crosse dessinée (world.js : STICK_PUCK).
-    return { x: p.x + f.x * 1.1 + r.x * 0.45 * side, z: p.z + f.z * 1.1 + r.z * 0.45 * side };
+    // Côté coup droit, à l'extérieur du patin : vu de dos, le corps ne cache pas le palet. La crosse dessinée le suit.
+    return { x: p.x + f.x * 0.85 + r.x * 0.55 * side, z: p.z + f.z * 0.85 + r.z * 0.55 * side };
   }
 
   function emit(type, data = {}) {
