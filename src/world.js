@@ -1105,7 +1105,72 @@ function gripPalm(arm, shaft) {
   AZ.crossVectors(AX, AY);
   arm.palm.quaternion.setFromRotationMatrix(M3.makeBasis(AX, AY, AZ));
 }
-function poseUpper(an) {
+const LEAN = new THREE.Quaternion();
+const CHEST = new THREE.Matrix4();
+const UNCHEST = new THREE.Matrix4();
+const R_A = new THREE.Vector3();
+const R_H = new THREE.Vector3();
+const R_L = new THREE.Vector3();
+const R_S = [new THREE.Vector3(), new THREE.Vector3()];
+const shoulderOf = (an, arm, out) => (an.shoulder ? out.set(an.shoulder.x * arm.sx, an.shoulder.y, an.shoulder.z) : out.set(0.265 * arm.sx, 0.485, 0));
+const reachOf = (arm) => ((arm.dim || ARM).up + (arm.dim || ARM).fore) * 0.985;
+/** Ramène une main (repère du buste) devant la poitrine, sous l'épaule et à portée de bras. */
+function handIn(p, sh, reach) {
+  p.z = Math.max(p.z, 0.2);
+  p.y = Math.min(p.y, sh.y - 0.1);
+  const d = p.distanceTo(sh);
+  return d > reach ? p.sub(sh).multiplyScalar(reach / d).add(sh) : p;
+}
+/**
+ * Les bras ont une longueur fixe : c'est la crosse qui s'adapte. La main du haut reste à portée, celle du bas
+ * glisse le long du manche, le talon ne bouge sur la glace que s'il le faut. Renvoie la place de la main du bas (1 = normale).
+ */
+function reachStick(an, lean) {
+  const { position, quaternion } = an.stick;
+  CHEST.makeRotationFromQuaternion(lean).multiply(an.upper.matrix); // corps penché, glace à plat
+  UNCHEST.copy(CHEST).invert();
+  const top = an.arms.find((a) => a.sx > 0);
+  const low = an.arms.find((a) => a.sx < 0);
+  const [sT, sL] = [shoulderOf(an, top, R_S[0]), shoulderOf(an, low, R_S[1])];
+  const A = R_A.copy(position).applyQuaternion(lean);
+  const shaft = V1.subVectors(STICK_HANDS, STICK_HEEL).applyQuaternion(quaternion).applyQuaternion(lean); // du talon vers la main
+  const long = shaft.length();
+  const H = R_H.copy(A).sub(shaft);
+  const grip = HAND_LOW.length();
+  let slide = 1;
+  const hold = (last) => {
+    handIn(A.applyMatrix4(UNCHEST), sT, reachOf(top)).applyMatrix4(CHEST);
+    if (last) {
+      // le talon glisse sur la glace, à la distance du manche
+      const dx = H.x - A.x;
+      const dz = H.z - A.z;
+      const flat = Math.sqrt(Math.max(0.01, long * long - (A.y - H.y) ** 2)) / (Math.hypot(dx, dz) || 1);
+      H.x = A.x + dx * flat;
+      H.z = A.z + dz * flat;
+    }
+    // main du bas : le plus loin possible sur le manche sans tendre le bras au-delà de sa longueur
+    const l = R_L.subVectors(H, A).setLength(grip);
+    const v = V2.copy(A).sub(V3.copy(sL).applyMatrix4(CHEST));
+    const b = l.dot(v) / (grip * grip);
+    const disc = b * b - (v.lengthSq() - reachOf(low) ** 2) / (grip * grip);
+    slide = Math.max(0.5, Math.min(1, -b + Math.sqrt(Math.max(0, disc))));
+  };
+  for (let i = 0; i < 16; i++) {
+    hold(false);
+    const B = V2.copy(A).addScaledVector(R_L, slide);
+    const pull = V3.copy(B).negate().add(handIn(B.applyMatrix4(UNCHEST), sL, reachOf(low)).applyMatrix4(CHEST)); // ce qui manque au bras du bas
+    A.add(pull);
+    H.x += pull.x;
+    H.z += pull.z;
+    A.sub(H).setLength(long).add(H);
+  }
+  hold(true);
+  LIFT_Q.setFromUnitVectors(shaft.normalize(), V2.subVectors(A, H).normalize());
+  quaternion.premultiply(lean).premultiply(LIFT_Q).premultiply(LIFT_Q.copy(lean).invert());
+  position.copy(A).applyQuaternion(LIFT_Q);
+  return slide;
+}
+export function poseUpper(an) {
   const P = an.pose;
   an.upper.rotation.set(an.tilt + P.bend, P.twist + READY.twist, P.side + READY.side, 'YXZ');
   // la tête reste levée, tournée vers le jeu, quel que soit le mouvement des épaules
@@ -1115,16 +1180,18 @@ function poseUpper(an) {
     an.pelvis.position.copy(an.upper.position);
     an.pelvis.rotation.set((an.tilt + P.bend) * 0.4, P.twist * 0.3, 0);
   }
-  applyStick(an.stick, P, an.body?.quaternion);
+  const lean = an.body ? LEAN.copy(an.body.quaternion) : LEAN.identity();
+  if (an.side < 0) lean.set(lean.x, -lean.y, -lean.z, lean.w); // un gaucher est en miroir : pour lui, le corps penche de l'autre côté
+  applyStick(an.stick, P, lean);
+  const slide = reachStick(an, lean);
   for (const arm of an.arms) {
-    if (an.shoulder) SH.set(an.shoulder.x * arm.sx, an.shoulder.y, an.shoulder.z);
-    else SH.set(0.265 * arm.sx, 0.485, 0);
-    SH.applyMatrix4(an.upper.matrix);
+    shoulderOf(an, arm, SH).applyMatrix4(an.upper.matrix);
     if (arm.sx > 0) {
       HD.copy(an.stick.position);
-      poseArm(arm, SH, HD, 0.95, 0.5, 0.2); // coude plié, sorti sur le côté
+      const close = Math.max(0, 1 - SH.distanceTo(HD) / reachOf(arm));
+      poseArm(arm, SH, HD, 0.95 - close, 0.5 - close, 0.2 + 3 * close); // coude plié, sorti sur le côté ; main près de l'épaule : coude vers le bas
     } else {
-      HD.copy(HAND_LOW).applyQuaternion(an.stick.quaternion).add(an.stick.position);
+      HD.copy(HAND_LOW).multiplyScalar(slide).applyQuaternion(an.stick.quaternion).add(an.stick.position);
       poseArm(arm, SH, HD, 0.5, 0.35, 0.75); // bras presque tendu, coude vers le bas
     }
     gripPalm(arm, V2.copy(HAND_LOW).applyQuaternion(an.stick.quaternion));
