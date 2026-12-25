@@ -1640,7 +1640,7 @@ function makeKeeper(team, size = 1) {
   let last = null;
   let butterfly = false;
   const build = () => {
-    body = makeGoalie(team);
+    body = makeGoalie(team, MODEL.player, MODEL.player && backNumber(30, team), studio);
     if (body) mesh.add(body.group);
     return !!body;
   };

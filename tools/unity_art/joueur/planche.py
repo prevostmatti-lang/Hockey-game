@@ -43,9 +43,9 @@ def vues(X, d, x, cote=True, ligne=lambda py: py, zc=0):
 tissu = lambda c, S_, k=.75: c * np.clip(1 + k * S_, .55, 1.5)[..., None]
 BLEU_, NOIR_, BLANC_, MARINE_ = (np.array(c) / 255 for c in ((13, 42, 116), (32, 32, 31), (226, 226, 229), (33, 46, 74)))
 entre = lambda v, a, b, e=.8: np.clip((v - a) / e + .5, 0, 1) * np.clip((b - v) / e + .5, 0, 1)
-def numero(t, haut=300, plein=15, bord=12):  # chiffres carrés de maillot, blancs à liseré noir ; renvoie (blanc, liseré)
+def numero(t, haut=300, plein=7, bord=9):  # chiffres carrés de maillot, blancs à liseré noir ; renvoie (blanc, liseré)
     from PIL import ImageFont, ImageDraw, ImageFilter
-    f = ImageFont.truetype(f'{ICI}/Graduate-Regular.ttf', haut); o = []
+    t = t.replace('0', 'O'); f = ImageFont.truetype(f'{ICI}/Graduate-Regular.ttf', haut); o = []  # le zéro de cette police est barré
     for e in (plein, plein + bord): I = Image.new('L', (haut * 2, haut * 2)); ImageDraw.Draw(I).text((haut, haut), t, 255, font=f, anchor='mm'); o.append(np.asarray(I.filter(ImageFilter.MaxFilter(2 * e + 1)), np.float32) / 255)  # épaissis au carré : les coins restent vifs
     y, x = np.where(o[1] > .5); return [a[y.min() - 2:y.max() + 3, x.min() - 2:x.max() + 3] for a in o]
 def pose_numero(c, N_, u, v, ou):  # u, v dans 0…1 sur la boîte du numéro

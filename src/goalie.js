@@ -1,5 +1,6 @@
-// Gardien : le même que dans l'essai Unity (unity/Assets/Scripts/Goalie.cs et Rig.cs, mêmes nombres), pièces faites sous
-// Blender (tools/unity_art/jeu_complet.py). Postures d'après les fiches Hockey Canada (« Stance », « Butterfly Mechanics »).
+// Gardien d'après la planche tools/unity_art/joueur/planches/gardien.png : équipement fait sous Blender
+// (tools/unity_art/gardien/web.py), maillot, culotte et cou repris du joueur (world.js), élargis par les protections.
+// Postures d'après les fiches Hockey Canada (« Stance », « Butterfly Mechanics »).
 // Repère d'Unity : +z vers le tireur, +x à SA droite (bouclier et crosse) ; tout le groupe est en miroir pour three.js.
 import * as THREE from '../vendor/three.module.min.js';
 
@@ -28,6 +29,7 @@ const UP = V(0, 1, 0);
 const FWD = V(0, 0, 1);
 const POCKET = V(0.048, 0.127, -0.016); // fond du panier de la mitaine
 const GRIP = 0.7;
+const BULK = V(1.2, 1.02, 1.35); // le plastron sous le maillot
 
 let KIT = null; // pièces et matières, partagées
 export async function loadGoalie() {
@@ -75,15 +77,12 @@ export async function loadGoalie() {
     t.anisotropy = 4;
     return t;
   };
-  const mats = {};
-  await Promise.all(['gardien', 'maillot'].map(async (k) => {
-    const [normalMap, roughnessMap, red, blue] = await Promise.all([tex(`${k}-relief.webp`), tex(`${k}-mat.webp`), tex(`${k}-red.webp`, true), tex(`${k}-blue.webp`, true)]);
-    for (const [team, map] of [['red', red], ['blue', blue]])
-      mats[k + team] = new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap, roughness: 1, vertexColors: true, side: k === 'maillot' ? THREE.DoubleSide : THREE.FrontSide }); // on voit l'intérieur du col et des manches
-  }));
-  const steel = new THREE.MeshStandardMaterial({ color: 0xc7ccd4, metalness: 0.35, roughness: 0.35 });
-  const joint = (k) => V(-head.joints[k][0], head.joints[k][1], head.joints[k][2]);
-  KIT = { geo, mats, steel, joint };
+  const [normalMap, roughnessMap, red, blue] = await Promise.all([tex('gardien-relief.webp'), tex('gardien-mat.webp'), tex('gardien-red.webp', true), tex('gardien-blue.webp', true)]);
+  const gear = (map) => new THREE.MeshStandardMaterial({ map, normalMap, normalScale: new THREE.Vector2(1.4, 1.4), roughnessMap, roughness: 1, vertexColors: true, toneMapped: false });
+  const mats = { red: gear(red), blue: gear(blue) };
+  for (const m of Object.values(mats)) m.color.setScalar(0.98);
+  const steel = new THREE.MeshStandardMaterial({ color: 0x8b9098, metalness: 0.4, roughness: 0.35 });
+  KIT = { geo, mats, steel, binds: head.binds };
 }
 
 /** Coupe des points en tranches de 8 cm, chacune une boîte : les volumes sur lesquels rebondit le palet. */
@@ -98,16 +97,36 @@ function slices(points) {
 }
 const verts = (g) => Array.from({ length: g.attributes.position.count }, (_, i) => V(0, 0, 0).fromBufferAttribute(g.attributes.position, i));
 
+/** Habits du joueur que le gardien porte aussi : leur place dans l'image de 2048 (W, tools/unity_art/joueur/web.py). */
+const WORN = [[0, 0, 1024, 1024], [0, 1024, 704, 704], [1664, 944, 256, 256], [1024, 640, 640, 640], [704, 1024, 320, 256], [1920, 944, 128, 128]]; // maillot, culotte, cou, botte, support, lame
+let WEAR = null;
+function wear(near) {
+  if (WEAR) return WEAR;
+  const { uv } = near.attributes;
+  const home = Array.from({ length: uv.count }, (_, i) => WORN.findIndex(([x, y, w, h]) => uv.getX(i) * 2048 >= x && uv.getX(i) * 2048 <= x + w && uv.getY(i) * 2048 >= y && uv.getY(i) * 2048 <= y + h));
+  const index = [];
+  for (let i = 0; i < near.index.count; i += 3) {
+    const t = [0, 1, 2].map((k) => near.index.getX(i + k));
+    if (t.every((v) => home[v] >= 0 && home[v] === home[t[0]])) index.push(...t);
+  }
+  WEAR = new THREE.BufferGeometry();
+  for (const [k, a] of Object.entries(near.attributes)) WEAR.setAttribute(k, a);
+  WEAR.setIndex(new THREE.BufferAttribute(new Uint16Array(index), 1));
+  return WEAR;
+}
+
 /**
  * Un gardien, ou null tant que les pièces ne sont pas chargées. Avant pose(dt), le jeu règle :
  * cover (1 fermé, 0 ouvert ; vu du tireur : haut gauche, haut droit, bas gauche, bas droit, entre les jambières),
+ * `player`, `number` : le modèle du joueur et la matière du numéro (world.js), pour le maillot et la culotte.
  * down (papillon), ready (0 : palet loin, haut et détendu ; 1 : prêt, bas et large), post (collé au poteau : ±1, 0 sinon), slide (m/s vers sa droite), hole et save (trou et point à arrêter, dans son repère), gaze (regard, radians).
  */
-export function makeGoalie(team) {
-  if (!KIT) return null;
-  const { geo, joint } = KIT;
-  const cloth = KIT.mats['maillot' + (team ? 'blue' : 'red')];
-  const gear = KIT.mats['gardien' + (team ? 'blue' : 'red')];
+export function makeGoalie(team, player, number, studio) {
+  if (!KIT || !player) return null;
+  const { geo } = KIT;
+  const joint = (k) => player.J[k].clone().multiply(V(-1, 1, 1));
+  const gear = KIT.mats[team ? 'blue' : 'red'];
+  Object.assign(gear, { envMap: studio, envMapIntensity: 0.8 });
   const group = new THREE.Group();
   group.scale.x = -1;
   const S = { group, cover: [1, 1, 1, 1, 1], down: 0, ready: 1, post: 0, slide: 0, hole: -1, save: V(0, 0, 0), gaze: 0 };
@@ -127,13 +146,13 @@ export function makeGoalie(team) {
   const waist = joint('waist');
   const pelvis = bone(null, waist);
   const chest = bone(pelvis, V(0, 0, 0));
-  const head = bone(chest, joint('neck').sub(waist));
+  const head = bone(chest, joint('neck').sub(waist).multiply(BULK).add(V(0, 0.01, 0.05)));
   const limb = (k) => {
     const [a, b, c] = [joint('sh' + k), joint('el' + k), joint('ha' + k)];
     const l = { dirA: b.clone().sub(a), dirB: c.clone().sub(b) };
     l.la = l.dirA.length();
     l.lb = l.dirB.length();
-    l.a = bone(chest, a.sub(waist));
+    l.a = bone(chest, a.sub(waist).multiply(BULK));
     l.b = bone(l.a, l.dirA);
     l.c = bone(l.b, l.dirB);
     l.dirA = l.dirA.clone().normalize();
@@ -142,6 +161,11 @@ export function makeGoalie(team) {
   };
   const armL = limb('L');
   const armR = limb('R');
+  const thighs = [-1, 1].map((s) => {
+    const k = s < 0 ? 'L' : 'R';
+    const dir = joint(`kn${k}`).sub(joint(`hip${k}`));
+    return { b: bone(null, V(0, 0, 0)), dir: dir.normalize() };
+  });
   /** L'extrémité du bras va vers `target`, le coude vers `pole`. */
   function reach(l, target, pole) {
     const o = at(l.a);
@@ -171,8 +195,8 @@ export function makeGoalie(team) {
   const legs = [-1, 1].map((s) => ({
     s,
     pad: spawn('jambiere', group, 'pad', s < 0),
-    boot: spawn('patin', group, 'pad', s < 0),
-    thigh: spawn('cuisse', group, 'pad', s < 0),
+    boot: bone(null, V(0, 0, 0)),
+    thigh: thighs[s < 0 ? 0 : 1],
     b: 0,
     reach: 0,
     pos: V(0, 0, 0),
@@ -183,13 +207,21 @@ export function makeGoalie(team) {
   const mitt = spawn('mitaine', group, 'glove');
   const shaft = bone(null, V(0, 0, 0));
   const blade = bone(null, V(0, 0, 0));
-  spawn('culotte', pelvis.o, 'body');
   spawn('masque', head.o, 'body');
   spawn('visage', head.o);
-  spawn('cou', head.o);
   spawn('grille_acier', head.o, null, false, KIT.steel);
+  /** Attache d'un habit du joueur à un os : élargi autour de `axis` (épaisseur `fat`), en miroir. */
+  const FLIP = new THREE.Matrix4().makeScale(-1, 1, 1);
+  const attach = (from, size, axis = UP) => {
+    const q = Q().setFromUnitVectors(UP, axis);
+    const turned = (k) => new THREE.Matrix4().makeRotationFromQuaternion(k);
+    return turned(q).multiply(new THREE.Matrix4().makeScale(size.x, size.y, size.z)).multiply(turned(q.clone().invert())).multiply(new THREE.Matrix4().makeTranslation(-from.x, -from.y, -from.z)).multiply(FLIP);
+  };
   const padShape = verts(geo.jambiere);
-  const bootShape = verts(geo.patin);
+  const boots = [-1, 1].map((s) => attach(joint(s < 0 ? 'anL' : 'anR'), V(1.05, 1, 0.85))); // pied raccourci : il tient derrière la jambière
+  const FOOT = player.bones.indexOf('footR');
+  const { position: P0, skinIndex: I0 } = wear(player.near).attributes;
+  const bootShape = [...new Set(WEAR.index.array)].filter((i) => I0.getX(i) === FOOT).map((i) => V(0, 0, 0).fromBufferAttribute(P0, i).applyMatrix4(boots[1]));
   /** Point d'une pièce (miroir pour la gauche) le plus loin dans une direction, une fois tournée. */
   function tip(shape, rot, s, dir) {
     const d = dir.clone().applyQuaternion(rot.clone().invert());
@@ -218,7 +250,6 @@ export function makeGoalie(team) {
   let twist = 0;
   let ready = 1;
   let first = null; // en se relevant : la jambe qui plante son patin la première
-  let bound = false; // maillot et crosse modelés les mains à cet endroit : ils s'attachent aux os dans cette posture
 
   function poseLeg(l, want, side, five, go, dt) {
     const trail = l.s * go < 0; // jambe qui pousse
@@ -234,8 +265,8 @@ export function makeGoalie(team) {
     const push = amp * (0.5 - 0.5 * Math.cos(u * Math.PI * 2));
     const hop = l.s * (trail ? push * 0.28 : push * -0.08);
     const up = amp * Math.max(0, Math.sin((u + (trail ? 0.45 : 0)) * Math.PI * 2)) * 0.015;
-    const foot = V(l.s * mix(0.33, 0.47, ready) + hop, 0.1, -0.02); // toujours d'aplomb : pour fermer un côté, il s'y décale en entier
-    const top = V(l.s * mix(0.1, 0.05, five) + hop * 0.35, mix(0.68, 0.62, ready), mix(0.12, 0.2, ready)); // tibias presque droits
+    const foot = V(l.s * mix(0.34, 0.46, ready) + hop, 0.1, -0.02); // toujours d'aplomb : pour fermer un côté, il s'y décale en entier
+    const top = V(l.s * mix(0.22, 0.15, five) + hop * 0.35, mix(0.75, 0.71, ready), mix(0.1, 0.17, ready)); // tibias presque droits, genoux proches
     const stand = frame(top.sub(foot), V(l.s * 0.16, 0, 1));
     // papillon : jambière couchée, face au tireur ; la droite passe un peu devant la gauche au milieu
     const far = mix(0.72, 0.8, side) + l.reach * cl(Math.abs(S.save.x) - 0.6, 0, 0.18);
@@ -272,42 +303,38 @@ export function makeGoalie(team) {
 
     // bassin et buste : bas et penché debout, redressé au papillon ; il accompagne le geste vers le palet
     const toward = save * cl(S.save.x, -0.8, 0.8);
-    followV(hips, V(toward * 0.22 - (ease(R.b) - ease(L.b)) * 0.07 + go * 0.03, mix((bound ? mix(0.76, 0.68, ready) : 0.47) + Math.sin(breathe * 1.7) * 0.006, 0.43, down), mix(bound ? mix(-0.2, -0.28, ready) : -0.24, -0.15, down)), 16, dt);
+    followV(hips, V(toward * 0.22 - (ease(R.b) - ease(L.b)) * 0.07 + go * 0.03, mix(mix(0.84, 0.74, ready) + Math.sin(breathe * 1.7) * 0.006, 0.5, down), mix(mix(-0.12, -0.2, ready), -0.13, down)), 16, dt);
     lean = follow(lean, toward * -16 - go * 2.4, 12, dt);
-    pitch = follow(pitch, bound ? mix(mix(34, 48, ready), 12, down) : 20, 12, dt);
+    pitch = follow(pitch, mix(mix(22, 35, ready), 14, down), 12, dt);
     twist = follow(twist, cl(S.gaze * THREE.MathUtils.RAD2DEG, -25, 25), 8, dt);
     pelvis.o.position.copy(hips);
-    turn(pelvis, euler(mix(bound ? 26 : 8, -4, down), twist * 0.2, lean * 0.4));
+    turn(pelvis, euler(mix(mix(10, 20, ready), 2, down), twist * 0.2, lean * 0.4));
     turn(chest, euler(pitch, twist * 0.35, lean));
     turn(head, euler(mix(mix(2, -2, ready), 8, down) + (S.hole >= 2 ? 10 * save : 0), twist * 1.4 + toward * 26, lean * 0.3));
 
     for (const l of legs) {
       l.pad.position.copy(l.pos);
       l.pad.quaternion.copy(l.rot);
-      const hip = V(l.s * 0.095, -0.05, 0.01).applyQuaternion(pelvis.q).add(hips);
-      const bend = V(0, 0.47, -0.09).applyQuaternion(l.rot).add(l.pos).sub(hip);
-      l.thigh.position.copy(hip);
-      l.thigh.quaternion.copy(frame(bend, FWD));
-      l.thigh.scale.y = bend.length();
+      const hip = V(l.s * 0.1, -0.05, 0.01).applyQuaternion(pelvis.q).add(hips);
+      const bend = V(0, 0.45, -0.09).applyQuaternion(l.rot).add(l.pos).sub(hip);
+      l.thigh.b.o.position.copy(hip);
+      turn(l.thigh.b, Q().setFromUnitVectors(l.thigh.dir, bend.normalize()));
       // patin caché derrière la jambière : debout, lame dans le coin posé sur la glace ; couché, couché avec elle
       const b = ease(l.b);
       const edge = V(l.s, 1, 0).applyQuaternion(l.rot).setZ(0).normalize();
-      l.boot.quaternion.copy(frame(edge, FWD)).slerp(l.rot.clone().multiply(euler(62, 0, 0)), b);
-      const ankle = l.pos.clone().add(l.low).addScaledVector(edge, 0.115);
-      ankle.z -= 0.12;
-      ankle.lerp(V(-l.s * 0.09, 0.225, -0.1).applyQuaternion(l.rot).add(l.pos), b);
-      ankle.y = Math.max(ankle.y, -tip(bootShape, l.boot.quaternion, l.s, V(0, -1, 0)).y);
-      l.boot.position.copy(ankle);
+      const tread = frame(edge, FWD).slerp(l.rot.clone().multiply(euler(62, 0, 0)), b);
+      turn(l.boot, tread);
+      const ankle = l.pos.clone().add(l.low).addScaledVector(edge, 0.17);
+      ankle.z -= 0.235;
+      ankle.lerp(V(-l.s * 0.09, 0.225, -0.16).applyQuaternion(l.rot).add(l.pos), b);
+      ankle.y = Math.max(ankle.y, -tip(bootShape, tread, l.s, V(0, -1, 0)).y);
+      l.boot.o.position.copy(ankle);
     }
 
     // gants : devant soi, à hauteur de hanche ; ils montent pour fermer les lucarnes
     const sway = Math.sin(breathe * 2.3) * 0.008;
-    const gl = V(-0.35, 0.6, 0.4).lerp(V(-0.41, 0.72, 0.4), gloveHi).lerp(V(mix(-0.42, -0.45, gloveHi), mix(0.42, 0.66, gloveHi), 0.33), both);
-    const gr = V(0.4, 0.56, 0.38).lerp(V(0.44, 0.69, 0.38), blockHi).lerp(V(mix(0.38, 0.45, blockHi), mix(0.4, 0.62, blockHi), 0.33), both);
-    if (!bound) {
-      gl.set(-0.43, 0.66, 0.38);
-      gr.set(0.47, 0.62, 0.37);
-    }
+    const gl = V(-0.35, 0.6, 0.34).lerp(V(-0.42, 0.86, 0.3), gloveHi).lerp(V(mix(-0.42, -0.45, gloveHi), mix(0.42, 0.66, gloveHi), 0.33), both);
+    const gr = V(0.37, 0.55, 0.34).lerp(V(0.44, 0.78, 0.3), blockHi).lerp(V(mix(0.42, 0.5, blockHi), mix(0.4, 0.62, blockHi), 0.37), both);
     gl.add(V(go * 0.012, sway, 0));
     gr.add(V(go * 0.012, -sway, 0));
     // mitaine ouverte vers le tireur, doigts vers le haut et l'extérieur, paume devant la main
@@ -317,15 +344,15 @@ export function makeGoalie(team) {
     if (S.hole === 0) gr.lerp(S.save.clone().add(V(0, -0.03, -0.07)), save);
     followV(handL, gl, S.hole === 1 ? 26 : 13, dt);
     followV(handR, gr, S.hole === 0 ? 26 : 13, dt);
-    reach(armL, handL, bound ? V(-0.3, -1, -0.3) : V(-0.75, -0.85, -0.35)); // coudes près du corps
-    reach(armR, handR, bound ? V(0.3, -1, -0.3) : V(0.75, -0.85, -0.35));
+    reach(armL, handL, V(-0.5, -1, -0.4)); // coudes près du corps
+    reach(armR, handR, V(0.5, -1, -0.4));
     handL.copy(at(armL.c));
     handR.copy(at(armR.c));
     mitt.quaternion.copy(tilt);
     mitt.position.copy(handL).add(palm);
 
     // crosse : la main la tient en haut de la partie large ; le talon se pose sur la glace, jamais dessous
-    const aim = V(mix(0.24, 0.18, five) + (S.hole === 4 ? save * (S.save.x + 0.1) : toward * 0.35), mix(0.16, 0.03, five), mix(0.52, 0.6, down)); // il pousse : sa crosse décolle de la glace, le palet passe dessous
+    const aim = V(mix(mix(0.24, 0.18, five), 0.04, down) + (S.hole === 4 ? save * (S.save.x + 0.1) : toward * 0.35), mix(0.16, 0.03, five), mix(0.52, 0.6, down)); // il pousse : sa crosse décolle de la glace, le palet passe dessous
     const drop = handR.y - aim.y;
     const heel = handR.clone();
     const grip = Math.max(GRIP, Math.min(0.95, drop / 0.87)); // main plus haute : le manche coulisse, la palette reste sur la glace
@@ -345,34 +372,45 @@ export function makeGoalie(team) {
     stale = true;
   };
 
-  // ---------- pièces souples : modelées dans la posture de base, attachées aux os maintenant ----------
+  // ---------- pièces souples ----------
   let stale = true;
-  S.pose(0);
-  group.updateMatrixWorld(true);
-  const local = group.matrixWorld.clone();
-  const skin = (name, mat, bones, part) => {
-    const inv = bones.map((b) => b.o.matrixWorld.clone().invert().multiply(local));
-    const m = new THREE.SkinnedMesh(geo[name], mat);
+  const skin = (g, mat, bones, inverses, part, flip) => {
+    const m = new THREE.SkinnedMesh(g, mat);
     m.castShadow = true;
     m.frustumCulled = false;
+    if (flip) m.scale.x = -1; // modelé dans le repère du jeu, à l'endroit
     group.add(m);
-    m.bind(new THREE.Skeleton(bones.map((b) => b.o), inv), new THREE.Matrix4());
+    m.bind(new THREE.Skeleton(bones.map((b) => b.o), inverses), new THREE.Matrix4());
+    if (!part) return;
     // volumes, os par os ; pour les bras, les tranches suivent le membre
-    const { skinIndex: I, position: P } = geo[name].attributes; // le premier os est le plus fort
+    const { skinIndex: I, position: P } = g.attributes; // le premier os est le plus fort
+    const used = [...new Set(g.index.array)];
     bones.forEach((b, k) => {
+      const list = [];
       const o = new THREE.Object3D();
       const arm = [armL, armR].find((l) => l.a === b || l.b === b);
       if (arm) o.quaternion.setFromUnitVectors(UP, arm.a === b ? arm.dirA : arm.dirB);
-      b.o.add(o);
       const back = o.quaternion.clone().invert();
-      const list = [];
-      for (let i = 0; i < P.count; i++) if (I.getX(i) === k) list.push(V(0, 0, 0).fromBufferAttribute(P, i).applyMatrix4(inv[k]).applyQuaternion(back));
+      for (const i of used) if (I.getX(i) === k) list.push(V(0, 0, 0).fromBufferAttribute(P, i).applyMatrix4(inverses[k]).applyQuaternion(back));
+      if (!list.length) return;
+      b.o.add(o);
       solid(o, part, list);
     });
   };
-  skin('maillot', cloth, [pelvis, chest, armL.a, armL.b, armR.a, armR.b], 'body');
-  skin('crosse', gear, [shaft, blade], 'pad');
-  bound = true;
+  const still = [pelvis, attach(waist, V(1, 1, 1))]; // os du joueur que ces habits n'utilisent pas
+  const worn = { pelvis: [pelvis, attach(waist, V(1.04, 1, 1.25))], chest: [chest, attach(waist, BULK)], head: [head, attach(joint('neck'), V(1.05, 1, 1.05))] };
+  for (const [k, l, t] of [['L', armL, thighs[0]], ['R', armR, thighs[1]]]) {
+    worn[`up${k}`] = [l.a, attach(joint(`sh${k}`), V(1.3, 1, 1.3), l.dirA)];
+    worn[`fore${k}`] = [l.b, attach(joint(`el${k}`), V(1.25, 1, 1.25), l.dirB)];
+    worn[`foot${k}`] = [legs[k === 'L' ? 0 : 1].boot, boots[k === 'L' ? 0 : 1]];
+    worn[`thigh${k}`] = [t.b, attach(joint(`hip${k}`), V(1.25, 1, 1.25), t.dir)];
+  }
+  const rig = player.bones.map((k) => worn[k] || still);
+  const sew = (g, mat, part) => skin(g, mat, rig.map((q) => q[0]), rig.map((q) => q[1]), part, true);
+  sew(wear(player.near), player.mats[team ? 'blue' : 'red'], 'body');
+  sew(player.num, number);
+  skin(geo.crosse, gear, [shaft, blade], KIT.binds.map((m) => new THREE.Matrix4().fromArray(m)), 'pad');
+  S.pose(0);
 
   /** Distance (m) entre un point du monde et son corps, et la partie la plus proche : ce qu'on voit est ce qui arrête le palet. */
   const P = V(0, 0, 0);

@@ -1,5 +1,5 @@
 // Service worker : le jeu fonctionne hors ligne (utile à la patinoire).
-const CACHE = 'tetehaute-v66';
+const CACHE = 'tetehaute-v67';
 const FILES = [
   './',
   'index.html',
@@ -31,10 +31,6 @@ const FILES = [
   'assets/models/gardien-red.webp',
   'assets/models/gardien-relief.webp',
   'assets/models/gardien-mat.webp',
-  'assets/models/maillot-blue.webp',
-  'assets/models/maillot-red.webp',
-  'assets/models/maillot-relief.webp',
-  'assets/models/maillot-mat.webp',
   'vendor/three.module.min.js',
   'manifest.webmanifest',
   'icons/icon.svg',
@@ -43,7 +39,7 @@ const FILES = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -59,7 +55,7 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || e.request.url.includes('/essai-unity/')) return; // l'essai Unity (13 Mo) ne va pas dans ce cache
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, { cache: 'no-cache' }) // revérifie toujours : jamais un nouveau code avec d'anciens modèles
       .then((res) => {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(e.request, copy));

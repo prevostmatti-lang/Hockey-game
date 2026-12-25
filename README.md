@@ -205,8 +205,9 @@ Les joueurs sont modelés sous Blender d'après les planches générées avec Ca
 calcule les ombres fines, puis écrit `player.bin` et ses images bleue et rouge. Le numéro et le logo du club sont posés par
 `src/world.js`. S'il ne se charge pas, le jeu garde ses anciens joueurs dessinés.
 
-Le gardien est celui de l'essai Unity, fabriqué sous Blender (`tools/unity_art/gardien/`).
-`python3 tools/unity_art/jeu_complet.py` prépare ses pièces et ses images, en rouge et en bleu, pour le jeu complet.
+Le gardien suit la planche `gardien.png` : masque, gants, jambières et crosse sont faits sous Blender
+(`python3 atelier.py` puis `python3 web.py` dans `tools/unity_art/gardien/`) ; maillot, culotte et patins sont ceux du joueur,
+élargis par les protections (`src/goalie.js`). L'essai Unity garde l'ancien gardien et l'ancien joueur.
 Le résultat des deux outils est dans `assets/models/`.
 
 ## Essai Unity
