@@ -791,7 +791,7 @@ function makeStick({ hand = 'R', mine = false } = {}) {
   // Le manche part du haut du talon (hosel) et monte jusqu'aux mains, dans le plan de la palette.
   const hosel = new THREE.Vector3(STICK_HEEL.x - STICK_U.x * 0.008, H * 1.55, STICK_HEEL.z - STICK_U.y * 0.008);
   const dir = new THREE.Vector3().subVectors(STICK_HANDS, hosel).normalize();
-  const butt = STICK_HANDS.clone().addScaledVector(dir, mine ? 0.75 : 0.06) /* 1re personne : le manche sort de l'écran, vers tes mains */;
+  const butt = mine ? new THREE.Vector3(0.3, 0.92, -0.45) /* 1re personne : le manche sort par le bas de l'écran */ : STICK_HANDS.clone().addScaledVector(dir, 0.06);
   inner.add(shaftBetween(hosel, butt, mat, STICK.shaftW, STICK.shaftD));
   // Ruban au bout du manche (le « pommeau »)
   const knob = shaftBetween(butt.clone().addScaledVector(dir, -0.08), butt.clone().addScaledVector(dir, 0.01), tapeMat, STICK.shaftW + 0.006, STICK.shaftD + 0.006);
@@ -2082,6 +2082,7 @@ export function createWorld(canvas) {
       u.t = t;
       gesture(u.pose, motion, dt);
       applyStick(u.stick.userData.pivot, u.pose);
+      if (motion && motion.puck) u.puck.position.set(motion.puck.x * side, 0.015, motion.puck.z); // le palet est là où la palette l'emmène
       myStick.position.set(x, 0, z);
       myStick.rotation.y = yaw;
     },
