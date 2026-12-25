@@ -43,3 +43,19 @@ test('le talon de la crosse reste sur la glace, même quand le corps penche', ()
       assert.ok(Math.abs(heel.applyQuaternion(an.body.quaternion).y) < 0.02, `talon à ${heel.y.toFixed(2)} m : ${name}`);
     }
 });
+
+test('pas d’à-coup : un tout petit changement de geste ne fait jamais sauter une main', () => {
+  for (const swing of [-0.8, -0.3, 0, 0.3, 0.8])
+    for (const far of [-0.15, 0, 0.2]) {
+      let last = null;
+      for (let lean = -0.5; lean <= 0.5; lean += 0.01) {
+        const an = body(1);
+        an.body.rotation.z = lean;
+        an.pose = { swing, dx: Math.sin(swing) * far, dz: Math.cos(swing) * far, lift: 0, twist: swing * 0.3, bend: 0.05, side: 0 };
+        poseUpper(an);
+        const now = an.arms.map((a) => a.palm.position.clone());
+        if (last) now.forEach((p, i) => assert.ok(p.distanceTo(last[i]) < 0.03, `main ${i} saute de ${p.distanceTo(last[i]).toFixed(3)} m (swing ${swing}, far ${far}, penché ${lean.toFixed(2)})`));
+        last = now;
+      }
+    }
+});

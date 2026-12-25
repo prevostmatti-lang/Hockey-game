@@ -1029,7 +1029,9 @@ function gesture(P, m, dt) {
     knees = 0.09 * m.load;
     w = m.carry ? 38 : 15;
   }
+  const from = P.swing;
   spring(P, 'swing', swing, w, dt);
+  if (m && m.carry && w === 38) P.swing = from + Math.max(-12 * dt, Math.min(12 * dt, P.swing - from)); // passe reçue sur le côté : la crosse la ramène sans claquer
   spring(P, 'dx', dx, w, dt);
   spring(P, 'dz', dz, w, dt);
   spring(P, 'lift', lift, w, dt);
@@ -1068,7 +1070,7 @@ const HAND_LOW = STICK_HANDS.clone().lerp(new THREE.Vector3(STICK_HEEL.x, 0.1, S
 const READY = { twist: 0.12, side: 0.06 };
 
 /** Place un bras entre l'épaule et la main (coude vers l'extérieur et vers le bas). */
-function poseArm(arm, shoulder, hand, out = 0.8, back = 0.5, down = 0.45) {
+function poseArm(arm, shoulder, hand, out = 0.8, back = 0.5, down = 0.45, dt = 0) {
   const L = arm.dim || ARM;
   V3.subVectors(hand, shoulder);
   const d = Math.max(0.12, V3.length());
@@ -1080,6 +1082,9 @@ function poseArm(arm, shoulder, hand, out = 0.8, back = 0.5, down = 0.45) {
   const c = Math.max(-1, Math.min(1, (a * a + d * d - b * b) / (2 * a * d)));
   V4.set(arm.sx * out, -down, -back);
   V4.addScaledVector(V3, -V4.dot(V3)).normalize();
+  // le coude pivote avec un peu d'inertie : jamais d'un coup
+  if (dt && arm.pole) V4.lerp(arm.pole, Math.exp(-dt * 8)).addScaledVector(V3, -V4.dot(V3)).normalize();
+  (arm.pole ||= new THREE.Vector3()).copy(V4);
   const el = V1.copy(shoulder).addScaledVector(V3, a * c).addScaledVector(V4, a * Math.sqrt(1 - c * c));
   arm.up.position.copy(shoulder);
   arm.up.quaternion.setFromUnitVectors(DOWN, V2.subVectors(el, shoulder).normalize());
@@ -1113,10 +1118,10 @@ const R_H = new THREE.Vector3();
 const R_L = new THREE.Vector3();
 const R_S = [new THREE.Vector3(), new THREE.Vector3()];
 const shoulderOf = (an, arm, out) => (an.shoulder ? out.set(an.shoulder.x * arm.sx, an.shoulder.y, an.shoulder.z) : out.set(0.265 * arm.sx, 0.485, 0));
-const reachOf = (arm) => ((arm.dim || ARM).up + (arm.dim || ARM).fore) * 0.985;
+const reachOf = (arm) => ((arm.dim || ARM).up + (arm.dim || ARM).fore) * 0.94;
 /** Ramène une main (repère du buste) devant la poitrine, sous l'épaule et à portée de bras. */
 function handIn(p, sh, reach) {
-  p.z = Math.max(p.z, 0.2);
+  p.z = Math.max(p.z, 0.16);
   p.y = Math.min(p.y, sh.y - 0.1);
   const d = p.distanceTo(sh);
   return d > reach ? p.sub(sh).multiplyScalar(reach / d).add(sh) : p;
@@ -1150,12 +1155,10 @@ function reachStick(an, lean) {
     }
     // main du bas : le plus loin possible sur le manche sans tendre le bras au-delà de sa longueur
     const l = R_L.subVectors(H, A).setLength(grip);
-    const v = V2.copy(A).sub(V3.copy(sL).applyMatrix4(CHEST));
-    const b = l.dot(v) / (grip * grip);
-    const disc = b * b - (v.lengthSq() - reachOf(low) ** 2) / (grip * grip);
-    slide = Math.max(0.5, Math.min(1, -b + Math.sqrt(Math.max(0, disc))));
+    const over = V2.copy(A).add(l).distanceTo(V3.copy(sL).applyMatrix4(CHEST)) - reachOf(low);
+    slide = Math.max(0.5, Math.min(1, 1 - (1.2 * over) / grip));
   };
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 5; i++) {
     hold(false);
     const B = V2.copy(A).addScaledVector(R_L, slide);
     const pull = V3.copy(B).negate().add(handIn(B.applyMatrix4(UNCHEST), sL, reachOf(low)).applyMatrix4(CHEST)); // ce qui manque au bras du bas
@@ -1189,10 +1192,10 @@ export function poseUpper(an) {
     if (arm.sx > 0) {
       HD.copy(an.stick.position);
       const close = Math.max(0, 1 - SH.distanceTo(HD) / reachOf(arm));
-      poseArm(arm, SH, HD, 0.95 - close, 0.5 - close, 0.2 + 3 * close); // coude plié, sorti sur le côté ; main près de l'épaule : coude vers le bas
+      poseArm(arm, SH, HD, 0.95, 0.2, 0.2 + 1.5 * close, an.dt); // coude plié, sorti sur le côté ; main près de l'épaule : coude vers le bas
     } else {
       HD.copy(HAND_LOW).multiplyScalar(slide).applyQuaternion(an.stick.quaternion).add(an.stick.position);
-      poseArm(arm, SH, HD, 0.5, 0.35, 0.75); // bras presque tendu, coude vers le bas
+      poseArm(arm, SH, HD, 0.5, 0.35, 0.75, an.dt); // bras presque tendu, coude vers le bas
     }
     gripPalm(arm, V2.copy(HAND_LOW).applyQuaternion(an.stick.quaternion));
   }
@@ -1776,7 +1779,8 @@ function animateTo(mesh, x, z, motion = null) {
     const pushing = Math.max(0, Math.min(1, (an.along + 1.1) / 0.8));
     an.push = (an.push ?? 1) + (pushing - (an.push ?? 1)) * (1 - Math.exp(-dt * 4));
     const s = k * an.push;
-    const lean = Math.max(-0.5, Math.min(0.5, an.left / 9.81));
+    an.lean = (an.lean || 0) + (Math.max(-0.5, Math.min(0.5, an.left / 9.81)) - (an.lean || 0)) * (1 - Math.exp(-dt * 14)); // le corps bascule, il ne saute pas d'un angle à l'autre
+    const lean = an.lean;
     an.backw = (an.backw || 0) + ((fore < -0.4 ? 1 : 0) - (an.backw || 0)) * (1 - Math.exp(-dt * 6));
     // Cadence : départ en petites foulées rapides, puis longues foulées quand la vitesse est prise.
     an.phase += dt * (0.75 + 0.11 * v + 0.05 * Math.max(0, an.along)) * (0.15 + 0.85 * an.push) * (1 - 0.25 * (an.cross || 0)); // un croisé est plus ample, donc plus lent
@@ -1836,6 +1840,7 @@ function animateTo(mesh, x, z, motion = null) {
     const sx = P.dx;
     P.swing += 0.16 * sway * free * an.side;
     P.dx += 0.05 * sway * free * an.side;
+    an.dt = dt;
     poseUpper(an);
     [P.twist, P.side, P.bend] = keep;
     P.swing = sw;
