@@ -74,3 +74,17 @@ test('Les joueurs ne se traversent plus', () => {
   }
   assert.ok(minD > 0.7, `distance mini ${minD.toFixed(2)}`);
 });
+
+test('Le joueur lancé sur le gardien ne lui marche pas dessus, même après la fin de l’action', () => {
+  for (const x of [-0.8, 0, 0.8]) {
+    const sim = createSim({ mode: 'attack', me: { x, z: 20 }, passer: { num: 4, x: 8, z: 9 }, teammates: [], opponents: [{ goalie: true, x: 0, z: 25.2 }] }, LEVELS[2], 'R', () => 0.5);
+    const { me, actors } = sim.state;
+    const k = actors.find((a) => a.goalie);
+    Object.assign(me, { x, z: 22, yaw: 0, speed: 4.8 });
+    for (let i = 0; i < 120; i++) {
+      sim.step(1 / 60, { skate: true });
+      const wide = Math.max(0, Math.abs(me.x - k.x) - 0.45); // jambières ouvertes
+      assert.ok(Math.hypot(wide, me.z - k.z) > 0.9, `trop près (${me.x.toFixed(2)}, ${me.z.toFixed(2)})`);
+    }
+  }
+});

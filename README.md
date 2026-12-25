@@ -109,7 +109,7 @@ Chaque situation rapporte jusqu'à 3 étoiles :
 Les lois du mouvement sont dans `src/physics.js` (sans aucune règle de jeu), testées dans `tests/physics.test.mjs`.
 
 - **Palet** : frottement de la glace et de l'air, gravité, rebonds sur les bandes, les coins, les **poteaux** et la barre ; le filet l'avale ; il ricoche sur les corps. Calculé par pas de 3 cm au plus : rien n'est traversé, même à 100 km/h. Un tir bas glisse sur la glace, un tir haut suit un arc ; de trop loin, il retombe avant le but.
-- **Tirs** : 72 km/h au maximum en U9, 86 en U11, 100 en U13. L'élan du patineur s'ajoute.
+- **Tirs** : 47 km/h au maximum en U9, 58 en U11, 68 en U13, comme de vrais enfants. L'élan du patineur s'ajoute.
 - **Patineurs** : inertie pour tous. La poussée faiblit avec la vitesse, il faut de la place pour freiner et tourner. En virage serré à pleine vitesse, on dérape un peu avant que les carres accrochent. Un corps pivote, il ne se retourne pas d'un coup.
 - **Chocs** : les corps ont une masse et se partagent l'élan.
 - **Gardien** : il est solide. Le palet rebondit sur le corps qu'on voit (jambières, bouclier, mitaine, crosse, maillot découpés en boîtes, `near` dans `src/goalie.js`), et une cible n'est verte que si un palet passe vraiment. Sa main ou sa jambe part vers le tir après un temps de réaction (`goalieHands` : 0,6 s en U9, 0,42 s en U11, 0,23 s en U13) : tirer de près, ou après une feinte, marque plus que tirer de loin. Il doit pousser pour partir et freiner. Mitaine et plastron gardent le palet ; jambières et bouclier peuvent donner un **rebond**, et l'action continue ; un palet libre (rebond, poteau) ricoche aussi sur lui (`bounceOff` dans `src/sim.js`).

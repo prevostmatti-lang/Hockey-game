@@ -1236,16 +1236,22 @@ function motionOf(a, st, yaw) {
     // palet loin : il reste haut et détendu ; un tir menace : il descend et écarte les patins
     m.keeper.ready = p.shot || (p.owner && p.owner.load > 0) ? 1 : Math.max(0, Math.min(1, (17 - Math.hypot(p.x - a.x, p.z - a.z)) / 6));
     m.keeper.post = a.post ? -a.post * Math.sign(c) : 0; // poteau à sa droite (+1) ou à sa gauche (-1)
-    if (p.owner === a && p.y > 0.3) m.keeper.save = { x: lx, y: p.y, z: lz };
-    else if (!p.owner && p.shot) {
+    if (p.owner === a) m.keeper.save = a.saving = { x: lx, y: p.y, z: lz }; // il l'a : il reste dessus
+    else if (p.owner || (p.shot && a.savingT !== p.releaseT)) a.saving = null;
+    else if (p.shot) {
       const vl = p.vx * n + p.vz * c; // vitesse vers lui (négative quand le palet approche)
       const tt = vl < -4 ? (lz - 0.4) / -vl : -1;
-      // Il lui faut le temps de lire le tir : de près, sa main ou sa jambe part trop tard.
-      if (tt > 0 && st.t - p.releaseT > (a.team ? 0.6 : G.level.goalieHands)) {
+      if (tt > 0 && !st.over) {
         const lat = (p.vx * c - p.vz * n) * side;
-        m.keeper.save = { x: lx + lat * tt, y: Math.max(0.05, p.y + p.vy * tt - 4.9 * tt * tt), z: 0.4 };
+        a.saving = { x: lx + lat * tt, y: Math.max(0.05, p.y + p.vy * tt - 4.9 * tt * tt), z: 0.4 };
       }
     }
+    a.savingT = p.releaseT;
+    // Il lui faut le temps de lire le tir (il s'y prépare) : de près, sa main ou sa jambe part trop tard. Battu ou non, il va au bout de son geste.
+    const since = m.t - p.releaseT;
+    m.keeper.act = p.owner === a || since > (a.team ? 0.6 : G.level.goalieHands);
+    if (p.owner !== a && since > 0.12) m.keeper.save = a.saving;
+    m.keeper.beaten = !!st.over && st.over.type === (a.team ? 'goalAgainst' : 'goal') && st.overT > 0.6;
     return m;
   }
   const dx = p.x - a.x;
@@ -1282,6 +1288,8 @@ function shotSide() {
   }
   // La caméra avance avec le palet, toujours derrière lui.
   const S = G.shotSide;
+  const g = st.over && st.over.type === 'save' && st.actors.find((a) => a.goalie && !a.team);
+  if (S) S.stop = g ? { x: g.x + clamp((p.x - g.x) / 2, -0.25, 0.25), z: g.z - 0.2 } : null;
   if (S) S.near = done ? 1 : Math.max(S.near, clamp((p.z - S.from) / (GOAL_Z - 1 - S.from), 0, 1));
   return S;
 }

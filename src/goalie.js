@@ -119,7 +119,7 @@ function wear(near) {
  * Un gardien, ou null tant que les pièces ne sont pas chargées. Avant pose(dt), le jeu règle :
  * cover (1 fermé, 0 ouvert ; vu du tireur : haut gauche, haut droit, bas gauche, bas droit, entre les jambières),
  * `player`, `number` : le modèle du joueur et la matière du numéro (world.js), pour le maillot et la culotte.
- * down (papillon), ready (0 : palet loin, haut et détendu ; 1 : prêt, bas et large), post (collé au poteau : ±1, 0 sinon), slide (m/s vers sa droite), hole et save (trou et point à arrêter, dans son repère), gaze (regard, radians).
+ * down (papillon), ready (0 : palet loin, haut et détendu ; 1 : prêt, bas et large), post (collé au poteau : ±1, 0 sinon), slide (m/s vers sa droite), hole et save (trou et point à arrêter, dans son repère), act (false : il lit encore le tir, son geste ne fait que commencer), gaze (regard, radians).
  */
 export function makeGoalie(team, player, number, studio) {
   if (!KIT || !player) return null;
@@ -129,7 +129,7 @@ export function makeGoalie(team, player, number, studio) {
   Object.assign(gear, { envMap: studio, envMapIntensity: 0.8 });
   const group = new THREE.Group();
   group.scale.x = -1;
-  const S = { group, cover: [1, 1, 1, 1, 1], down: 0, ready: 1, post: 0, slide: 0, hole: -1, save: V(0, 0, 0), gaze: 0 };
+  const S = { group, cover: [1, 1, 1, 1, 1], down: 0, ready: 1, post: 0, slide: 0, hole: -1, act: true, save: V(0, 0, 0), gaze: 0 };
 
   // ---------- squelette : chaque os garde sa rotation dans le repère du corps ----------
   const bone = (parent, offset) => {
@@ -249,6 +249,7 @@ export function makeGoalie(team, player, number, studio) {
   let save = 0;
   let twist = 0;
   let ready = 1;
+  let sorry = 0;
   let first = null; // en se relevant : la jambe qui plante son patin la première
 
   function poseLeg(l, want, side, five, go, dt) {
@@ -288,16 +289,17 @@ export function makeGoalie(team, player, number, studio) {
     breathe += dt;
     const go = cl(S.slide, -3, 3);
     step += dt * (Math.abs(go) > 0.15 ? 2.1 : 0);
-    save = follow(save, S.hole >= 0 ? 1 : 0, S.hole >= 0 ? 15 : 5, dt);
+    save = follow(save, S.hole < 0 ? 0 : S.act ? 1 : 0.3, S.hole >= 0 ? 15 : 5, dt);
     const [L, R] = legs;
     // les deux jambes se couchent ensemble : papillon, ou tir bas à arrêter
-    const kneel = S.hole >= 2 ? 1 : S.down;
+    const low = S.act && S.hole >= 2;
+    const kneel = low ? 1 : S.down;
     if (kneel && S.hole < 0 && !S.post) first = null;
     else if (!first && !kneel) first = (go || S.gaze) > 0 ? L : R; // il pousse du côté opposé à là où il va
     ready = follow(ready, S.ready, 4, dt);
     // collé au poteau : la jambière du poteau au sol, l'autre relevée, prête à pousser
-    poseLeg(L, S.post > 0 && S.hole < 2 ? kneel * 0.2 : kneel, lowL, five, go, dt);
-    poseLeg(R, S.post < 0 && S.hole < 2 ? kneel * 0.2 : kneel, lowR, five, go, dt);
+    poseLeg(L, S.post > 0 && !low ? kneel * 0.2 : kneel, lowL, five, go, dt);
+    poseLeg(R, S.post < 0 && !low ? kneel * 0.2 : kneel, lowR, five, go, dt);
     const down = (ease(L.b) + ease(R.b)) * 0.5;
     const both = Math.min(ease(L.b), ease(R.b));
 
@@ -310,7 +312,8 @@ export function makeGoalie(team, player, number, studio) {
     pelvis.o.position.copy(hips);
     turn(pelvis, euler(mix(mix(10, 20, ready), 2, down), twist * 0.2, lean * 0.4));
     turn(chest, euler(pitch, twist * 0.35, lean));
-    turn(head, euler(mix(mix(2, -2, ready), 8, down) + (S.hole >= 2 ? 10 * save : 0), twist * 1.4 + toward * 26, lean * 0.3));
+    sorry = follow(sorry, S.beaten ? 1 : 0, 3, dt); // but encaissé : il baisse la tête
+    turn(head, euler(sorry * 26 + mix(mix(2, -2, ready), 8, down) + (S.hole >= 2 ? 10 * save : 0), twist * 1.4 + toward * 26, lean * 0.3));
 
     for (const l of legs) {
       l.pad.position.copy(l.pos);

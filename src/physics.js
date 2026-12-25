@@ -211,7 +211,7 @@ function holdNet(p, s, h) {
     const give = Math.min(1, 0.26 + 2.2 * Math.max(0, Math.min(p.y - 0.06, CAGE.h - p.y, z)));
     add(-((3400 / (give * give)) * d + ((vn > 0 ? 52 : 90) / give) * vn) * h);
     const left = p.vx * k.nx + p.vy * k.ny + p.vz * nz;
-    const rub = Math.min(1, 9 * h);
+    const rub = Math.min(1, 45 * h); // les mailles l'accrochent : il meurt dans le filet
     p.vx -= (p.vx - left * k.nx) * rub;
     p.vy -= (p.vy - left * k.ny) * rub;
     p.vz -= (p.vz - left * nz) * rub;

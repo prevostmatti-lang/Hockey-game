@@ -1662,7 +1662,9 @@ function makeKeeper(team, size = 1) {
         body.gaze = K.look;
         body.ready = K.ready;
         body.post = K.post;
+        body.beaten = K.beaten;
         body.hole = -1;
+        body.act = K.act;
         if (K.save) {
           const s = body.save.set(-K.save.x, K.save.y, K.save.z).divideScalar(size);
           body.hole = s.y > 0.38 ? (s.x > 0 ? 0 : 1) : Math.abs(s.x) < 0.2 ? 4 : s.x > 0 ? 2 : 3;
@@ -1686,7 +1688,17 @@ function makeSnow(scene) {
   const life = new Float32Array(N);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xa9c8e6, size: 0.13, transparent: true, opacity: 0.95, depthWrite: false }));
+  // flocon rond et flou, cerné de bleu pour se voir sur la glace blanche
+  const c = document.createElement('canvas');
+  c.width = c.height = 32;
+  const g = c.getContext('2d');
+  const r = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  r.addColorStop(0, 'rgba(255,255,255,1)');
+  r.addColorStop(0.45, 'rgba(214,230,246,.8)');
+  r.addColorStop(1, 'rgba(150,185,220,0)');
+  g.fillStyle = r;
+  g.fillRect(0, 0, 32, 32);
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ map: new THREE.CanvasTexture(c), color: 0xf4f9ff, size: 0.09, transparent: true, depthWrite: false }));
   pts.frustumCulled = false;
   scene.add(pts);
   let next = 0;
@@ -1777,7 +1789,7 @@ export function createWorld(canvas) {
     const { from, box, left, right, top, bottom } = cage;
     const eye = 0.9;
     const d = Math.max(0.6, 26 - from.z);
-    const near = Math.min(0.8, d / 3);
+    const near = Math.min(0.8, Math.max(0.12, d - 1.5)); // jamais dans le gardien, qui est à 1,3 m devant la ligne au plus
     const k = near / d;
     cageCam.position.set(from.x, eye, 26 - d);
     cageCam.projectionMatrix.makePerspective((from.x - left) * k, (from.x - right) * k, (top - eye) * k, (bottom - eye) * k, near, 200);
@@ -1848,7 +1860,7 @@ export function createWorld(canvas) {
   let high = false; // « vue de haut » : caméra en hauteur, en plongée sur la glace
   let plainLens = false; // true : objectif centré (exercices)
   let baseFov3 = 60;
-  const chase = { yaw: null, speed: 0, t: performance.now(), bob: 0, near: 0, shot: null, look: new THREE.Vector3(), v: new THREE.Vector3() };
+  const chase = { yaw: null, speed: 0, t: performance.now(), bob: 0, near: 0, shot: null, look: new THREE.Vector3(), v: new THREE.Vector3(), puck: new THREE.Vector3() };
   let meMesh = null;
   let meHand = 'R';
   const meGroup = new THREE.Group();
@@ -2052,7 +2064,10 @@ export function createWorld(canvas) {
         const to = legs ? [0, 0.4, 25.4] : [s * 0.5, 0.55, 25.9];
         const half = (portrait ? 1 : 2.2) / Math.hypot(at[0] - to[0], at[1] - to[1], at[2] - to[2]); // demi-largeur vue, en tangente
         camera.position.lerp(chase.v.set(...at), chase.near);
-        look.lerp(chase.v.set(...to), chase.near);
+        if (chase.near < 0.05 || !chase.to) chase.to = new THREE.Vector3(...to);
+        const at2 = chase.shot.stop; // arrêt : on regarde le gardien et le palet, pas la cage vide
+        chase.to.lerp(at2 ? chase.v.set(at2.x, 0.6, at2.z) : chase.v.set(...to), 1 - Math.exp(-dt * 5));
+        look.lerp(chase.to, chase.near);
         fov += (Math.min(62, (2 * Math.atan(half / camera.aspect)) / DEG) - fov) * chase.near;
       }
       camera.lookAt(look);
@@ -2188,7 +2203,9 @@ export function createWorld(canvas) {
       watchSpeed();
       snow.update();
       // Le palet bascule un peu quand il vole.
-      puck.rotation.z = puck.position.y > 0.05 ? Math.sin(performance.now() * 0.02) * 0.35 : 0;
+      const flying = puck.position.y > 0.05 && puck.position.distanceTo(chase.puck) > 0.002; // pas quand la mitaine le tient
+      chase.puck.copy(puck.position);
+      puck.rotation.z = flying ? Math.sin(performance.now() * 0.02) * 0.35 : 0;
       puckShadow.visible = puck.visible;
       puckShadow.position.set(puck.position.x, 0.004, puck.position.z);
       const k = 1 + puck.position.y * 1.5;
