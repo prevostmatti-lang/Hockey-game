@@ -1,5 +1,47 @@
 {
   "skills": {
+    "blender-asset-qa": {
+      "commit": "04fbfe6f4e93a9c9df623144e4ba64e43645a58b",
+      "computedHash": "857a2a0414eea62bead830617d58fd2ca281e40a029d88ea43d98c9cca9a2c95",
+      "skillPath": "skills/blender-asset-qa/SKILL.md",
+      "source": "EL4CTEO/blender-skills",
+      "sourceType": "github"
+    },
+    "blender-character-rigging": {
+      "commit": "04fbfe6f4e93a9c9df623144e4ba64e43645a58b",
+      "computedHash": "e17e21d885ab951ce34830969d59ec458d9eb1c30be5aeedd3101b50ad40a1c0",
+      "skillPath": "skills/blender-character-rigging/SKILL.md",
+      "source": "EL4CTEO/blender-skills",
+      "sourceType": "github"
+    },
+    "blender-clothing": {
+      "commit": "04fbfe6f4e93a9c9df623144e4ba64e43645a58b",
+      "computedHash": "0b897da713971ab1f3f3c3016cdac840c6edfdba8c07ab29a6c7514074deab53",
+      "skillPath": "skills/blender-clothing/SKILL.md",
+      "source": "EL4CTEO/blender-skills",
+      "sourceType": "github"
+    },
+    "blender-game-optimization": {
+      "commit": "04fbfe6f4e93a9c9df623144e4ba64e43645a58b",
+      "computedHash": "c116756d44fb67726383b29af0bb0a48a019eba3e5c22e43e365e9849d37b158",
+      "skillPath": "skills/blender-game-optimization/SKILL.md",
+      "source": "EL4CTEO/blender-skills",
+      "sourceType": "github"
+    },
+    "blender-pbr-materials": {
+      "commit": "04fbfe6f4e93a9c9df623144e4ba64e43645a58b",
+      "computedHash": "83e3aa243e7562308823e15dcf3d5a27d9195a1f7b406124f37e3a3c1ec55dde",
+      "skillPath": "skills/blender-pbr-materials/SKILL.md",
+      "source": "EL4CTEO/blender-skills",
+      "sourceType": "github"
+    },
+    "blender-texture-baking": {
+      "commit": "04fbfe6f4e93a9c9df623144e4ba64e43645a58b",
+      "computedHash": "f86a31eaba82cb479aefc37a180811c79d97282eef808589ab091820e46dc2be",
+      "skillPath": "skills/blender-texture-baking/SKILL.md",
+      "source": "EL4CTEO/blender-skills",
+      "sourceType": "github"
+    },
     "threejs-aaa-graphics-builder": {
       "commit": "def2d5b2525bde4cfc1a4f4be33049f7a09c60c9",
       "computedHash": "471efa220149fa2719a3507bfcad23c34e701cda81b68976385b818dd8cf42ad",
