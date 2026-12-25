@@ -18,7 +18,7 @@ public class Game : MonoBehaviour
     public static readonly Level[] Levels =
     {
         new() { name = "U9", ages = "6-8 ans", goalie = 2.2f, shotTime = 3, holeTime = 1.1f, aimSlow = 0.3f, shotMax = 20, size = 0.85f, target = 62, exact = 0.35f, scatter = 0.06f, bite = 0.5f, hands = 0.6f },
-        new() { name = "U11", ages = "9-10 ans", goalie = 3, shotTime = 2, holeTime = 0.8f, aimSlow = 0.35f, shotMax = 24, size = 1, target = 52, exact = 0.65f, scatter = 0.12f, bite = 0.38f, hands = 0.42f },
+        new() { name = "U11", ages = "9-10 ans", goalie = 3, shotTime = 2, holeTime = 0.8f, aimSlow = 0.35f, shotMax = 24, size = 1, target = 52, exact = 0.65f, scatter = 0.12f, bite = 0.38f, hands = 0.5f },
         new() { name = "U13", ages = "11-12 ans", goalie = 3.8f, shotTime = 1.2f, holeTime = 0.6f, aimSlow = 0.42f, shotMax = 28, size = 1.06f, target = 44, exact = 0.95f, scatter = 0.18f, bite = 0.25f, hands = 0.23f },
     };
 
