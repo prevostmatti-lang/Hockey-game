@@ -101,7 +101,7 @@ const verts = (g) => Array.from({ length: g.attributes.position.count }, (_, i) 
 /**
  * Un gardien, ou null tant que les pièces ne sont pas chargées. Avant pose(dt), le jeu règle :
  * cover (1 fermé, 0 ouvert ; vu du tireur : haut gauche, haut droit, bas gauche, bas droit, entre les jambières),
- * down (papillon), slide (m/s vers sa droite), hole et save (trou et point à arrêter, dans son repère), gaze (regard, radians).
+ * down (papillon), ready (0 : palet loin, haut et détendu ; 1 : prêt, bas et large), post (collé au poteau : ±1, 0 sinon), slide (m/s vers sa droite), hole et save (trou et point à arrêter, dans son repère), gaze (regard, radians).
  */
 export function makeGoalie(team) {
   if (!KIT) return null;
@@ -110,7 +110,7 @@ export function makeGoalie(team) {
   const gear = KIT.mats['gardien' + (team ? 'blue' : 'red')];
   const group = new THREE.Group();
   group.scale.x = -1;
-  const S = { group, cover: [1, 1, 1, 1, 1], down: 0, slide: 0, hole: -1, save: V(0, 0, 0), gaze: 0 };
+  const S = { group, cover: [1, 1, 1, 1, 1], down: 0, ready: 1, post: 0, slide: 0, hole: -1, save: V(0, 0, 0), gaze: 0 };
 
   // ---------- squelette : chaque os garde sa rotation dans le repère du corps ----------
   const bone = (parent, offset) => {
@@ -216,21 +216,26 @@ export function makeGoalie(team) {
   let breathe = 0;
   let save = 0;
   let twist = 0;
+  let ready = 1;
+  let first = null; // en se relevant : la jambe qui plante son patin la première
   let bound = false; // maillot et crosse modelés les mains à cet endroit : ils s'attachent aux os dans cette posture
 
   function poseLeg(l, want, side, five, go, dt) {
-    const w = want > l.b ? 5.2 : 2.2; // descendre vite, se relever plus lentement
+    const trail = l.s * go < 0; // jambe qui pousse
+    const other = legs[l.s < 0 ? 1 : 0];
+    // Il descend vite (en glissade, la jambe qui pousse se couche après) et se relève un genou après l'autre.
+    const w = want > l.b ? (trail && Math.abs(go) > 0.4 && S.hole < 0 ? 3 : 5.2) : first && first !== l && other.b > 0.45 ? 0 : 2.8;
     l.b = dt <= 0 ? want : l.b + cl(want - l.b, -w * dt, w * dt);
     l.reach = follow(l.reach, S.hole >= 2 && Math.sign(S.save.x) === l.s ? save : 0, 14, dt);
     const b = ease(l.b);
-    // déplacement : la jambe de tête s'écarte, l'autre pousse puis se ramène
-    const u = (((step + (l.s * go > 0 ? 0 : 0.42)) % 1) + 1) % 1;
-    const amp = cl(Math.abs(go) / 1.6);
-    const dir = go < 0 ? -1 : 1;
-    const hop = amp * Math.sin(u * Math.PI * 2) * 0.075;
-    const up = amp * Math.max(0, Math.sin(u * Math.PI * 2 + 0.8)) * 0.018;
-    const foot = V(l.s * 0.42 + dir * hop, 0.1, 0.03); // toujours d'aplomb : pour fermer un côté, il s'y décale en entier
-    const top = V(l.s * mix(0.1, 0.05, five) + dir * hop * 0.3, 0.61, 0.46);
+    // déplacement : la jambe arrière se tend et pousse, puis se ramène ; l'autre porte le poids
+    const u = ((step % 1) + 1) % 1;
+    const amp = cl(Math.abs(go) / 0.9);
+    const push = amp * (0.5 - 0.5 * Math.cos(u * Math.PI * 2));
+    const hop = l.s * (trail ? push * 0.28 : push * -0.08);
+    const up = amp * Math.max(0, Math.sin((u + (trail ? 0.45 : 0)) * Math.PI * 2)) * 0.015;
+    const foot = V(l.s * mix(0.33, 0.47, ready) + hop, 0.1, 0.03); // toujours d'aplomb : pour fermer un côté, il s'y décale en entier
+    const top = V(l.s * mix(0.1, 0.05, five) + hop * 0.35, mix(0.66, 0.59, ready), mix(0.34, 0.47, ready));
     const stand = frame(top.sub(foot), V(l.s * 0.16, 0, 1));
     // papillon : jambière couchée, face au tireur ; la droite passe un peu devant la gauche au milieu
     const far = mix(0.72, 0.8, side) + l.reach * cl(Math.abs(S.save.x) - 0.6, 0, 0.18);
@@ -256,21 +261,25 @@ export function makeGoalie(team) {
     const [L, R] = legs;
     // les deux jambes se couchent ensemble : papillon, ou tir bas à arrêter
     const kneel = S.hole >= 2 ? 1 : S.down;
-    poseLeg(L, kneel, lowL, five, go, dt);
-    poseLeg(R, kneel, lowR, five, go, dt);
+    if (kneel && S.hole < 0 && !S.post) first = null;
+    else if (!first && !kneel) first = (go || S.gaze) > 0 ? L : R; // il pousse du côté opposé à là où il va
+    ready = follow(ready, S.ready, 4, dt);
+    // collé au poteau : la jambière du poteau au sol, l'autre relevée, prête à pousser
+    poseLeg(L, S.post > 0 && S.hole < 2 ? kneel * 0.2 : kneel, lowL, five, go, dt);
+    poseLeg(R, S.post < 0 && S.hole < 2 ? kneel * 0.2 : kneel, lowR, five, go, dt);
     const down = (ease(L.b) + ease(R.b)) * 0.5;
     const both = Math.min(ease(L.b), ease(R.b));
 
     // bassin et buste : bas et penché debout, redressé au papillon ; il accompagne le geste vers le palet
     const toward = save * cl(S.save.x, -0.8, 0.8);
-    followV(hips, V(toward * 0.22 - (ease(R.b) - ease(L.b)) * 0.07 + go * 0.012, mix(0.53 + Math.sin(breathe * 1.7) * 0.006, 0.43, down), mix(-0.3, -0.15, down)), 16, dt);
+    followV(hips, V(toward * 0.22 - (ease(R.b) - ease(L.b)) * 0.07 + go * 0.03, mix((bound ? mix(0.61, 0.52, ready) : 0.47) + Math.sin(breathe * 1.7) * 0.006, 0.43, down), mix(bound ? mix(-0.24, -0.3, ready) : -0.24, -0.15, down)), 16, dt);
     lean = follow(lean, toward * -16 - go * 2.4, 12, dt);
-    pitch = follow(pitch, bound ? mix(32, 3, down) : 20, 12, dt);
+    pitch = follow(pitch, bound ? mix(mix(22, 32, ready), 3, down) : 20, 12, dt);
     twist = follow(twist, cl(S.gaze * THREE.MathUtils.RAD2DEG, -25, 25), 8, dt);
     pelvis.o.position.copy(hips);
     turn(pelvis, euler(mix(8, -4, down), twist * 0.2, lean * 0.4));
     turn(chest, euler(pitch, twist * 0.35, lean));
-    turn(head, euler(mix(-2, 8, down) + (S.hole >= 2 ? 10 * save : 0), twist * 1.4 + toward * 26, lean * 0.3));
+    turn(head, euler(mix(mix(2, -2, ready), 8, down) + (S.hole >= 2 ? 10 * save : 0), twist * 1.4 + toward * 26, lean * 0.3));
 
     for (const l of legs) {
       l.pad.position.copy(l.pos);
@@ -293,7 +302,7 @@ export function makeGoalie(team) {
 
     // gants : devant soi, à hauteur de hanche ; ils montent pour fermer les lucarnes
     const sway = Math.sin(breathe * 2.3) * 0.008;
-    const gl = V(-0.4, 0.57, 0.44).lerp(V(-0.43, 0.7, 0.43), gloveHi).lerp(V(mix(-0.42, -0.45, gloveHi), mix(0.42, 0.66, gloveHi), 0.33), both);
+    const gl = V(-0.34, 0.58, 0.5).lerp(V(-0.41, 0.71, 0.46), gloveHi).lerp(V(mix(-0.42, -0.45, gloveHi), mix(0.42, 0.66, gloveHi), 0.33), both);
     const gr = V(0.41, 0.55, 0.43).lerp(V(0.45, 0.68, 0.42), blockHi).lerp(V(mix(0.38, 0.45, blockHi), mix(0.4, 0.62, blockHi), 0.33), both);
     if (!bound) {
       gl.set(-0.43, 0.66, 0.38);

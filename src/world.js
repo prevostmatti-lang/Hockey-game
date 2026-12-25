@@ -1688,6 +1688,8 @@ function makeKeeper(team, size = 1) {
         body.cover = [K.blockerHigh, K.gloveHigh, K.stick, K.padWide, 1 - K.five];
         body.slide = motion.vz * Math.sin(mesh.rotation.y) - motion.vx * Math.cos(mesh.rotation.y);
         body.gaze = K.look;
+        body.ready = K.ready;
+        body.post = K.post;
         body.hole = -1;
         if (K.save) {
           const s = body.save.set(-K.save.x, K.save.y, K.save.z).divideScalar(size);

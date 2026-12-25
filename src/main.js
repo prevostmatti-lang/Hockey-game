@@ -1213,12 +1213,15 @@ function motionOf(a, st, yaw) {
   if (a.goalie) {
     // Ce que montre le gardien est ce que le jeu calcule : mitaine et bouclier hauts ou bas, jambières écartées.
     const g = a.style || {};
-    m.keeper = { gloveHigh: +(g.gloveHigh || 0), blockerHigh: +(g.blockerHigh || 0), five: +(g.five || 0), padWide: +(g.padWide || 0), stick: +(g.stick || 0), save: null, look: 0 };
+    m.keeper = { gloveHigh: +(g.gloveHigh || 0), blockerHigh: +(g.blockerHigh || 0), five: +(g.five || 0), padWide: +(g.padWide || 0), stick: +(g.stick || 0), save: null, look: 0, ready: 1, post: 0 };
     const c = Math.cos(yaw);
     const n = Math.sin(yaw);
     const local = (x, z) => [((x - a.x) * c - (z - a.z) * n) * side, (x - a.x) * n + (z - a.z) * c];
     const [lx, lz] = local(p.x, p.z);
     m.keeper.look = Math.atan2(-lx, Math.max(0.3, lz)); // il suit le palet des yeux
+    // palet loin : il reste haut et détendu ; un tir menace : il descend et écarte les patins
+    m.keeper.ready = p.shot || (p.owner && p.owner.load > 0) ? 1 : Math.max(0, Math.min(1, (17 - Math.hypot(p.x - a.x, p.z - a.z)) / 6));
+    m.keeper.post = a.post ? -a.post * Math.sign(c) : 0; // poteau à sa droite (+1) ou à sa gauche (-1)
     if (p.owner === a && p.y > 0.3) m.keeper.save = { x: lx, y: p.y, z: lz };
     else if (!p.owner && p.shot) {
       const vl = p.vx * n + p.vz * c; // vitesse vers lui (négative quand le palet approche)

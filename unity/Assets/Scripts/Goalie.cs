@@ -24,7 +24,10 @@ public class Goalie : Rig
     readonly Leg L = new() { s = -1 }, R = new() { s = 1 };
     readonly Transform blocker, mitt, shaft, blade;
     Vector3 handL = new(-0.42f, 0.78f, 0.34f), handR = new(0.36f, 0.6f, 0.33f), hips = new(0, 0.47f, -0.24f), heel;
-    float lean, pitch = 20, step, breathe, save, twist;
+    public float ready = 1; // 0 : palet loin, haut et détendu ; 1 : prêt, bas et large
+    public int post; // collé au poteau : +1 à sa droite, -1 à sa gauche
+    float lean, pitch = 20, step, breathe, save, twist, low = 1;
+    Leg first; // en se relevant : la jambe qui plante son patin la première
     readonly bool bound; // maillot et crosse modelés dans la posture de base : ils s'attachent aux os les mains à cet endroit
 
     const float Grip = 0.7f;
@@ -135,21 +138,26 @@ public class Goalie : Rig
         save = Follow(save, saveHole >= 0 ? 1 : 0, saveHole >= 0 ? 15 : 5, dt);
         float five = saveHole == 4 ? Mathf.Lerp(cover[4], 1, save) : cover[4], blockHi = cover[0], gloveHi = cover[1];
 
-        PoseLeg(L, wantL, cover[3], five, go, dt);
-        PoseLeg(R, wantR, cover[2], five, go, dt);
+        float kneel = Mathf.Max(wantL, wantR);
+        if (kneel > 0 && saveHole < 0 && post == 0) first = null;
+        else if (first == null && kneel <= 0) first = (Mathf.Abs(go) > 0.01f ? go : look) > 0 ? L : R; // il pousse du côté opposé à là où il va
+        low = Follow(low, ready, 4, dt);
+        // collé au poteau : la jambière du poteau au sol, l'autre relevée, prête à pousser
+        PoseLeg(L, wantL * (post > 0 && saveHole < 2 ? 0.2f : 1), cover[3], five, go, dt);
+        PoseLeg(R, wantR * (post < 0 && saveHole < 2 ? 0.2f : 1), cover[2], five, go, dt);
         float down = (Ease(L.b) + Ease(R.b)) * 0.5f, both = Mathf.Min(Ease(L.b), Ease(R.b));
 
         // bassin et buste : bas et penché debout, redressé au papillon ; il accompagne le geste vers le palet
         float toward = save * Mathf.Clamp(savePoint.x, -0.8f, 0.8f), idle = Mathf.Sin(breathe * 1.7f) * 0.006f;
-        var wantHips = Vector3.Lerp(new Vector3(0, 0.47f + idle, -0.24f), new Vector3(0, 0.43f, -0.15f), down) + new Vector3(toward * 0.22f + (Ease(R.b) - Ease(L.b)) * -0.07f + go * 0.012f, 0, 0);
+        var wantHips = Vector3.Lerp(bound ? new Vector3(0, Mathf.Lerp(0.61f, 0.52f, low) + idle, Mathf.Lerp(-0.24f, -0.3f, low)) : new Vector3(0, 0.47f, -0.24f), new Vector3(0, 0.43f, -0.15f), down) + new Vector3(toward * 0.22f + (Ease(R.b) - Ease(L.b)) * -0.07f + go * 0.03f, 0, 0);
         hips = Follow(hips, wantHips, 16, dt);
         lean = Follow(lean, toward * -16 - go * 2.4f, 12, dt);
-        pitch = Follow(pitch, Mathf.Lerp(20, 3, down), 12, dt);
+        pitch = Follow(pitch, bound ? Mathf.Lerp(Mathf.Lerp(22, 32, low), 3, down) : 20, 12, dt);
         twist = Follow(twist, Mathf.Clamp(look * Mathf.Rad2Deg, -25, 25), 8, dt);
         pelvis.position = body.TransformPoint(hips);
         Rot(pelvis, Quaternion.Euler(Mathf.Lerp(8, -4, down), twist * 0.2f, lean * 0.4f));
         Rot(chest, Quaternion.Euler(pitch, twist * 0.35f, lean));
-        Rot(head, Quaternion.Euler(Mathf.Lerp(10, 8, down) + (saveHole >= 2 ? 10 * save : 0), twist * 1.4f + toward * 26, lean * 0.3f));
+        Rot(head, Quaternion.Euler(Mathf.Lerp(Mathf.Lerp(2, -2, low), 8, down) + (saveHole >= 2 ? 10 * save : 0), twist * 1.4f + toward * 26, lean * 0.3f));
 
         foreach (var l in new[] { L, R })
         {
@@ -172,10 +180,10 @@ public class Goalie : Rig
 
         // gants : devant soi, à hauteur de hanche ; ils montent pour fermer les lucarnes
         float sway = Mathf.Sin(breathe * 2.3f) * 0.008f;
-        var gl = Vector3.Lerp(new Vector3(-0.32f, 0.46f, 0.42f), new Vector3(-0.5f, 0.78f, 0.37f), gloveHi);
-        var gr = Vector3.Lerp(new Vector3(0.32f, 0.5f, 0.4f), new Vector3(0.55f, 0.8f, 0.35f), blockHi);
-        gl = Vector3.Lerp(gl, new Vector3(Mathf.Lerp(-0.4f, -0.46f, gloveHi), Mathf.Lerp(0.36f, 0.74f, gloveHi), 0.33f), both);
-        gr = Vector3.Lerp(gr, new Vector3(Mathf.Lerp(0.36f, 0.5f, blockHi), Mathf.Lerp(0.36f, 0.7f, blockHi), 0.33f), both);
+        var gl = Vector3.Lerp(new Vector3(-0.34f, 0.58f, 0.5f), new Vector3(-0.41f, 0.71f, 0.46f), gloveHi);
+        var gr = Vector3.Lerp(new Vector3(0.41f, 0.55f, 0.43f), new Vector3(0.45f, 0.68f, 0.42f), blockHi);
+        gl = Vector3.Lerp(gl, new Vector3(Mathf.Lerp(-0.42f, -0.45f, gloveHi), Mathf.Lerp(0.42f, 0.66f, gloveHi), 0.33f), both);
+        gr = Vector3.Lerp(gr, new Vector3(Mathf.Lerp(0.38f, 0.45f, blockHi), Mathf.Lerp(0.4f, 0.62f, blockHi), 0.33f), both);
         if (!bound) { gl = new Vector3(-0.43f, 0.66f, 0.38f); gr = new Vector3(0.47f, 0.62f, 0.37f); }
         gl += new Vector3(go * 0.012f, sway, 0);
         gr += new Vector3(go * 0.012f, -sway, 0);
@@ -186,8 +194,8 @@ public class Goalie : Rig
         if (saveHole == 0) gr = Vector3.Lerp(gr, savePoint + new Vector3(0, -0.03f, -0.07f), save);
         handL = Follow(handL, gl, saveHole == 1 ? 26 : 13, dt);
         handR = Follow(handR, gr, saveHole == 0 ? 26 : 13, dt);
-        Reach(armL, handL, new Vector3(-0.75f, -0.85f, -0.35f));
-        Reach(armR, handR, new Vector3(0.75f, -0.85f, -0.35f));
+        Reach(armL, handL, bound ? new Vector3(-0.3f, -1, -0.3f) : new Vector3(-0.75f, -0.85f, -0.35f)); // coudes près du corps
+        Reach(armR, handR, bound ? new Vector3(0.3f, -1, -0.3f) : new Vector3(0.75f, -0.85f, -0.35f));
         handL = At(armL.c);
         handR = At(armR.c);
 
@@ -195,8 +203,7 @@ public class Goalie : Rig
         mitt.localPosition = handL + palm;
 
         // crosse : la main la tient en haut de la partie large ; le talon se pose sur la glace, jamais dessous
-        float five0 = Mathf.Lerp(0.44f, 0, five);
-        var aim = new Vector3(five0 + (saveHole == 4 ? save * (savePoint.x + 0.1f) : toward * 0.35f), 0.03f, Mathf.Lerp(0.56f, 0.6f, down));
+        var aim = new Vector3(Mathf.Lerp(0.24f, 0.18f, five) + (saveHole == 4 ? save * (savePoint.x + 0.1f) : toward * 0.35f), Mathf.Lerp(0.16f, 0.03f, five), 0.6f); // il pousse : sa crosse décolle de la glace, le palet passe dessous
         float drop = handR.y - aim.y;
         Vector3 flat = new Vector3(aim.x - handR.x, 0, aim.z - handR.z).normalized, spot;
         float grip = Mathf.Clamp(drop / 0.87f, Grip, 0.95f); // main plus haute : le manche coulisse, la palette reste sur la glace
@@ -212,19 +219,23 @@ public class Goalie : Rig
         shaft.localPosition = heel - Vector3.up * 0.012f;
         shaft.localRotation = Frame(dir, Vector3.forward);
         blade.localPosition = new Vector3(heel.x, Mathf.Max(0, heel.y - 0.03f), heel.z);
-        blade.localRotation = Quaternion.Euler(0, Mathf.Lerp(-40, Mathf.Lerp(6, 0, down), five), 0); // entre-jambes ouvert : la palette s'écarte du passage
+        blade.localRotation = Quaternion.Euler(0, Mathf.Lerp(6, 0, down), 0);
     }
 
     void PoseLeg(Leg l, float want, float side, float five, float go, float dt)
     {
-        l.b = dt <= 0 ? want : Mathf.MoveTowards(l.b, want, dt * (want > l.b ? 5.2f : 2.2f)); // descendre vite, se relever plus lentement
+        bool trail = l.s * go < 0; // jambe qui pousse
+        var other = l == L ? R : L;
+        // il descend vite (en glissade, la jambe qui pousse se couche après) et se relève un genou après l'autre
+        float w = want > l.b ? (trail && Mathf.Abs(go) > 0.4f && saveHole < 0 ? 3 : 5.2f) : first != null && first != l && other.b > 0.45f ? 0 : 2.8f;
+        l.b = dt <= 0 ? want : Mathf.MoveTowards(l.b, want, dt * w);
         l.reach = Follow(l.reach, saveHole >= 2 && Mathf.Sign(savePoint.x) == l.s ? save : 0, 14, dt);
         float b = Ease(l.b);
-        // déplacement : la jambe de tête s'écarte, l'autre pousse puis se ramène
-        float w = Mathf.Repeat(step + (l.s * go > 0 ? 0 : 0.42f), 1), amp = Mathf.Clamp01(Mathf.Abs(go) / 1.6f);
-        float hop = amp * Mathf.Sin(w * Mathf.PI * 2) * 0.075f, up = amp * Mathf.Max(0, Mathf.Sin(w * Mathf.PI * 2 + 0.8f)) * 0.018f;
-        var foot = new Vector3(l.s * Mathf.Lerp(0.37f, 0.62f, side) + Mathf.Sign(go) * hop, 0.1f, 0.03f);
-        var top = new Vector3(l.s * Mathf.Lerp(0.3f, 0.05f, five) + Mathf.Sign(go) * hop * 0.3f, 0.61f, 0.46f);
+        // déplacement : la jambe arrière se tend et pousse, puis se ramène ; l'autre porte le poids
+        float u = Mathf.Repeat(step, 1) * Mathf.PI * 2, amp = Mathf.Clamp01(Mathf.Abs(go) / 0.9f), push = amp * (0.5f - 0.5f * Mathf.Cos(u));
+        float hop = l.s * push * (trail ? 0.28f : -0.08f), up = amp * Mathf.Max(0, Mathf.Sin(u + (trail ? 2.8f : 0))) * 0.015f;
+        var foot = new Vector3(l.s * Mathf.Lerp(0.33f, 0.47f, low) + hop, 0.1f, 0.03f); // toujours d'aplomb : pour fermer un côté, il s'y décale en entier
+        var top = new Vector3(l.s * Mathf.Lerp(0.1f, 0.05f, five) + hop * 0.35f, Mathf.Lerp(0.66f, 0.59f, low), Mathf.Lerp(0.34f, 0.47f, low));
         var stand = Frame(top - foot, new Vector3(l.s * 0.16f, 0, 1));
         // papillon : jambière couchée, face au tireur ; la droite passe un peu devant la gauche au milieu
         float far = Mathf.Lerp(0.72f, 0.8f, side) + l.reach * Mathf.Clamp(Mathf.Abs(savePoint.x) - 0.6f, 0, 0.18f), gap = Mathf.Lerp(0.12f, -0.02f, five);

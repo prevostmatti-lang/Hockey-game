@@ -19,7 +19,7 @@ public class Game : MonoBehaviour
     {
         new() { name = "U9", ages = "6-8 ans", goalie = 2.2f, shotTime = 3, holeTime = 1.1f, aimSlow = 0.3f, shotMax = 20, size = 0.85f, target = 62, exact = 0.35f, scatter = 0.06f, bite = 0.5f, hands = 0.6f },
         new() { name = "U11", ages = "9-10 ans", goalie = 3, shotTime = 2, holeTime = 0.8f, aimSlow = 0.35f, shotMax = 24, size = 1, target = 52, exact = 0.65f, scatter = 0.12f, bite = 0.38f, hands = 0.42f },
-        new() { name = "U13", ages = "11-12 ans", goalie = 3.8f, shotTime = 1.2f, holeTime = 0.6f, aimSlow = 0.42f, shotMax = 28, size = 1.06f, target = 44, exact = 0.95f, scatter = 0.18f, bite = 0.25f, hands = 0.2f },
+        new() { name = "U13", ages = "11-12 ans", goalie = 3.8f, shotTime = 1.2f, holeTime = 0.6f, aimSlow = 0.42f, shotMax = 28, size = 1.06f, target = 44, exact = 0.95f, scatter = 0.18f, bite = 0.25f, hands = 0.23f },
     };
 
     public const int Tries = 5;
@@ -45,9 +45,7 @@ public class Game : MonoBehaviour
     System.Random rand = new();
 
     Vector3 pos, vel, camPos, camLook, keep;
-    float yaw, camYaw, fov = 55, stateT, holeT, lamp;
-    readonly bool[] open = new bool[5];
-    readonly float[] age = new float[5];
+    float yaw, camYaw, fov = 55, stateT, lamp;
     int shotHole = -1;
     readonly float[] room = new float[5]; // place réelle pour le palet dans chaque trou (0 : fermé, 1 : grand)
     bool shotOpen, saved, caught, rang, carrying = true, struck;
@@ -195,9 +193,9 @@ public class Game : MonoBehaviour
         puck.hit = null;
         puck.body = Touched;
         Rink.goal.Reset();
-        for (int i = 0; i < 5; i++) { open[i] = false; age[i] = 0; keeper.cover[i] = 1; }
-        OpenOne(-1);
-        OpenOne(-1);
+        for (int i = 0; i < 5; i++) keeper.cover[i] = 1;
+        stance = Stances[0];
+        shade = 0;
         keep = new Vector3(0, 0, Rink.GoalZ - 1);
         MoveKeeper(0);
         PuckOnStick();
@@ -251,8 +249,8 @@ public class Game : MonoBehaviour
             {
                 beat = 0.6f + 0.5f * level.bite;
                 deked = true;
-                int hole = (s > 0 ? 1 : 0) + (rand.Next(2) == 0 ? 0 : 2);
-                for (int i = 0; i < 5; i++) { open[i] = i == hole; age[i] = 0; }
+                stance = Stances[s > 0 ? 7 : 4]; // il pousse du mauvais côté
+                stanceT = beat + level.holeTime * 0.5f;
                 sfx?.Tap();
                 hud?.Say("⭐ Feinte !", false);
             }
@@ -263,17 +261,28 @@ public class Game : MonoBehaviour
     }
     public bool Deked => deked;
 
-    void OpenOne(int not)
+    /// Attitudes entières, comme un vrai gardien : ce sont elles qui laissent des trous (numéros de Holes).
+    /// shade : côté vers lequel il s'est décalé (+1 : à droite du tireur).
+    class Stance { public int shade; public bool down; public int[] open; }
+    static readonly Stance[] Stances =
     {
-        // jamais deux fois le même, et toute la cage y passe : pas seulement les lucarnes
-        for (int guard = 0; guard < 20; guard++)
-        {
-            int i = rand.Next(5);
-            if (i == not || open[i]) continue;
-            open[i] = true;
-            age[i] = 0;
-            return;
-        }
+        new() { open = new[] { 2, 3 } }, // position de base
+        new() { down = true, open = new[] { 0, 1 } }, // papillon trop tôt
+        new() { shade = 1, open = new[] { 0, 2 } }, new() { shade = 1, down = true, open = new[] { 0 } }, new() { shade = 1, open = new[] { 4, 2 } }, // décalé, papillon décalé, en pleine poussée
+        new() { shade = -1, open = new[] { 1, 3 } }, new() { shade = -1, down = true, open = new[] { 1 } }, new() { shade = -1, open = new[] { 4, 3 } },
+    };
+    Stance stance = Stances[0];
+    float stanceT, shade;
+
+    void NextStance()
+    {
+        // il ne tombe en papillon que si un tir menace, et se relève toujours entre deux ; de côté, il protège plutôt son poteau proche
+        bool threat = state == State.Aim || (puck.pos - keep).magnitude < 9;
+        var can = System.Array.FindAll(Stances, s => s != stance && (!s.down || (threat && !stance.down)));
+        var next = can[rand.Next(can.Length)];
+        if (Mathf.Abs(puck.pos.x) > 2.5f && next.shade * puck.pos.x < 0) next = can[rand.Next(can.Length)];
+        stance = next;
+        stanceT = level.holeTime * (0.8f + 0.4f * (float)rand.NextDouble());
     }
 
     public float Openness(int i) => room[i];
@@ -351,6 +360,7 @@ public class Game : MonoBehaviour
         aimLeft = 1;
         sfx?.Tap();
         for (int i = 0; i < 5; i++) Measure(i);
+        stanceT = Mathf.Clamp(stanceT, level.holeTime * 0.3f, level.holeTime * 0.45f); // le temps de voir les trous ; puis il bouge, attendre c'est perdre sa chance
         Go(State.Aim);
     }
     const float Range = 18;
@@ -586,26 +596,21 @@ public class Game : MonoBehaviour
         bool frozen = state is State.Shot or State.Result;
         if (beat <= 0 && (state is State.Skate or State.Aim or State.Menu))
         {
-            holeT += dt;
-            for (int i = 0; i < 5; i++) if (open[i]) age[i] += dt;
-            if (holeT > level.holeTime * 0.5f)
-            {
-                holeT = 0;
-                int old = -1;
-                for (int i = 0; i < 5; i++) if (open[i] && age[i] > level.holeTime * 0.95f && (old < 0 || age[i] > age[old])) old = i;
-                if (old >= 0) { open[old] = false; OpenOne(old); }
-            }
+            stanceT -= dt;
+            if (stanceT <= 0) NextStance();
         }
         for (int i = 0; i < 5; i++)
         {
-            float to = open[i] ? 0 : 1;
+            float to = System.Array.IndexOf(stance.open, i) >= 0 ? 0 : 1;
             if (frozen) to = keeper.cover[i];
             keeper.cover[i] = Mathf.MoveTowards(keeper.cover[i], to, dt / (level.holeTime * 0.3f));
         }
-        // jambes : tir bas, il descend en papillon quand il a lu le tir ; tir haut, à moitié
-        float down = keeper.saveHole >= 2 ? 1 : keeper.saveHole >= 0 ? 0.45f : 0;
-        keeper.wantR = down;
-        keeper.wantL = down;
+        if (!frozen) shade = Mathf.MoveTowards(shade, stance.shade * 0.2f, level.goalie * 0.3f * dt);
+        keeper.wantL = keeper.wantR = stance.down || keeper.saveHole >= 2 ? 1 : 0; // les deux jambes se couchent ensemble : papillon, ou tir bas à arrêter
+        // palet loin : il reste haut et détendu ; un tir menace : il descend et écarte les patins
+        float far = (puck.pos - keep).magnitude;
+        keeper.ready = state is State.Skate or State.Menu ? Mathf.InverseLerp(17, 11, far) : 1;
+        keeper.post = !frozen && Mathf.Abs(puck.pos.x) > 3 && far < 6 ? (puck.pos.x > 0 ? -1 : 1) : frozen ? keeper.post : 0; // il nous fait face : notre droite est sa gauche
         var see = keeper.root.InverseTransformPoint(puck.pos);
         keeper.look = Mathf.Atan2(see.x, Mathf.Max(0.3f, see.z));
         MoveKeeper(frozen ? dt * 0.15f : dt);
@@ -618,7 +623,7 @@ public class Game : MonoBehaviour
         var to = new Vector3(puck.pos.x, 0, Mathf.Min(puck.pos.z, Rink.GoalZ - 0.9f)) - line;
         float wide = Mathf.Abs(to.x) / Mathf.Max(0.1f, -to.z), out_ = Mathf.Lerp(1.05f, 0.62f, Mathf.Clamp01((wide - 0.8f) / 1.6f)); // angle fermé : il recule contre son poteau
         var spot = line + to.normalized * out_;
-        if (beat > 0) spot.x -= cut * 0.24f;
+        spot.x += beat > 0 ? -cut * 0.24f : shade;
         var was = keep;
         keep = dt <= 0 ? spot : Vector3.MoveTowards(keep, spot, level.goalie * dt);
         var face = new Vector3(puck.pos.x, 0, Mathf.Min(puck.pos.z, keep.z - 0.7f)) - keep;
