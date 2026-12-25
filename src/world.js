@@ -106,6 +106,145 @@ function iceTexture() {
   return t;
 }
 
+/** Partagé par la glace, les lignes et le logo : ce qui est peint est SOUS la glace, donc reflets, traces et neige passent dessus. */
+const COAT = { uMarks: { value: null }, uMirror: { value: null }, uMirrorM: { value: new THREE.Matrix4() }, uShine: { value: 0 } };
+function iceCoat(material) {
+  material.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, COAT);
+    s.vertexShader = s.vertexShader
+      .replace('void main() {', 'varying vec3 vIce;\nvoid main() {')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvIce = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    s.fragmentShader = s.fragmentShader
+      .replace('void main() {', 'varying vec3 vIce;\nuniform sampler2D uMarks;\nuniform sampler2D uMirror;\nuniform mat4 uMirrorM;\nuniform float uShine;\nvoid main() {')
+      .replace('#include <opaque_fragment>', `
+        vec2 mk = texture2D(uMarks, vIce.xz / vec2(${W}.0, ${L}.0) + 0.5).rg;
+        float cut = min(1.0, mk.r);
+        float snow = min(1.0, mk.g * 1.3);
+        outgoingLight *= mix(vec3(0.86, 0.95, 1.03), vec3(0.3, 0.42, 0.56), cut * 0.7);
+        if (uShine > 0.0) {
+          vec3 toEye = cameraPosition - vIce;
+          float up = toEye.y / length(toEye);
+          float graze = uShine * (0.24 + 0.46 * (1.0 - up)) * (1.0 - 0.8 * snow) * (1.0 - 0.3 * cut);
+          vec4 q = uMirrorM * vec4(vIce, 1.0);
+          vec2 at = q.xy / q.w;
+          vec3 r = vec3(0.0);
+          // la glace est un miroir dépoli : l'image s'étale surtout de haut en bas
+          for (int i = 0; i < 6; i++) {
+            float k = float(i) - 1.5;
+            r += textureLod(uMirror, at - vec2(0.0, k * 0.010), 2.2).rgb;
+          }
+          r /= 4.2;
+          r += r * smoothstep(0.55, 1.0, max(r.r, max(r.g, r.b))) * 0.9; // les projecteurs brillent
+          outgoingLight = mix(outgoingLight * 1.2, r, graze);
+        }
+        outgoingLight = mix(outgoingLight, vec3(0.93, 0.97, 1.0), snow * 0.9);
+        #include <opaque_fragment>`);
+  };
+  material.customProgramCacheKey = () => 'glace';
+  return material;
+}
+
+/**
+ * Traces de patins et neige : une image de toute la patinoire (r : rayures, g : neige), où l'on ajoute seulement
+ * les nouveaux traits. Elles restent donc sur la glace sans rien coûter à redessiner.
+ */
+function makeMarks(renderer) {
+  const map = new THREE.WebGLRenderTarget(1024, 2048, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 });
+  COAT.uMarks.value = map.texture;
+  const cam = new THREE.OrthographicCamera(-W / 2, W / 2, L / 2, -L / 2, -1, 1);
+  const page = new THREE.Scene();
+  const N = 48000; // points : 12 par trait
+  const buffer = (obj) => {
+    obj.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    obj.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(N * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    obj.frustumCulled = false;
+    page.add(obj);
+    return { obj, n: 0 };
+  };
+  const ink = { vertexColors: true, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, transparent: true, toneMapped: false };
+  const cuts = buffer(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ ...ink, side: THREE.DoubleSide })));
+  const heaps = buffer(new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ ...ink, map: spot(), size: 14, sizeAttenuation: false })));
+  const add = (b, x, z, r, g) => {
+    if (b.n >= N) return;
+    b.obj.geometry.attributes.position.setXYZ(b.n, x, z, 0);
+    b.obj.geometry.attributes.color.setXYZ(b.n++, r, g, 0);
+  };
+  // Un trait : foncé au milieu, fondu sur les bords (sinon il serait en escalier).
+  const cut = (x0, z0, x1, z1, k) => {
+    const d = Math.hypot(x1 - x0, z1 - z0) || 1;
+    for (const s of [-0.027, 0.027]) {
+      const nx = ((z1 - z0) / d) * s;
+      const nz = ((x0 - x1) / d) * s;
+      add(cuts, x0, z0, k, 0);
+      add(cuts, x1, z1, k, 0);
+      add(cuts, x1 + nx, z1 + nz, 0, 0);
+      add(cuts, x0, z0, k, 0);
+      add(cuts, x1 + nx, z1 + nz, 0, 0);
+      add(cuts, x0 + nx, z0 + nz, 0, 0);
+    }
+  };
+  const heap = (x, z, k) => add(heaps, x + (Math.random() - 0.5) * 0.5, z + (Math.random() - 0.5) * 0.5, 0, k);
+  let wait = 0;
+  let used = 0;
+  function flush(clear = false) {
+    if (!clear && !cuts.n && !heaps.n) return;
+    used = clear ? 0 : used + cuts.n;
+    for (const b of [cuts, heaps]) {
+      b.obj.geometry.setDrawRange(0, b.n);
+      for (const k of ['position', 'color']) {
+        const at = b.obj.geometry.attributes[k];
+        at.clearUpdateRanges();
+        at.addUpdateRange(0, b.n * 3); // n'envoie que les nouveaux traits
+        at.needsUpdate = true;
+      }
+      b.n = 0;
+    }
+    const auto = renderer.autoClear;
+    renderer.autoClear = false;
+    renderer.setRenderTarget(map);
+    if (clear) {
+      renderer.setClearColor(0, 0);
+      renderer.clear();
+    }
+    renderer.render(page, cam);
+    renderer.setRenderTarget(null);
+    renderer.autoClear = auto;
+  }
+  return {
+    cut,
+    heap,
+    /** Une glace déjà patinée : longues courbes de l'échauffement, neige au pied des bandes et devant les buts. */
+    reset() {
+      cuts.n = heaps.n = 0;
+      const R = (a, b) => a + Math.random() * (b - a);
+      for (let i = 0; i < 320; i++) {
+        let x = R(-W / 2, W / 2);
+        let z = R(-L / 2, L / 2);
+        let a = R(0, 6.283);
+        const bend = R(-0.16, 0.16);
+        const k = R(0.12, 0.55);
+        for (let j = 0; j < 12; j++) {
+          const x1 = x + Math.sin(a) * 0.55;
+          const z1 = z + Math.cos(a) * 0.55;
+          cut(x, z, x1, z1, k * Math.sin(((j + 0.5) / 12) * Math.PI));
+          [x, z, a] = [x1, z1, a + bend];
+        }
+      }
+      for (const q of rinkOutline(12)) for (let i = 0; i < 6; i++) heap(q.x * 0.985, q.z * 0.992, R(0.05, 0.16));
+      for (const s of [-1, 1]) for (let i = 0; i < 170; i++) heap(R(-1.7, 1.7), s * R(23.9, 26.1), R(0.03, 0.12));
+      flush(true);
+    },
+    update() {
+      if (++wait % 4 === 0) flush();
+    },
+    /** Entre deux actions : la surfaceuse passe quand la glace est trop marquée (environ 5 000 traits). */
+    resurface() {
+      if (used > 60000) this.reset();
+    },
+  };
+}
+let marks = null;
+
 /** Réunit les marquages peints sur la glace en un seul objet, dessinés dans leur ordre d'ajout. */
 function mergeLines(scene, first) {
   const v = [];
@@ -124,7 +263,7 @@ function mergeLines(scene, first) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
-  const lines = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false, ...decal(5) }));
+  const lines = new THREE.Mesh(geo, iceCoat(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false, ...decal(5) })));
   lines.renderOrder = -2; // au-dessus du logo, sous les ombres
   scene.add(lines);
 }
@@ -141,7 +280,7 @@ function buildRink(scene) {
   iceGeo.setAttribute('uv1', new THREE.BufferAttribute(uv, 2));
   const glow = iceGlow(outline);
   glow.channel = 1;
-  const ice = new THREE.Mesh(iceGeo, new THREE.MeshLambertMaterial({ color: 0xe9eff5, map: iceTexture(), lightMap: glow, lightMapIntensity: 1 }));
+  const ice = new THREE.Mesh(iceGeo, iceCoat(new THREE.MeshLambertMaterial({ color: 0xe9eff5, map: iceTexture(), lightMap: glow, lightMapIntensity: 1 })));
   ice.rotation.x = -Math.PI / 2;
   ice.receiveShadow = true;
   scene.add(ice);
@@ -208,6 +347,7 @@ function buildRink(scene) {
     glassGeo.push(g.applyMatrix4(gm));
   }
   mergeStatic(boards, { receive: true });
+  boards.userData.wet = true; // se reflète dans la glace
   scene.add(boards);
   scene.add(new THREE.Mesh(joinPositions(glassGeo), new THREE.MeshStandardMaterial({ color: 0xbfe0ff, transparent: true, opacity: 0.13, roughness: 0.05, metalness: 0.1, depthWrite: false })));
   buildArena(scene);
@@ -442,7 +582,9 @@ function buildArena(scene) {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(t2, 2));
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3));
-    scene.add(new THREE.Mesh(geo, crowdMat(seed)));
+    const rows = new THREE.Mesh(geo, crowdMat(seed));
+    rows.userData.wet = true;
+    scene.add(rows);
   });
   // Sièges, bustes et têtes des premiers rangs et des bancs (instances)
   const m4 = new THREE.Matrix4();
@@ -520,6 +662,7 @@ function buildArena(scene) {
   const lamps = new THREE.InstancedMesh(new THREE.BoxGeometry(1.5, 0.14, 0.7), new THREE.MeshBasicMaterial({ color: 0xfffbef }), 24);
   let k = 0;
   for (const x of [-8, 0, 8]) for (let z = -28; z <= 28; z += 8) lamps.setMatrixAt(k++, m4.makeTranslation(x, 15.5, z));
+  lamps.userData.wet = true;
   scene.add(lamps);
   // Bannières suspendues aux deux bouts
   const banner = screenMat(256, 400, (g, w, h) => {
@@ -580,7 +723,7 @@ function paintWithLogo(paint) {
 /** Centre de la glace et bandes. */
 function addLogos(scene) {
   // Grand logo dans le cercle central, à l'endroit quand on attaque. La ligne rouge s'arrête autour de lui.
-  const ice = new THREE.Mesh(new THREE.PlaneGeometry(7.8, 7.8), new THREE.MeshBasicMaterial({ map: logoTexture(), transparent: true, opacity: 0.94, depthWrite: false, ...decal(6) }));
+  const ice = new THREE.Mesh(new THREE.PlaneGeometry(7.8, 7.8), iceCoat(new THREE.MeshBasicMaterial({ map: logoTexture(), transparent: true, opacity: 0.94, depthWrite: false, ...decal(6) })));
   ice.rotation.set(-Math.PI / 2, 0, Math.PI);
   ice.position.y = 0.005;
   ice.renderOrder = -1;
@@ -651,7 +794,9 @@ function addLogos(scene) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.computeVertexNormals();
-  scene.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: t })));
+  const ads = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: t }));
+  ads.userData.wet = true;
+  scene.add(ads);
 }
 
 /** Zone touchable du but attaqué. */
@@ -1511,7 +1656,8 @@ function dress(g, team) {
   const skin = new THREE.SkinnedMesh(M.near, M.mats[team ? 'blue' : 'red']);
   Object.assign(skin.material, { envMap: studio, envMapIntensity: 0.8 });
   skin.castShadow = true;
-  skin.onBeforeRender = (r, s, camera) => (skin.geometry = V1.setFromMatrixPosition(g.matrixWorld).distanceTo(V2.setFromMatrixPosition(camera.matrixWorld)) * camera.projectionMatrix.elements[5] ** -1 > 6.5 ? M.far : M.near); // vaut dès l'image suivante
+  skin.userData.far = M.far;
+  skin.onBeforeRender = (r, s, camera) => camera.userData.mirror || (skin.geometry = V1.setFromMatrixPosition(g.matrixWorld).distanceTo(V2.setFromMatrixPosition(camera.matrixWorld)) * camera.projectionMatrix.elements[5] ** -1 > 6.5 ? M.far : M.near); // vaut dès l'image suivante
   const num = new THREE.SkinnedMesh(M.num, backNumber(g.userData.num, team));
   g.add(skin, num);
   g.updateMatrixWorld(true);
@@ -1591,6 +1737,16 @@ function animateTo(mesh, x, z, motion = null) {
       const fy = mix(Math.max(0, loop(GAIT.y, u)) * amp, Math.max(0, loop(C.y, u)));
       const fz = mix(pz0 + (tz - pz0) * amp, loop(C.z, u));
       poseLeg(leg, fx * Math.cos(tip) + fy * Math.sin(tip), fy * Math.cos(tip) - fx * Math.sin(tip), fz);
+      const mx = x + fx * Math.cos(yaw) + fz * Math.sin(yaw);
+      const mz = z - fx * Math.sin(yaw) + fz * Math.cos(yaw);
+      const was = leg.mark;
+      if (marks && motion && fy < 0.008 && v > 0.4) {
+        const far = was ? Math.hypot(mx - was.x, mz - was.z) : 9;
+        if (far > 0.12) {
+          if (far < 1.2) marks.cut(was.x, was.z, mx, mz, 0.55 + 0.4 * amp);
+          leg.mark = { x: mx, z: mz };
+        }
+      } else leg.mark = null;
     }
     const stun = motion && motion.stun > 0 ? Math.min(1, motion.stun * 2) : 0;
     an.stun = (an.stun || 0) + (stun - (an.stun || 0)) * (1 - Math.exp(-dt * 12));
@@ -1717,6 +1873,7 @@ function makeSnow(scene) {
         vel[k * 3 + 2] = vz * 0.55 + (Math.random() - 0.5) * 3.2;
         life[k] = 0.5;
       }
+      if (marks) for (let i = 0; i < 2; i++) marks.heap(x, z, 0.1 + 0.16 * amount);
     },
     update() {
       const now = performance.now();
@@ -1809,6 +1966,46 @@ export function createWorld(canvas) {
     renderer.setViewport(0, 0, rect.width, rect.height);
   }
 
+  // Reflets de la glace : la scène vue par en dessous, en petit et sans détails (la glace la rend floue).
+  const mirror = new THREE.PerspectiveCamera();
+  mirror.matrixAutoUpdate = mirror.matrixWorldAutoUpdate = false;
+  mirror.userData.mirror = true;
+  const mirrorMap = new THREE.WebGLRenderTarget(256, 256, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  COAT.uMirror.value = mirrorMap.texture;
+  const FLIP = new THREE.Matrix4().makeScale(-1, 1, 1);
+  function renderMirror() {
+    camera.updateMatrixWorld();
+    mirror.matrixWorld.makeScale(1, -1, 1).multiply(camera.matrixWorld).multiply(FLIP);
+    mirror.matrixWorldInverse.copy(mirror.matrixWorld).invert();
+    mirror.projectionMatrix.copy(camera.projectionMatrix);
+    mirror.projectionMatrix.elements[8] *= -1; // cadrage décentré : retourné lui aussi
+    mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert();
+    COAT.uMirrorM.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(mirror.projectionMatrix).multiply(mirror.matrixWorldInverse);
+    const back = [];
+    const hide = (o) => {
+      if (o.visible) back.push(() => (o.visible = true));
+      o.visible = false;
+    };
+    const away = (g) => Math.hypot(g.position.x - camera.position.x, g.position.z - camera.position.z);
+    for (const o of scene.children) if (!o.userData.wet && !o.isLight && o !== actors && o !== meGroup) hide(o);
+    for (const g of [...actors.children, ...meGroup.children]) {
+      // Trop loin pour qu'on devine son reflet. Le gardien n'a pas de modèle léger : seulement de près.
+      if (g !== meMesh && away(g) > (g.children.some((o) => o.userData.far) ? 14 : 8)) hide(g);
+      for (const o of g.children) {
+        if (!o.userData.far) continue;
+        const near = o.geometry;
+        o.geometry = o.userData.far;
+        back.push(() => (o.geometry = near));
+      }
+    }
+    renderer.shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(mirrorMap);
+    renderer.render(scene, mirror);
+    renderer.setRenderTarget(null);
+    renderer.shadowMap.autoUpdate = true;
+    for (const f of back) f();
+  }
+
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x182840);
   scene.fog = new THREE.Fog(0x182840, 55, 150);
@@ -1824,7 +2021,9 @@ export function createWorld(canvas) {
   scene.add(sun);
 
   studio = softboxes(renderer);
+  marks = makeMarks(renderer);
   buildRink(scene);
+  marks.reset();
   const netHit = buildNetHit(scene);
   const cages = { 1: makeCage(scene, 1, GOAL_LINE), '-1': makeCage(scene, -1, GOAL_LINE) };
   for (const c of Object.values(cages)) c.reset();
@@ -1917,6 +2116,7 @@ export function createWorld(canvas) {
     const ratio = Math.min(dpr, Math.max(1, Math.sqrt(1.5e6 / (w * h))));
     renderer.setPixelRatio(Math.max(0.8, ratio * quality.scale));
     renderer.setSize(w, h, false);
+    mirrorMap.setSize(Math.round(384 * Math.min(1, w / h)), Math.round(384 * Math.min(1, h / w)));
     const aspect = w / h;
     const portrait = aspect < 1;
     camera.clearViewOffset();
@@ -2115,6 +2315,7 @@ export function createWorld(canvas) {
       camera.lookAt(x + Math.sin(yaw) * 10, eye - lookDrop, z + Math.cos(yaw) * 10);
     },
     clearActors() {
+      marks.resurface();
       while (actors.children.length) actors.remove(actors.children[0]);
       pickables = [netHit];
     },
@@ -2211,7 +2412,12 @@ export function createWorld(canvas) {
       const k = 1 + puck.position.y * 1.5;
       puckShadow.scale.set(k, k, 1);
       puckShadow.material.opacity = 0.3 / k;
+      marks.update();
+      const shiny = quality.level === 0 && !plainLens;
+      if (shiny) renderMirror();
+      COAT.uShine.value = shiny ? 1 : 0;
       renderer.render(scene, camera);
+      COAT.uShine.value = 0; // le reflet est calculé pour la vue principale
       if (cage) renderCage();
     },
     /** Filets et gourdes : `push` est le contact du palet avec la toile (voir physics.js), null s'il ne la touche pas. */
