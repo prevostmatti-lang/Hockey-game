@@ -9,19 +9,19 @@ public class Skater : Rig
     public float speed, turn, load; // vitesse (m/s), virage (-1..1), armé du tir (0..1)
     float phase, swing, lift, twist, sway, leanSide, strikeT = 9, strikeAim, dribble;
     bool strikeHigh;
-    float cross, until; // 0 : foulée droite, 1 : pas croisés ; moment du cycle où le croisé en cours est fini
+    float crossT, until; // 0 : foulée droite, 1 : pas croisés ; moment du cycle où le croisé en cours est fini
     int inside; // côté intérieur du virage
 
     // Croisé : trajet des deux patins sur un cycle, { x vers l'intérieur du virage, z, hauteur }. Expliqué et copié de src/gait.js.
     static readonly float[][] Outer = {
-        new[] { 0.22f, 0.19f, 0.13f, 0.05f, -0.06f, -0.2f, -0.34f, -0.4f, -0.27f, 0.02f },
-        new[] { 0.21f, 0.19f, 0.16f, 0.12f, 0.06f, -0.02f, -0.1f, -0.13f, 0.1f, 0.26f },
-        new[] { 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0.012f, 0.08f, 0.1f },
+        new[] { 0.201f, 0.215f, 0.125f, 0.035f, -0.051f, -0.19f, -0.354f, -0.404f, -0.252f, 0.014f },
+        new[] { 0.26f, 0.195f, 0.148f, 0.138f, 0.091f, -0.024f, -0.117f, -0.072f, 0.093f, 0.239f },
+        new[] { 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0.015f, 0.07f, 0.07f },
     };
     static readonly float[][] Inner = {
-        new[] { 0.2f, 0.18f, 0.14f, 0.08f, 0f, -0.11f, -0.21f, -0.26f, -0.12f, 0.13f },
-        new[] { 0.08f, 0.07f, 0.04f, -0.01f, -0.09f, -0.17f, -0.24f, -0.28f, -0.29f, -0.16f },
-        new[] { 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0.012f, 0.05f, 0.05f },
+        new[] { 0.212f, 0.194f, 0.126f, 0.075f, 0.013f, -0.105f, -0.233f, -0.248f, -0.103f, 0.1f },
+        new[] { 0.02f, 0.087f, 0.042f, -0.04f, -0.103f, -0.163f, -0.248f, -0.316f, -0.286f, -0.142f },
+        new[] { 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0.012f, 0.045f, 0.045f },
     };
 
     static float Loop(float[] k, float u)
@@ -82,7 +82,7 @@ public class Skater : Rig
     public void Pose(float dt)
     {
         float go = Mathf.Clamp01(speed / 5);
-        phase += dt * (0.35f + 0.13f * speed) * (1 + 0.25f * cross) * (speed > 0.4f ? 1 : 0);
+        phase += dt * (0.35f + 0.13f * speed) * (1 - 0.2f * crossT) * (speed > 0.4f ? 1 : 0);
         dribble += dt * (3 + speed * 0.5f);
         strikeT += dt;
 
@@ -107,13 +107,14 @@ public class Skater : Rig
         leanSide = Follow(leanSide, turn, 5, dt);
 
         // croisés : virage appuyé et lancé ; un croisé commencé va au bout, même si le virage est bref
-        if (cross <= 0)
+        if (crossT <= 0)
         {
             inside = leanSide < 0 ? -1 : 1;
             until = Mathf.Abs(leanSide) > 0.25f ? phase + 0.9f : 0;
         }
-        bool crossing = speed > 3 && (phase < until ? leanSide * inside > -0.15f : cross > 0 && leanSide * inside > 0.15f);
-        cross = Mathf.MoveTowards(cross, crossing ? 1 : 0, dt * 6);
+        bool crossing = speed > 3 && (phase < until ? leanSide * inside > -0.15f : crossT > 0 && leanSide * inside > 0.15f);
+        crossT = Mathf.MoveTowards(crossT, crossing ? 1 : 0, dt * 2.5f);
+        float cross = Ease(crossT); // passage en douceur, sans à-coup
         float look = leanSide * cross; // la tête et les épaules tournent dans le virage
 
         // jambes : une pousse vers l'extérieur et l'arrière pendant que l'autre glisse sous le corps
@@ -127,7 +128,7 @@ public class Skater : Rig
         sway = Follow(sway, (pl - pr) * 0.08f * (1 - cross), 10, dt);
 
         body.localRotation = Quaternion.Euler(0, 0, -leanSide * (16 + 5 * cross));
-        float drop = 0.23f + 0.03f * go + 0.04f * load, tilt = 42 + 6 * go;
+        float drop = 0.23f + 0.03f * go + 0.04f * load + 0.05f * cross, tilt = 42 + 6 * go;
         pelvis.position = body.TransformPoint(waist + new Vector3(sway, -drop, -0.13f));
         Rot(pelvis, Quaternion.Euler(tilt * 0.5f, twist * 15, -sway * 60));
         Rot(chest, Quaternion.Euler(tilt, -18 + twist * 57 + look * 10, -6 + sway * 40));

@@ -1213,7 +1213,10 @@ function poseLeg(leg, x, y, z) {
   const roll = Math.atan2(dx, down);
   const L = Math.hypot(dx, down);
   const dz = z - leg.hip.position.z;
-  const D = Math.max(0.2, Math.min(D0.thigh + D0.shin - 0.005, Math.hypot(L, dz)));
+  // Presque tendue, la jambe approche de sa longueur en douceur : en butée, le genou claquerait.
+  const max = D0.thigh + D0.shin;
+  const over = Math.hypot(L, dz) / max - 0.94;
+  const D = Math.max(0.2, max * (0.94 + (over > 0 ? 0.05 * (1 - Math.exp(-over / 0.05)) : over)));
   const line = Math.atan2(dz, L);
   const a = Math.acos((D0.thigh ** 2 + D * D - D0.shin ** 2) / (2 * D0.thigh * D));
   const b = Math.acos((D0.shin ** 2 + D * D - D0.thigh ** 2) / (2 * D0.shin * D));
@@ -1771,7 +1774,7 @@ function animateTo(mesh, x, z, motion = null) {
       const lean = Math.max(-0.5, Math.min(0.5, an.left / 9.81));
       an.backw = (an.backw || 0) + ((fore < -0.4 ? 1 : 0) - (an.backw || 0)) * (1 - Math.exp(-dt * 6));
       // Cadence : départ en petites foulées rapides, puis longues foulées quand la vitesse est prise.
-      an.phase += dt * (0.75 + 0.11 * v + 0.05 * Math.max(0, an.along)) * (0.15 + 0.85 * an.push);
+      an.phase += dt * (0.75 + 0.11 * v + 0.05 * Math.max(0, an.along)) * (0.15 + 0.85 * an.push) * (1 - 0.25 * (an.cross || 0)); // un croisé est plus ample, donc plus lent
       // Croisés : virage appuyé, en avant et en poussant. Un croisé commencé va au bout, même si le virage est bref.
       if (!an.cross) {
         an.inside = Math.sign(lean);
@@ -1779,10 +1782,10 @@ function animateTo(mesh, x, z, motion = null) {
       }
       const able = !an.goalie && an.backw < 0.1 && k > 0.6 && an.push > 0.5;
       const crossing = able && (an.phase < an.until ? lean * an.inside > -0.07 : an.cross > 0 && lean * an.inside > 0.07);
-      an.cross = Math.max(0, Math.min(1, (an.cross || 0) + (crossing ? dt : -dt) * 6));
-      const cross = an.cross * s;
+      an.cross = Math.max(0, Math.min(1, (an.cross || 0) + (crossing ? dt : -dt) * 2.5));
+      const cross = an.cross * an.cross * (3 - 2 * an.cross) * s; // passage en douceur, sans à-coup
       const sway = Math.cos((an.phase - 0.12) * Math.PI * 2) * s * (1 - cross); // le poids passe d'une jambe à l'autre
-      const drop = (an.goalie ? 0.13 : 0) + 0.035 * k + 0.02 * s + an.pose.knees + 0.05 * Math.abs(lean);
+      const drop = (an.goalie ? 0.13 : 0) + 0.035 * k + 0.02 * s + an.pose.knees + 0.14 * Math.abs(lean) + 0.05 * cross; // plus il penche, plus il plie les genoux
       const tip = an.goalie ? 0 : -lean; // le corps penche, les lames restent sur la glace
       for (let i = 0; i < 2; i++) {
         const leg = an.legs[i];

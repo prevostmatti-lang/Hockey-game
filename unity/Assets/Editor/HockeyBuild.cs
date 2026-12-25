@@ -258,6 +258,27 @@ public static class HockeyBuild
             Save("j5-arena", 760, 430);
         }
         if (what.Contains("croise"))
+        {
+            // à-coups des chevilles et des genoux, dans le repère du joueur : tout droit, puis au menu (il tourne en rond), puis des virages courts
+            foreach (var (nom, menu, periode) in new[] { ("tout droit", false, 0), ("long virage", true, 0), ("virages courts", false, 45) })
+            {
+                if (menu) g.Demo(); else g.Play(0);
+                Run(60, new Vector2(0, 1));
+                var root = GameObject.Find("Joueur").transform;
+                var bones = System.Array.ConvertAll(new[] { "footL", "footR", "shinL", "shinR" }, n => System.Array.Find(root.GetComponentsInChildren<Transform>(), t => t.name == n));
+                Vector3[] a = null, b = null;
+                float worst = 0, sum = 0;
+                int count = 0;
+                for (int i = 0; i < 150; i++)
+                {
+                    Run(1, periode > 0 ? new Vector2(i / periode % 2 == 0 ? 0.9f : -0.9f, 0.6f) : new Vector2(0, 1));
+                    var c = System.Array.ConvertAll(bones, t => root.InverseTransformPoint(t.position));
+                    if (a != null) for (int j = 0; j < 4; j++) { float acc = (a[j] - 2 * b[j] + c[j]).magnitude * 3600; worst = Mathf.Max(worst, acc); sum += acc; count++; }
+                    a = b;
+                    b = c;
+                }
+                Debug.Log($"HOCKEY: à-coups {nom} : moyenne {sum / count:0}, max {worst:0} m/s²");
+            }
             foreach (int k in new[] { 1, -1 })
             {
                 // 1 : au menu, il tourne en rond ; -1 : en jeu, un seul coup de pouce à gauche
@@ -270,6 +291,7 @@ public static class HockeyBuild
                     Close($"x{k}-dos{i}", "Joueur", new Vector3(0, 1.4f, -3.6f), 0.7f, 36, 300, 380);
                 }
             }
+        }
         if (what.Contains("but"))
             foreach (int hole in new[] { 0, 1, 2, 3, 4 })
             {
