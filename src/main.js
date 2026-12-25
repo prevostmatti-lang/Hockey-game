@@ -5,7 +5,7 @@
 //   - lâcher l'écran : glisser ; double tap : freiner
 import { LEVELS, SCENARIOS, DEFENSE_SCENARIOS } from './scenarios.js';
 import { evaluate, explain, describeOption } from './evaluate.js';
-import { createSim, angleTo, wrap, boardDist, GOAL_Z } from './sim.js';
+import { createSim, angleTo, wrap, boardDist, GOAL_Z, thumbTurn, RING } from './sim.js';
 import { createWorld, loadModels } from './world.js';
 import { drawReplay } from './diagram.js';
 import { sfx, speak, unlockAudio, toggleMute, isMuted, setAmbience } from './audio.js';
@@ -493,8 +493,6 @@ function beginPlay() {
 // le regard revient vers l'avant. Un swipe rapide vers le haut, dans n'importe quelle zone,
 // fait la passe ou le tir.
 const LOOK_SENS = 1.3; // glisser sur toute la largeur de l'écran = tourner la tête de 1,3 × le champ de vision
-const FULL_SPEED_PX = 62; // pouce à 62 px du point de départ = vitesse maximale
-const TURN_PX = 95; // écart horizontal du pouce pour la rotation maximale
 const BACK_PX = 26; // il faut descendre d'au moins 26 px sous le point de départ pour reculer
 const SWITCH_MS = 400; // … et y rester 0,4 s (idem pour repartir en avant)
 let lookId = null;
@@ -570,20 +568,23 @@ function updateInput() {
   input.back = (st && st.zone === 'back') || keys.has('ArrowDown') || keys.has('s');
   input.brake = brakePulse || keys.has('b');
   brakePulse = false;
-  // Rotation proportionnelle à l'écart HORIZONTAL du pouce (pas à son angle) : un pouce un peu
-  // décalé tourne doucement, il faut l'écarter franchement pour tourner vite. La réponse
-  // exponentielle est appliquée dans la simulation (sim.js : turnRate).
+  // Le pouce demande l'autre sens : il freine tout de suite, au lieu de continuer à pousser jusqu'au changement.
+  if (st && st.pending > 0) {
+    input.skate = input.back = false;
+    input.brake = true;
+  }
+  // Rotation : on va du côté où le pouce pointe (sim.js : thumbTurn, turnRate).
   let turn = 0;
   if (st && Math.hypot(st.dx, st.dy) >= DEAD) {
-    turn = clamp(st.dx / TURN_PX, -1, 1);
+    turn = thumbTurn(st.dx, st.dy);
     if (st.zone === 'back') turn = -turn * 0.75; // en reculant : bas-gauche = reculer vers la gauche
   }
   if (keys.has('ArrowLeft')) turn = -1;
   if (keys.has('ArrowRight')) turn = 1;
   input.turn = turn;
   // Regarder derrière : la vue suit l'angle du pouce (à droite = regard à droite).
-  // Vitesse : selon la distance du pouce au point de départ (au clavier : vitesse maximale).
-  input.throttle = sp ? clamp((Math.hypot(st.dx, st.dy) - DEAD) / (FULL_SPEED_PX - DEAD), 0.3, 1) : 1;
+  // Vitesse : selon la distance du pouce ; au bord du rond, c'est la vitesse maximale (au clavier aussi).
+  input.throttle = sp ? clamp((Math.hypot(st.dx, st.dy) - DEAD) / (RING - DEAD), 0.3, 1) : 1;
   // Vision : tant que le 2e doigt est posé, la tête suit son glissement ; sinon elle revient devant.
   // Doigt posé SANS bouger (0,3 s) : on regarde derrière soi, par-dessus l'épaule du côté du doigt
   // (gauche de la zone de vision = épaule gauche). Dès qu'on glisse, on reprend la main.
@@ -614,7 +615,7 @@ function showStick(sp, st) {
   el.style.left = `${sp.x0}px`;
   el.style.top = `${sp.y0}px`;
   const r = Math.hypot(st.dx, st.dy) || 1;
-  const k = Math.min(1, 46 / r);
+  const k = Math.min(1, RING / r);
   $('#stick-knob').style.transform = `translate(${st.dx * k}px, ${st.dy * k}px)`;
   el.dataset.zone = st.zone;
   // Anneau de progression pendant le changement de sens

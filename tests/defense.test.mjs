@@ -24,7 +24,7 @@ const around = (s, t) => {
   }
   return t;
 };
-const steer = (me, t, skate = true) => ({ skate, turn: Math.max(-1, Math.min(1, -wrap(angleTo(me, t) - me.yaw) * 2.5)) });
+const steer = (me, t, skate = true) => ({ skate, turn: Math.max(-1, Math.min(1, -wrap(angleTo(me, t) - me.yaw) * 1.5)) });
 
 // Trois façons de défendre, pour vérifier que le jeu récompense la bonne.
 const policies = {
@@ -40,7 +40,7 @@ const policies = {
     // Freine (double tap) juste assez tôt pour s'arrêter à la bonne place.
     if (d < 0.6 + Math.max(0, me.speed) ** 2 / 20) return { brake: true };
     if (Math.abs(wrap(angleTo(me, ideal) - me.yaw)) > 2.2) {
-      return { back: true, turn: Math.max(-1, Math.min(1, -wrap(angleTo(me, ideal) + Math.PI - me.yaw) * 2.5)) };
+      return { back: true, turn: Math.max(-1, Math.min(1, -wrap(angleTo(me, ideal) + Math.PI - me.yaw) * 1.5)) };
     }
     return steer(me, around(s, ideal));
   },

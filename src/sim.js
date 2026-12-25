@@ -264,8 +264,17 @@ const ME_GRIP = 9; // force latérale que les carres peuvent tenir (m/s²) : au-
 const TOUCH = 0.86; // distance entre deux joueurs qui se touchent (m)
 const FACE_RATE = 7; // vitesse à laquelle un patineur pivote (rad/s)
 const TURN_MAX = 2.2; // vitesse de rotation au maximum (rad/s, ≈125°/s) : demi-tour en 1,5 s environ
-const TURN_CURVE = 3; // courbure exponentielle de la réponse au pouce
+const TURN_CURVE = 1; // courbure de la réponse au pouce : douce près du centre, franche ensuite
+export const RING = 46; // px : rayon du rond affiché sous le pouce
 
+/**
+ * Pouce → virage (-1 à 1). Au bord du rond, on a tout le virage que demande la DIRECTION du pouce ; aller plus loin ne
+ * change rien (un grand geste ne fait pas tourner en toupie). Un léger décalage, quand on croit aller tout droit, est ignoré.
+ */
+export function thumbTurn(dx, dy) {
+  const k = dx / Math.max(RING, Math.hypot(dx, dy));
+  return (Math.sign(k) * Math.max(0, Math.abs(k) - 0.06)) / 0.94;
+}
 /** Réponse exponentielle : petit écart du pouce = rotation douce ; pouce à 90° = rotation très rapide. */
 export function turnRate(k) {
   const a = Math.min(1, Math.abs(k));

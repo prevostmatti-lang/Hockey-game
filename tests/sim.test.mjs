@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SCENARIOS, LEVELS } from '../src/scenarios.js';
-import { createSim, angleTo } from '../src/sim.js';
+import { createSim, angleTo, thumbTurn } from '../src/sim.js';
 import { seededRandom, makeVariant } from '../src/generator.js';
 
 const U9 = LEVELS.find((l) => l.id === 'U9');
@@ -146,10 +146,12 @@ test('autant de joueurs droitiers que gauchers dans chaque équipe et sur la gla
   }
 });
 
-test('rotation exponentielle : douce au début, demi-tour en moins de 2 s pouce à fond', async () => {
+test('rotation : douce au début, franche ensuite, demi-tour en moins de 2 s pouce à fond', async () => {
   const { turnRate } = await import('../src/sim.js');
   assert.ok(turnRate(0.3) < 0.5, 'petit écart = rotation douce');
-  assert.ok(turnRate(0.6) < turnRate(1) / 2.5, 'la rotation accélère fortement vers 90°');
+  assert.ok(turnRate(0.6) < turnRate(1) / 2, 'la rotation accélère vers 90°');
+  assert.equal(thumbTurn(3, -60), 0, 'pouce presque droit = tout droit');
+  assert.ok(Math.abs(thumbTurn(33, -33) - thumbTurn(90, -90)) < 1e-9, 'seule la direction compte au-delà du rond');
   const sim = createSim(scn('u9-2'), U9, 'R');
   const yaw0 = sim.state.me.yaw;
   let t = 0;
@@ -252,5 +254,31 @@ test('Aucune première passe dans le dos, même si le joueur patine avant de l�
       const off = Math.abs(Math.atan2(Math.sin(angleTo(st.me, st.puck) - st.me.yaw), Math.cos(angleTo(st.me, st.puck) - st.me.yaw)));
       assert.ok(off < 1.6, `${sc.id} n°${k} : le palet arrive à ${Math.round(off * 57.3)}°`);
     }
+  }
+});
+
+test('Pouce : un enfant va où il veut (vue avec 0,2 s de retard, pouce lent et tremblant)', () => {
+  for (const reach of [46, 62, 100]) {
+    let ok = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const r = seededRandom(seed);
+      const sim = createSim({ mode: 'attack', me: { x: 0, z: -8 }, teammates: [], opponents: [{ goalie: true, x: 0, z: 25.2 }] }, U9, 'R', r);
+      const me = sim.state.me;
+      const goal = { x: (r() - 0.5) * 16, z: -8 + (r() - 0.2) * 14 }; // un endroit devant, à côté ou un peu derrière
+      if (Math.hypot(goal.x - me.x, goal.z - me.z) < 5) goal.x = goal.x < 0 ? -7 : 7;
+      const seen = [];
+      let th = 0;
+      for (let i = 0; i < 7 / DT && !sim.state.over; i++) {
+        seen.push(Math.atan2(Math.sin(me.yaw - angleTo(me, goal)), Math.cos(me.yaw - angleTo(me, goal))));
+        const want = Math.max(-1.6, Math.min(1.6, seen[Math.max(0, i - 13)])) + (r() - 0.5) * 0.25;
+        th += Math.max(-7 * DT, Math.min(7 * DT, want - th));
+        sim.step(DT, { skate: true, throttle: 1, turn: thumbTurn(Math.sin(th) * reach, -Math.cos(th) * reach) });
+        if (Math.hypot(goal.x - me.x, goal.z - me.z) < 1) {
+          ok++;
+          break;
+        }
+      }
+    }
+    assert.ok(ok >= 18, `pouce à ${reach} px : ${ok}/20 arrivés`);
   }
 });
