@@ -2,6 +2,8 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { GAIT, CROSS, loop } from './gait.js';
 import { loadGoalie, makeGoalie } from './goalie.js';
+import { makeCage } from './cage.js';
+import { GOAL_LINE } from './physics.js';
 
 export const EYE = 1.38; // yeux d'un patineur légèrement fléchi
 const W = 26;
@@ -33,15 +35,6 @@ function flat(geom, color, x, z, y = 0.004, opts = {}) {
   const m = new THREE.Mesh(geom, new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, ...decal(Math.round(y * 1000)), ...opts }));
   m.rotation.x = -Math.PI / 2;
   m.position.set(x, y, z);
-  return m;
-}
-
-/** Cylindre reliant deux points. */
-function rod(a, b, radius, material) {
-  const dir = new THREE.Vector3().subVectors(b, a);
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, dir.length(), 10), material);
-  m.position.copy(a).addScaledVector(dir, 0.5);
-  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
   return m;
 }
 
@@ -661,53 +654,10 @@ function addLogos(scene) {
   scene.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: t })));
 }
 
-function buildNet(scene, z, dir) {
-  const red = std(0xd7263d, { roughness: 0.4 });
-  const w = 1.83 / 2;
-  const h = 1.22;
-  const d = 1.0 * dir;
-  const P = (x, y, zz) => new THREE.Vector3(x, y, z + zz);
-  const parts = [
-    [P(-w, 0, 0), P(-w, h, 0)],
-    [P(w, 0, 0), P(w, h, 0)],
-    [P(-w, h, 0), P(w, h, 0)],
-    [P(-w, h, 0), P(-w * 0.8, 0.2, d)],
-    [P(w, h, 0), P(w * 0.8, 0.2, d)],
-    [P(-w, 0, 0), P(-w * 0.8, 0, d)],
-    [P(w, 0, 0), P(w * 0.8, 0, d)],
-    [P(-w * 0.8, 0, d), P(w * 0.8, 0, d)],
-  ];
-  for (const [a, b] of parts) scene.add(rod(a, b, 0.035, red));
-  // Filet : quatre panneaux tendus sur l'armature, mailles de 4,5 cm.
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const g = c.getContext('2d');
-  g.strokeStyle = '#fff';
-  g.lineWidth = 13; // la moitié tombe hors de l'image : fil de 6,5 px par bord
-  g.strokeRect(0, 0, 64, 64);
-  const map = new THREE.CanvasTexture(c);
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.anisotropy = 8;
-  const pos = [];
-  const uv = [];
-  const panel = (a, b, e, f, U, V) => {
-    for (const q of [a, b, e, a, e, f]) {
-      pos.push(q.x, q.y, q.z);
-      uv.push(q[U] / 0.045, q[V] / 0.045);
-    }
-  };
-  const [tl, tr, bl, br] = [P(-w, h, 0), P(w, h, 0), P(-w * 0.8, 0.2, d), P(w * 0.8, 0.2, d)];
-  panel(tl, tr, br, bl, 'x', 'y');
-  panel(bl, br, P(w * 0.8, 0, d), P(-w * 0.8, 0, d), 'x', 'y');
-  panel(P(-w, 0, 0), tl, bl, P(-w * 0.8, 0, d), 'z', 'y');
-  panel(P(w, 0, 0), tr, br, P(w * 0.8, 0, d), 'z', 'y');
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  scene.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })));
-
+/** Zone touchable du but attaqué. */
+function buildNetHit(scene) {
   const hit = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.8, 1.6), new THREE.MeshBasicMaterial({ visible: false }));
-  hit.position.set(0, 0.8, z + d / 2);
+  hit.position.set(0, 0.8, 26.5);
   hit.userData.pick = { type: 'shoot' };
   scene.add(hit);
   return hit;
@@ -1806,7 +1756,10 @@ export function createWorld(canvas) {
     renderer.setScissor(...at);
     renderer.setScissorTest(true);
     renderer.shadowMap.autoUpdate = false; // mêmes ombres que la vue principale
+    const mine = [meGroup, myStick].map((o) => [o, o.visible]); // vue depuis ma crosse : mon corps ne cache pas la cage
+    for (const [o] of mine) o.visible = false;
     renderer.render(scene, cageCam);
+    for (const [o, v] of mine) o.visible = v;
     renderer.shadowMap.autoUpdate = true;
     renderer.setScissorTest(false);
     renderer.setViewport(0, 0, rect.width, rect.height);
@@ -1827,8 +1780,9 @@ export function createWorld(canvas) {
   scene.add(sun);
 
   buildRink(scene);
-  const netHit = buildNet(scene, 26, 1);
-  buildNet(scene, -26, -1);
+  const netHit = buildNetHit(scene);
+  const cages = { 1: makeCage(scene, 1, GOAL_LINE), '-1': makeCage(scene, -1, GOAL_LINE) };
+  for (const c of Object.values(cages)) c.reset();
 
   const camera = new THREE.PerspectiveCamera(60, 1, 0.12, 250); // plan proche à 12 cm : meilleure précision de profondeur
   scene.add(camera);
@@ -2205,6 +2159,14 @@ export function createWorld(canvas) {
       puckShadow.material.opacity = 0.3 / k;
       renderer.render(scene, camera);
       if (cage) renderCage();
+    },
+    /** Filets et gourdes : `push` est le contact du palet avec la toile (voir physics.js), null s'il ne la touche pas. */
+    stepCages(dt, push) {
+      if (push) cages[push.s].touch(push);
+      for (const c of Object.values(cages)) c.step(dt);
+    },
+    resetCages() {
+      for (const c of Object.values(cages)) c.reset();
     },
     /** Montre la cage vue de la palette dans un cadre de l'écran (voir renderCage) ; null : rien. */
     setCage(view) {

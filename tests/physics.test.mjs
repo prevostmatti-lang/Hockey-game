@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { stepPuckFree, collideBodies, rinkEdge, PUCK, POST_X, GOAL_LINE, NET_DEPTH } from '../src/physics.js';
+import { stepPuckFree, collideBodies, rinkEdge, PUCK, POST_X, GOAL_LINE, CAGE, netSkin } from '../src/physics.js';
 import { createSim } from '../src/sim.js';
 import { SCENARIOS, DEFENSE_SCENARIOS, LEVELS } from '../src/scenarios.js';
 import { seededRandom } from '../src/generator.js';
@@ -52,7 +52,7 @@ test('palet : dans la cage, le filet l’arrête', () => {
   const p = puck({ x: 0.3, z: 22, vz: 22 });
   run(p, 1.5);
   assert.equal(p.inNet, 1);
-  assert.ok(p.z > GOAL_LINE && p.z < GOAL_LINE + NET_DEPTH);
+  assert.ok(p.z > GOAL_LINE && p.z < GOAL_LINE + CAGE.deep);
   assert.ok(Math.hypot(p.vx, p.vz) < 1.5);
 });
 
@@ -112,4 +112,26 @@ test('même résultat sur un téléphone lent (20 images/s) et rapide (60 images
   const b = go(1 / 20);
   assert.ok(Math.hypot(a.me.x - b.me.x, a.me.z - b.me.z) < 0.01);
   assert.ok(Math.hypot(a.puck.x - b.puck.x, a.puck.z - b.puck.z) < 0.01);
+});
+
+test('un but reste un but : le palet s’arrête dans la cage dessinée, le filet plie sans craquer', () => {
+  const rand = seededRandom(9);
+  let goals = 0;
+  for (let i = 0; i < 700; i++) {
+    const v = 8 + rand() * 24;
+    const p = puck({ x: (rand() - 0.5) * 16, z: GOAL_LINE - 3 - rand() * 12 });
+    const [tx, ty] = [(rand() - 0.5) * 1.8, rand() * 1.2];
+    const t = Math.hypot(tx - p.x, GOAL_LINE - p.z) / v;
+    Object.assign(p, { vx: (tx - p.x) / t, vz: (GOAL_LINE - p.z) / t, vy: ty < 0.2 ? 0 : ty / t + 4.9 * t });
+    for (let k = 0; k < 150; k++) {
+      stepPuckFree(p, 1 / 60);
+      if (!p.inNet) continue;
+      assert.ok(p.z > GOAL_LINE - 0.01, 'jamais ressorti par devant');
+      const d = netSkin(p.x, p.y, p.z - GOAL_LINE).d;
+      assert.ok(d < 0.3, `filet étiré de ${d.toFixed(2)} m`);
+      if (k > 140) assert.ok(d < 0.01, `posé hors du filet (${d.toFixed(2)} m)`);
+    }
+    goals += p.inNet ? 1 : 0;
+  }
+  assert.ok(goals > 300, `${goals} buts`);
 });

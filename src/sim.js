@@ -10,7 +10,7 @@
 //     Le joueur doit tenir sa mission (scn.duty) et récupérer le palet sans encaisser de but.
 
 import { evaluate, gradeDecision, NET } from './evaluate.js';
-import { GRAVITY, PUCK, rinkEdge, stepPuckFree, deflect, steerVelocity, collideBodies, confineSkater } from './physics.js';
+import { CAGE, GRAVITY, PUCK, netSkin, rinkEdge, stepPuckFree, deflect, steerVelocity, collideBodies, confineSkater } from './physics.js';
 
 export const GOAL_Z = 26;
 const OWN_NET = { x: 0, z: -26 };
@@ -202,9 +202,10 @@ export function zoneStatus(keeper, from = null, reach = 0, skaters = [], size = 
       for (const [x0, x1, y0, y1] of goalieShape(k2)) gapTo = Math.min(gapTo, Math.hypot(Math.max(x0 - rx, 0, rx - x1), Math.max(y0 - yAt, 0, yAt - y1)));
       room = Math.min(1, gapTo / (z.five ? 0.085 : 0.16));
     }
+    // (Jamais à moins de 40 cm des cibles du bas : deux cibles superposées ne veulent rien dire.)
     // Entre les jambières : on vise le passage sous le gardien, qui est devant la ligne (de côté, ce n'est pas le même point).
     const kz = from && !keeper.post && Math.abs(netZ - from.z) > 0.5 ? (keeper.z - from.z) / (netZ - from.z) : 1;
-    const aimX = z.five && from ? Math.max(-0.85, Math.min(0.85, from.x + (keeper.x - from.x) / Math.max(0.3, kz))) : x;
+    const aimX = z.five && from ? Math.max(-0.3, Math.min(0.3, from.x + (keeper.x - from.x) / Math.max(0.3, kz))) : x;
     // En jeu, c'est le corps dessiné qui décide : la cible est ouverte si un palet passe vraiment.
     const gap = body && from ? clearance(body, keeper, from, { x: aimX, y: z.y, z: netZ }, speed) : null;
     if (gap !== null) {
@@ -441,6 +442,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     p.team = by.team;
     p.speed0 = speed;
     p.inNet = 0;
+    p.rung = false;
     p.off = null;
     // Geste : frappe puis accompagnement (dessinés par world.js).
     from.strike = { t: s.t, aim: wrap(aim - (from.isMe ? from.yaw : from.face)), shot, power: Math.min(1, speed / 26), high: vy > 1 };
@@ -1093,6 +1095,10 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
   ];
 
   function onPuckHit(kind, impact) {
+    if (kind === 'net') {
+      if (s.puck.rung) return; // un tir dans le filet : un seul son
+      s.puck.rung = true;
+    }
     emit('bounce', { kind, impact });
     // Le poteau ou la bande renvoie le tir : le palet est de nouveau à tout le monde.
     if (kind === 'post' && s.puck.shot && !s.over) {
@@ -1169,6 +1175,27 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     }
   }
 
+  /** Palet sur la crosse contre la cage : le filet et les poteaux l'arrêtent ; poussé derrière la ligne par la bouche, c'est un but. */
+  function carriedAtNet(o, z0) {
+    const p = s.puck;
+    const net = NETS[p.z > 0 ? 0 : 1];
+    const z = (p.z - net.z) * net.sign;
+    if (z <= 0 || z > 1.5 || Math.abs(p.x) > 1.3) return;
+    const k = netSkin(p.x, p.y, z);
+    if (k.d > PUCK.r) return;
+    if ((z0 - net.z) * net.sign > 0 || Math.abs(p.x) > POST) {
+      p.x += k.nx * (PUCK.r - k.d);
+      p.z += k.nz * net.sign * (PUCK.r - k.d);
+    } else if (s.over || o.team === (net.sign < 0)) p.z = net.z - 0.04 * net.sign;
+    else {
+      p.owner = null;
+      p.inNet = net.sign;
+      p.vx = o.vx;
+      p.vz = net.sign * Math.max(1.5, o.vz * net.sign);
+      end(net.goal, { scorer: o });
+    }
+  }
+
   function stepPuck(dt) {
     const p = s.puck;
     if (p.owner) {
@@ -1195,7 +1222,9 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
       const lat = amp * Math.sin(p.dribT) + load * 0.22 * sd;
       const lon = 0.35 * amp * Math.cos(2 * p.dribT) - load * 0.42;
       p.x = b.x + p.off.x + r.x * lat + f.x * lon;
+      const z0 = p.z;
       p.z = b.z + p.off.z + r.z * lat + f.z * lon;
+      if (!o.goalie) carriedAtNet(o, z0);
       return;
     }
     const firstPass = p.releasedBy && p.releasedBy.role === 'passer' && !s.received;
@@ -1414,7 +1443,8 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
         const a = all[i];
         const b = all[j];
         if (a.goalie && b.goalie) continue;
-        const hit = collideBodies(a, b, 0.8, { ma: a.goalie ? Infinity : 1, mb: b.goalie ? Infinity : 1 });
+        const hit = collideBodies(a, b, a.goalie || b.goalie ? 1.05 : 0.8, { // jambières et crosse : on ne rentre pas dans un gardien
+          ma: a.goalie ? Infinity : 1, mb: b.goalie ? Infinity : 1 });
         if (hit > 1.5) emit('bounce', { kind: 'body', impact: hit });
       }
     }
@@ -1499,6 +1529,14 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
         end(c.isMe ? 'stolen' : 'mateStolen', { num: c.num });
       }
     } else s.stealT = Math.max(0, s.stealT - dt);
+    // Palet promené sous le nez du gardien : il le harponne (sauf s'il vient de mordre à une feinte).
+    if (!s.over && goalie && !(goalie.beat > 0) && dist(p, goalie) < 0.95 && p.z < GOAL_Z) {
+      s.harpoon = (s.harpoon || 0) + dt;
+      if (s.harpoon >= level.steal * 0.5) {
+        gain(goalie);
+        end('save', { part: 'poke' });
+      }
+    } else s.harpoon = 0;
   }
 
   // ---------- API ----------
@@ -1592,6 +1630,13 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     if (diffNet > Math.atan2(POST, d) + 0.1 + level.assist * 0.4) return false;
     // Un coéquipier plus proche de la direction du swipe que le but : c'est une passe.
     return !actors.some((a) => a.team && !a.goalie && Math.abs(wrap(angleTo(from, a) - aim)) < diffNet);
+  }
+
+  /** A-t-on le temps et l'angle pour choisir sa cible ? Collé au gardien ou presque sur la ligne de but, on tire tout de suite. */
+  function canAim() {
+    const from = blade(me);
+    const deep = GOAL_Z - from.z;
+    return !!goalie && dist(me, goalie) > 1.9 && deep > 1.2 && deep > 0.3 * dist(from, NET);
   }
 
   /** Écart (rad) entre la direction du tir et l'axe de la crosse / du corps. */
@@ -1737,5 +1782,5 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     gain(me);
   }
 
-  return { state: s, setBody: (f) => (body = f), step, release, stickLift, blade, wouldShoot, stickOffset, resetMe, zones: () => (goalie ? zoneStatus(goalie, blade(me), 0, actors.filter((a) => !a.team && !a.goalie), level.goalieSize ?? 1, zoneSpeed, body) : []) };
+  return { state: s, setBody: (f) => (body = f), step, release, stickLift, blade, wouldShoot, canAim, stickOffset, resetMe, zones: () => (goalie ? zoneStatus(goalie, blade(me), 0, actors.filter((a) => !a.team && !a.goalie), level.goalieSize ?? 1, zoneSpeed, body) : []) };
 }

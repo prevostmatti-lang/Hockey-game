@@ -8,7 +8,8 @@ export const RINK = { hx: 13, hz: 30, r: 8.5 };
 export const GOAL_LINE = 26;
 export const POST_X = 0.915; // demi-largeur intérieure de la cage (1,83 m)
 export const NET_H = 1.22;
-export const NET_DEPTH = 1.0;
+/** Forme de la cage, dessinée (cage.js) et calculée ici : profonde en bas, courte en haut, coins ronds. */
+export const CAGE = { x: POST_X + 0.03, h: NET_H + 0.03, deep: 1.05, top: 0.52, corner: 0.3 };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -21,8 +22,7 @@ export const PUCK = {
   iceBounce: 0.35, // restitution quand il retombe sur la glace
   boardBounce: 0.55, // restitution sur la bande (perpendiculaire)
   boardGrip: 0.12, // part de vitesse perdue le long de la bande au moment du choc
-  postBounce: 0.7, // métal
-  meshBounce: 0.03, // le filet absorbe presque tout
+  postBounce: 0.62, // métal
 };
 const POST_R = 0.03;
 
@@ -61,7 +61,9 @@ function bounce(p, nx, nz, e, grip) {
  */
 export function stepPuckFree(p, dt, onStep = null, onHit = null) {
   const speed = Math.hypot(p.vx, p.vz, p.vy || 0);
-  const n = Math.max(1, Math.ceil((speed * dt) / 0.03));
+  // Près de la cage, pas de 3 ms au plus : le filet est un ressort raide, il doit rester stable.
+  const near = Math.abs(p.x) < 1.6 && Math.abs(Math.abs(p.z) - GOAL_LINE - 0.6) < 1.1;
+  const n = Math.max(1, Math.ceil((speed * dt) / 0.03), near ? Math.ceil(dt / 0.003) : 0);
   const h = dt / n;
   p.vy = p.vy || 0;
   for (let i = 0; i < n; i++) {
@@ -88,7 +90,7 @@ export function stepPuckFree(p, dt, onStep = null, onHit = null) {
         if (hit > 1.5) onHit?.('ice', hit);
       }
     }
-    collideCage(p, prev, onHit);
+    collideCage(p, prev, h, onHit);
     const e = rinkEdge(p.x, p.z);
     if (e.gap < PUCK.r) {
       p.x -= e.nx * (PUCK.r - e.gap);
@@ -100,10 +102,10 @@ export function stepPuckFree(p, dt, onStep = null, onHit = null) {
   }
 }
 
-function collideCage(p, prev, onHit) {
+function collideCage(p, prev, h, onHit) {
   for (const s of [1, -1]) {
     const line = s * GOAL_LINE;
-    if (Math.abs(p.z - line) > NET_DEPTH + 0.6 || Math.abs(p.x) > POST_X + 0.6) continue;
+    if (Math.abs(p.z - line) > CAGE.deep + 0.6 || Math.abs(p.x) > POST_X + 0.6) continue;
     // Poteaux (cylindres verticaux)
     if (p.y < NET_H + POST_R) {
       for (const px of [-(POST_X + POST_R), POST_X + POST_R]) {
@@ -139,46 +141,84 @@ function collideCage(p, prev, onHit) {
         }
       }
     }
-    // Filet : profondeur mesurée depuis la ligne, vers le fond de la patinoire.
+    // Entré par la bouche de la cage : c'est un but, et il y reste.
     const depth = (p.z - line) * s;
-    const was = (prev.z - line) * s;
-    const inside = (x, y, dep) => Math.abs(x) < POST_X && y < NET_H && dep > 0 && dep < NET_DEPTH;
-    if (p.inNet === s && depth < 0) p.inNet = 0;
-    if (p.inNet === s) {
-      // Dedans : le filet retient le palet, qui s'écrase et retombe.
-      let v = 0;
-      if (depth > NET_DEPTH - PUCK.r) {
-        p.z = line + s * (NET_DEPTH - PUCK.r);
-        v = Math.max(v, bounce(p, 0, s, PUCK.meshBounce, 0.6));
-      }
-      if (Math.abs(p.x) > POST_X - PUCK.r) {
-        p.x = Math.sign(p.x) * (POST_X - PUCK.r);
-        v = Math.max(v, bounce(p, Math.sign(p.x), 0, PUCK.meshBounce, 0.6));
-      }
-      if (p.y > NET_H - 0.03) {
-        p.y = NET_H - 0.03;
-        p.vy = Math.min(p.vy, 0);
-      }
-      if (v > 1) onHit?.('net', v);
-    } else if (inside(p.x, p.y, depth) && !inside(prev.x, prev.y, was)) {
-      if (was <= 0) p.inNet = s; // entré par la bouche de la cage
-      else {
-        // Par l'extérieur (côté, dessus ou fond) : le filet renvoie mollement.
-        let v = 0;
-        if (was >= NET_DEPTH) {
-          p.z = prev.z;
-          v = bounce(p, 0, -s, 0.2, 0.3);
-        } else if (Math.abs(prev.x) >= POST_X) {
-          p.x = prev.x;
-          v = bounce(p, -Math.sign(prev.x), 0, 0.2, 0.3);
-        } else {
-          p.y = prev.y;
-          p.vy = Math.abs(p.vy) * 0.2;
-        }
-        if (v > 1) onHit?.('net', v);
-      }
+    if (!p.inNet && (prev.z - line) * s <= 0 && depth > 0 && Math.abs(p.x) < POST_X && p.y < NET_H) p.inNet = s;
+    const v = holdNet(p, s, h);
+    if (v > 1) onHit?.('net', v);
+    if (p.inNet === s && (p.z - line) * s < 0.05 && p.vz * s < 0) {
+      p.vz *= -0.1;
+      p.z = line + s * 0.05;
     }
   }
+}
+
+/** Distance à la toile (positive dehors) et direction vers l'extérieur ; `z` : profondeur depuis la ligne. */
+export function netSkin(x, y, z) {
+  const { h, deep, top, corner } = CAGE;
+  const slope = (deep - top) / h;
+  const depth = deep - slope * clamp(y, 0, h);
+  const sx = x < 0 ? -1 : 1;
+  const qx = Math.abs(x) - (CAGE.x - corner);
+  const qz = z - (depth - corner);
+  let d;
+  let n;
+  if (qx > 0 && qz > 0) {
+    const m = Math.max(1e-4, Math.hypot(qx, qz));
+    d = m - corner;
+    n = [(sx * qx) / m, (slope * qz) / m, qz / m];
+  } else if (qx > qz) {
+    d = qx - corner;
+    n = [sx, 0, 0];
+  } else {
+    d = qz - corner;
+    n = [0, slope, 1];
+  }
+  const up = y - (h - 0.03);
+  if (up > d) {
+    d = up;
+    n = [0, 1, 0];
+  }
+  const l = Math.hypot(...n);
+  return { d, nx: n[0] / l, ny: n[1] / l, nz: n[2] / l };
+}
+
+/** Le palet contre le filet : la toile le retient comme un ressort très amorti. Renvoie la vitesse du choc ; `p.push` dit au dessin où elle est poussée. */
+function holdNet(p, s, h) {
+  const z = (p.z - s * GOAL_LINE) * s;
+  if (z <= 0 || z > 1.7 || Math.abs(p.x) > 1.5) return 0;
+  const k = netSkin(p.x, p.y, z);
+  const inside = p.inNet === s;
+  const nz = k.nz * s;
+  const vn = p.vx * k.nx + p.vy * k.ny + p.vz * nz;
+  const add = (a) => {
+    p.vx += a * k.nx;
+    p.vy += a * k.ny;
+    p.vz += a * nz;
+  };
+  if (!inside) {
+    // Depuis l'extérieur : il enfonce le filet puis repart.
+    if (z < 0.02 || k.d > PUCK.r || k.d < -0.25) return 0;
+    add((2600 * (PUCK.r - k.d) - 34 * vn) * h);
+    const slow = Math.exp(-3 * h);
+    p.vx *= slow;
+    p.vy *= slow;
+    p.vz *= slow;
+  } else {
+    const d = k.d + PUCK.r;
+    if (d <= 0) return 0;
+    // Souple au milieu de la toile, presque dur contre le socle, la barre du haut et les montants.
+    const give = Math.min(1, 0.26 + 2.2 * Math.max(0, Math.min(p.y - 0.06, CAGE.h - p.y, z)));
+    add(-((3400 / (give * give)) * d + ((vn > 0 ? 52 : 90) / give) * vn) * h);
+    const left = p.vx * k.nx + p.vy * k.ny + p.vz * nz;
+    const rub = Math.min(1, 9 * h);
+    p.vx -= (p.vx - left * k.nx) * rub;
+    p.vy -= (p.vy - left * k.ny) * rub;
+    p.vz -= (p.vz - left * nz) * rub;
+  }
+  const out = inside ? 1 : -1;
+  if (Math.hypot(p.vx, p.vy, p.vz) > 0.5) p.push = { s, x: p.x, y: p.y, z, nx: out * k.nx, ny: out * k.ny, nz: out * k.nz, into: Math.max(p.push?.into ?? 0, out * vn) };
+  return Math.abs(vn);
 }
 
 /** Le palet heurte un corps (cylindre) : il est dévié et perd l'essentiel de sa vitesse. */

@@ -221,6 +221,7 @@ function goMenu() {
 const warm = { actors: [], t: 0 };
 function startWarmup() {
   world.clearActors();
+  world.resetCages();
   warm.actors = [];
   const n = 8;
   for (let i = 0; i < n; i++) {
@@ -401,6 +402,7 @@ function loadScenario(scn) {
   G.radar = null;
   G.shown = false;
   world.clearActors();
+  world.resetCages();
   world.setStickVisible(true);
   const size = G.level.goalieSize ?? 1;
   G.meshes = G.sim.state.actors.map((a) => world.addActor({ team: a.team, num: a.num, goalie: a.goalie, hand: a.hand, size: a.goalie && !a.team ? size : 1 }));
@@ -708,7 +710,7 @@ function tryFlick(p) {
   // Swipe long (plus de 60 % de la hauteur de l'écran) : passe levée, au-dessus des crosses.
   const lifted = p.y0 - e.y > 0.6 * H;
   // Swipe vers le but (même long) : la cage apparaît, le jeu ralentit, et on choisit où tirer.
-  if (G.sim.wouldShoot(aim)) {
+  if (G.sim.wouldShoot(aim) && G.sim.canAim()) {
     startAiming(aim, power);
     return true;
   }
@@ -750,14 +752,14 @@ function stopAiming() {
   $('#shot-panel').hidden = true;
 }
 
-function aimTimeout() {
+function aimTimeout(text = '⏱️ Trop tard pour viser : tir au hasard !') {
   const a = G.aiming;
   stopAiming();
   if (!G.sim) return;
   const info = G.sim.release(a.aim, a.power);
   if (!info) return;
   sfx.puck();
-  setBanner('⏱️ Trop tard pour viser : tir au hasard !', 'info');
+  setBanner(text, 'info');
 }
 
 function drawShotPanel() {
@@ -951,6 +953,7 @@ function outcomeText(st) {
       if (o.scorer && o.scorer.num === st.lastPassFromMe) return [`🚨 BUT du n°${o.scorer.num} sur ta passe !`, ''];
       return ['🚨 BUT de ton équipe !', ''];
     case 'save':
+      if (o.part === 'poke') return ['🧤 Le gardien t’a piqué le palet.', 'Tire ou feinte avant d’arriver sur lui : garde au moins deux longueurs de crosse.'];
       return ['🧤 Arrêt du gardien.', 'Vise un coin loin du gardien, ou fais une passe pour le faire bouger.'];
     case 'wide':
       return ['↗️ Tir à côté du but.', 'Swipe bien en direction du but.'];
@@ -1272,6 +1275,7 @@ function shotSide() {
   return S;
 }
 
+let cageDt = 0;
 function syncRender() {
   const st = G.sim.state;
   const now = performance.now();
@@ -1289,6 +1293,8 @@ function syncRender() {
     if (a.team && !a.goalie) G.meshes[i].setFree(!!a.free && st.puck.owner === st.me && !G.level.stickAngle, st.t);
   });
   const p = st.puck;
+  world.stepCages(cageDt, p.push);
+  p.push = null;
   // Le palet a sa propre vie, même sur ta palette (réception amortie, dribble) : on dessine toujours le vrai.
   world.setHolding(false);
   world.puck.position.set(p.x, p.y, p.z);
@@ -1386,10 +1392,12 @@ function update(dt) {
       G.aiming.t += dt;
       if (!shotPanelVisible()) stopAiming();
       else if (G.aiming.t >= G.aiming.max) aimTimeout();
+      else if (!G.sim.canAim()) aimTimeout('🥅 Trop près : tir direct !');
     }
     if (input.brake && Math.abs(G.sim.state.me.speed) > 1.5) sfx.stop();
     input.load = !!G.aiming; // pendant la visée, le joueur arme son tir
-    G.sim.step(dt * (G.aiming ? G.level.aimSlow ?? AIM_SLOWMO : shotSlow()), input);
+    cageDt = dt * (G.aiming ? G.level.aimSlow ?? AIM_SLOWMO : shotSlow()); // le filet ondule au même ralenti
+    G.sim.step(cageDt, input);
     if (G.radar == null) trackSeen();
     handleEvents();
     const st = G.sim.state;
@@ -1631,6 +1639,7 @@ function showSessionEnd() {
   $('#se-tip').textContent = `🎓 ${tips[0] || S.plan.focus}`;
   G.sim = null;
   world.clearActors();
+  world.resetCages();
   showScreen('#session-end');
   sfx.good();
   speak($('#se-title').textContent);
