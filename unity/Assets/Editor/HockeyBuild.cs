@@ -334,7 +334,7 @@ public static class HockeyBuild
                     var disc = GameObject.Find("Palet").transform;
                     var was = disc.position;
                     bool crossed = false;
-                    for (int i = 0; i < 400 && g.state is Game.State.Shot or Game.State.Result && i < 260; i++)
+                    for (int i = 0; i < 400 && g.state is Game.State.Shot or Game.State.Loose or Game.State.Result && i < 260; i++)
                     {
                         var before = g.state; // l'instant de l'arrêt ne compte pas : le palet touche le gardien
                         g.Tick(1 / 120f, 1 / 120f, Vector2.zero);
@@ -353,6 +353,66 @@ public static class HockeyBuild
                     by[n % 5]++;
                 }
                 Debug.Log($"HOCKEY: arrêts {Game.Levels[lv].name} : {ins} buts sur {shots} tirs, {through} fois à travers le gardien (rebonds compris), {closed} fois aucun trou ; " + string.Join(", ", System.Array.ConvertAll(new[] { 0, 1, 2, 3, 4 }, i => $"{fars[i]} m {by[i]}/{tried[i]}")));
+            }
+        if (what.Contains("rebonds"))
+            for (int lv = 0; lv < 3; lv++)
+            {
+                // un enfant tire, puis pousse son pouce vers le palet (0,3 s de retard) et retire : que deviennent les rebonds ?
+                int shots = 0, loose = 0, taken = 0, second = 0, covered = 0, lost = 0, first = 0;
+                float wait = 0;
+                for (int n = 0; n < 60; n++)
+                {
+                    float far = 6 + n % 4 * 2, a = (n * 0.37f % 1 - 0.5f) * 1.4f;
+                    g.Play(lv);
+                    g.Place(new Vector3(Mathf.Sin(a) * far, 0, Rink.GoalZ - Mathf.Cos(a) * far), -a * Mathf.Rad2Deg);
+                    g.cam.aspect = n % 2 == 0 ? 390 / 700f : 760 / 350f;
+                    Run(20, Vector2.zero);
+                    var body = GameObject.Find("Joueur").transform;
+                    var disc = GameObject.Find("Palet").transform;
+                    var seen = new System.Collections.Generic.Queue<Vector2>();
+                    bool was = false, got = false;
+                    float t = 0, since = 0;
+                    for (int i = 0; i < 1500 && g.state != Game.State.Result; i++)
+                    {
+                        if (g.state == Game.State.Skate) { since += 1 / 60f; if (since > 0.3f) g.Swipe(0, 0.8f); }
+                        if (g.state == Game.State.Aim)
+                        {
+                            int hole = n % 5;
+                            if (got) for (int h = 0; h < 5; h++) if (g.Openness(h) > g.Openness(hole)) hole = h;
+                            g.Shoot(hole);
+                        }
+                        var way = Quaternion.Inverse(Quaternion.Euler(0, g.cam.transform.eulerAngles.y, 0)) * (disc.position - body.position);
+                        seen.Enqueue(new Vector2(way.x, way.z).normalized);
+                        var thumb = seen.Count > 18 ? seen.Dequeue() : Vector2.zero;
+                        if (g.state != Game.State.Loose) thumb = g.state == Game.State.Skate ? new Vector2(0, 0.5f) : Vector2.zero;
+                        var before = g.state;
+                        g.Tick(1 / 60f, 1 / 60f, thumb);
+                        if (g.state == Game.State.Shot) since = 0;
+                        if (g.state == Game.State.Loose && !was) { was = true; loose++; }
+                        if (g.state == Game.State.Loose) t += 1 / 60f;
+                        if (before == Game.State.Loose && g.state == Game.State.Skate && !got) { got = true; taken++; wait += t; since = 0; }
+                    }
+                    shots++;
+                    if (g.goals > 0) { if (was) second++; else first++; }
+                    else if (g.Caught) covered++;
+                    else if (g.state == Game.State.Result) lost++;
+                    else Debug.Log($"HOCKEY: essai {n} pas fini : {g.state}, palet {disc.position}, joueur {body.position}");
+                }
+                Debug.Log($"HOCKEY: rebonds {Game.Levels[lv].name} : {shots} tirs, {first} buts directs, {loose} rebonds, {taken} repris en {wait / Mathf.Max(1, taken):0.0} s, {second} buts ensuite ; {covered} fois le gardien tient le palet, {lost} autres fins");
+            }
+        if (what.Contains("fleche"))
+            for (int n = 0, k = 0; n < 200 && k < 4; n++)
+            {
+                g.Play(1);
+                g.Place(new Vector3(n % 5 - 2, 0, 17), 0);
+                Run(20, Vector2.zero);
+                g.Swipe(0, 0.8f);
+                g.Shoot(n % 5);
+                for (int i = 0; i < 90 && g.state != Game.State.Loose; i++) Run(1, Vector2.zero);
+                if (g.state != Game.State.Loose) continue;
+                g.cam.aspect = k % 2 == 0 ? 390 / 700f : 760 / 350f;
+                Run(k < 2 ? 20 : 45, Vector2.zero);
+                if (g.state == Game.State.Loose) Save($"f{k++}", k % 2 == 1 ? 390 : 760, k % 2 == 1 ? 700 : 350);
             }
         // le segment coupe-t-il un triangle du gardien dessiné ?
         bool Crosses(Vector3 p, Vector3 q)

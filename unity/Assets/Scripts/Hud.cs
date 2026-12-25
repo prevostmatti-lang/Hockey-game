@@ -97,7 +97,7 @@ public class Hud : MonoBehaviour
     public void Refresh()
     {
         bool aim = g.state == Game.State.Aim;
-        info.state = g.state switch { Game.State.Menu => "menu", Game.State.End => "end", Game.State.Aim => "aim", Game.State.Skate => "skate", _ => "shot" };
+        info.state = g.state switch { Game.State.Menu => "menu", Game.State.End => "end", Game.State.Aim => "aim", Game.State.Skate => "skate", Game.State.Loose => "loose", _ => "shot" };
         info.level = g.level.name;
         info.tryNo = g.tryNo;
         info.tries = Game.Tries;
@@ -121,7 +121,7 @@ public class Hud : MonoBehaviour
             halo[i].color = new Color(col.r, col.g, col.b, open ? 0.75f : 0);
         }
         var f = g.Fingers.Steer;
-        bool thumb = f != null && g.state is Game.State.Skate or Game.State.Aim && f != null;
+        bool thumb = f != null && g.state is Game.State.Skate or Game.State.Aim or Game.State.Loose;
         stickBase.gameObject.SetActive(thumb);
         stickKnob.gameObject.SetActive(thumb);
         if (!thumb) return;
