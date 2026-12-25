@@ -1214,6 +1214,17 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     }
   }
 
+  /** Un adversaire se met devant un tir de notre équipe : le palet lui rebondit dessus, amorti, et reste en jeu. */
+  function blockShot(a) {
+    const p = s.puck;
+    p.shot = false;
+    p.vx *= 0.5;
+    p.vz *= 0.5;
+    s.rebound = { net: NETS[0], still: 0, blocked: true };
+    s.reboundT = s.t;
+    emit('blocked', { num: a.num });
+  }
+
   /** Le gardien touche le palet : il le tient (action finie, renvoie true), ou il y a rebond et le palet est vraiment jouable. */
   function goalieSave(net, { x, y, z, part }) {
     const p = s.puck;
@@ -1369,7 +1380,8 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
             const v = deflect(p, a, 0.3);
             if (v > 1) {
               emit('bounce', { kind: 'body', impact: v });
-              if (p.shot && !a.team === p.team) end(p.team ? 'blocked' : 'recovered', { how: a.isMe ? 'block' : 'mate', num: a.num });
+              if (p.shot && p.team && !a.team) blockShot(a);
+              else if (p.shot && !p.team && a.team) end('recovered', { how: a.isMe ? 'block' : 'mate', num: a.num });
               p.shot = false;
             }
           }
@@ -1381,7 +1393,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     if (s.over || p.owner) return;
 
     // Rebond : le gardien couvre un palet qui traîne devant lui, si aucun attaquant n'arrive.
-    if (s.rebound) {
+    if (s.rebound && s.rebound.net.keeper) {
       const { net } = s.rebound;
       const k = net.keeper;
       const near = dist(k, p) < 1.3 && Math.hypot(p.vx, p.vz) < 2;
@@ -1440,11 +1452,16 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
         }
       } else {
         // Juste après la passe, le palet est encore sur la palette : pas d'interception immédiate.
-        if (since < (s.rebound ? 1.1 : 0.12)) continue; // un rebond surprend la défense : le joueur qui suit son tir a sa chance
+        if (s.rebound ? s.t - s.reboundT < 1.1 : since < 0.12) continue; // un rebond surprend la défense : le joueur qui suit son tir a sa chance
         const r = sp2 > 20 ? 0.6 : 0.95;
         if (dist(b, p) < r - 0.13 || dist(a, p) < r) {
-          const how = s.rebound ? 'rebound' : undefined;
-          const type = !p.team ? 'lost' : p.shot ? 'blocked' : sp2 > 0.5 ? 'intercept' : 'lost';
+          if (p.team && p.shot) {
+            deflect(p, a, dist(a, p) + 0.01); // sa crosse ou sa jambe : le palet repart devant lui
+            blockShot(a);
+            return;
+          }
+          const how = s.rebound ? (s.rebound.blocked ? 'blocked' : 'rebound') : undefined;
+          const type = p.team && !s.rebound && sp2 > 0.5 ? 'intercept' : 'lost';
           gain(a);
           end(type, { how });
           return;

@@ -382,3 +382,31 @@ test('Rebond : le gardien ne couvre le palet que si aucun attaquant n’arrive',
   assert.equal(run(10), 'cover');
   assert.notEqual(run(0), 'cover');
 });
+
+test('Tir bloqué par un adversaire : le palet reste en jeu et on peut le reprendre', () => {
+  let blocked = 0;
+  let again = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const at = { x: ((seed % 5) - 2) * 0.35, z: 15 }; // sur la ligne du tir : son corps, ou seulement sa crosse
+    const sim = createSim({ mode: 'attack', me: { x: 0, z: 10 }, teammates: [], opponents: [{ goalie: true, x: 0, z: 25.2 }, { num: 4, ...at }] }, U9, 'R', seededRandom(seed));
+    const s = sim.state;
+    s.received = true;
+    s.puck.owner = s.me;
+    sim.release(0, 0.9, {});
+    let t = 0;
+    for (; t < 1 && !s.over && !s.events.some((e) => e.type === 'blocked'); t += DT) {
+      Object.assign(s.actors.find((a) => !a.goalie), at);
+      sim.step(DT);
+    }
+    if (!s.events.some((e) => e.type === 'blocked')) continue;
+    blocked += 1;
+    assert.equal(s.over, null, 'le jeu continue');
+    assert.equal(s.puck.owner, null, 'personne ne tient le palet');
+    // le joueur est tout près : il le reprend avant la défense
+    Object.assign(s.me, { x: s.puck.x, z: s.puck.z - 1.5, yaw: 0, speed: 3 });
+    for (let i = 0; i < 60 && s.puck.owner !== s.me; i++) sim.step(DT, { skate: true, throttle: 1, turn: 0 });
+    again += s.puck.owner === s.me;
+  }
+  assert.ok(blocked >= 10, `tirs bloqués : ${blocked}/20`);
+  assert.ok(again >= blocked * 0.6, `repris : ${again}/${blocked}`);
+});

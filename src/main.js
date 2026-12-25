@@ -931,7 +931,8 @@ function handleEvents() {
     } else if (ev.type === 'rebound') {
       sfx.pad(12);
       setBanner('🧤 Rebond ! Le palet est libre', 'decide');
-    } else if (ev.type === 'lift') {
+    } else if (ev.type === 'blocked') setBanner('🛡️ Tir bloqué ! Le palet est libre', 'decide');
+    else if (ev.type === 'lift') {
       if (ev.ok) {
         setBanner('🏒 Crosse levée ! Prends le palet !', 'decide');
         sfx.puck();
@@ -952,7 +953,6 @@ const OUTCOMES = {
   save: '🧤 Arrêt du gardien !',
   wide: '↗️ À côté !',
   intercept: '✋ Interception !',
-  blocked: '🛡️ Tir bloqué !',
   stolen: '😬 Palet perdu !',
   mateStolen: '😬 Palet perdu !',
   lost: '😬 Palet perdu !',
@@ -974,7 +974,7 @@ function onOver(over) {
     flash('💪 Récupéré !');
     sfx.good();
   } else {
-    setBanner(over.how === 'rebound' ? '🛡️ Rebond dégagé !' : over.part === 'cover' ? '🧤 Le gardien couvre le palet !' : OUTCOMES[over.type] || 'Fin', 'info');
+    setBanner(over.how ? '🛡️ Palet dégagé par la défense !' : over.part === 'cover' ? '🧤 Le gardien couvre le palet !' : OUTCOMES[over.type] || 'Fin', 'info');
     if (over.type === 'save') sfx.ooh();
     if (over.type === 'penalty') sfx.whistle();
     sfx.bad();
@@ -999,8 +999,6 @@ function outcomeText(st) {
       return ['↗️ Tir à côté du but.', 'Swipe bien en direction du but.'];
     case 'intercept':
       return ['✋ Passe interceptée.', 'Avant de passer, vérifie qu’aucun adversaire n’est sur la ligne de passe.'];
-    case 'blocked':
-      return ['🛡️ Tir bloqué par un adversaire.', 'Décale-toi pour avoir le but en face de toi, sans adversaire devant.'];
     case 'stolen':
       return ['😬 Le défenseur t’a pris le palet.', 'Quand un adversaire arrive sur toi, passe le palet ou éloigne-toi avec.'];
     case 'mateStolen':
@@ -1013,6 +1011,7 @@ function outcomeText(st) {
         'Règle du hors-jeu : un attaquant ne doit pas entrer dans la zone offensive (après la ligne bleue) avant le palet. Attends-le à la ligne, ou entre en même temps que lui.',
       ];
     default:
+      if (o.how === 'blocked') return ['🛡️ Tir bloqué, puis dégagé par la défense.', 'Décale-toi pour avoir le but en face de toi, sans adversaire devant.'];
       if (o.how === 'rebound') return ['🛡️ Rebond dégagé par la défense.', 'Suis ton tir : va vite vers le but pour arriver le premier.'];
       return ['😬 Palet perdu.', ''];
   }
