@@ -753,6 +753,7 @@ function startAiming(aim, power) {
   G.aiming = { aim, power, t: 0, max: G.level.shotTime ?? 2 };
   const panel = $('#shot-panel');
   panel.style.setProperty('--target', `${G.level.targetSize ?? 44}px`);
+  for (const b of document.querySelectorAll('.zone-btn')) b.classList.remove('open');
   $('#banner').hidden = true;
   $('#shot-title').textContent = G.level.stickAngle ? '🏒 Vue depuis ta crosse : choisis vite !' : '🎯 Choisis où tirer !';
   sfx.whistle();
@@ -817,8 +818,10 @@ function drawShotPanel() {
     const b = panel.querySelector(`[data-zone="${z.id}"]`);
     b.style.left = `${X(z.aimX ?? z.x)}px`;
     b.style.top = `${Y(z.y)}px`;
-    b.classList.toggle('open', z.open);
-    b.classList.toggle('closing', z.open && z.room < 0.55);
+    // Un trou qui frôle la taille du palet clignoterait : il s'allume quand il est franchement ouvert, et reste vert jusqu'à sa fermeture.
+    const lit = z.open && (G.aiming.t < 0.1 || z.room > 0.3 || b.classList.contains('open'));
+    b.classList.toggle('open', lit);
+    b.classList.toggle('closing', lit && z.room < 0.55);
     b.style.setProperty('--room', z.open ? (0.62 + 0.38 * z.room).toFixed(2) : 0.72);
   }
 }
@@ -1265,13 +1268,13 @@ function motionOf(a, st, yaw) {
 }
 const t0 = (m, p) => m.t - p.releaseT;
 
-/** Mon tir vole vers la cage : ralenti, encore plus quand il arrive au gardien et entre (mêmes valeurs que l'essai Unity). */
+/** Mon tir vole vers la cage : un peu de ralenti, plus fort quand il arrive au gardien et entre. */
 function shotSlow() {
   const st = G.sim.state;
   const p = st.puck;
   if (st.over) return st.over.type === 'goal' && st.overT < 0.25 ? 0.3 : 1;
   if (!p.shot || p.owner || p.releasedBy !== st.me || p.vz < 4) return 1;
-  return GOAL_Z - p.z < 2.5 ? 0.2 : 0.55;
+  return GOAL_Z - p.z < 2.5 ? 0.35 : 0.75;
 }
 
 /** De quel côté regarder la cage pendant mon tir et après un but (null : vue normale). */

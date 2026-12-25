@@ -305,7 +305,7 @@ function startYaw(scn) {
  */
 export function createSim(scn, level, hand = 'R', rand = Math.random) {
   const defense = scn.mode === 'defense';
-  const zoneSpeed = 8 + 0.7 * ((level.shotMax ?? 19) - 8); // vitesse d'un tir appuyé, pour dire si une cible est ouverte
+  const zoneSpeed = 8 + 0.7 * ((level.shotMax ?? 22) - 8); // vitesse d'un tir appuyé, pour dire si une cible est ouverte
   const me = {
     id: 'me',
     isMe: true,
@@ -744,7 +744,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
       }
       const toNet = dist(a, NET);
       const shoot = (speed) => {
-        const v = Math.min(speed, level.shotMax ?? 19);
+        const v = Math.min(speed, level.shotMax ?? 22);
         const zs = goalie ? zoneStatus(goalie, a, 0, actors.filter((o) => !o.team && !o.goalie), level.goalieSize ?? 1, zoneSpeed, body).filter((z) => z.open) : [];
         const z = zs.length ? zs[Math.floor(rand() * zs.length)] : { x: goalie && goalie.x > 0 ? -0.7 : 0.7, y: 0.15 };
         const b = blade(a);
@@ -1045,7 +1045,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
       a.hasT += dt;
       const toNet = dist(a, OWN_NET);
       const shoot = (speed, forced = false) => {
-        const v = Math.min(speed, level.shotMax ?? 19);
+        const v = Math.min(speed, level.shotMax ?? 22);
         const zs = ourGoalie ? zoneStatus(ourGoalie, a, 0, [me, ...actors.filter((o) => o.team && !o.goalie)], 1, 18, body).filter((z) => z.open) : [];
         const z = zs.length && rand() < 0.5 ? zs[Math.floor(rand() * zs.length)] : { x: (rand() - 0.5) * 1.6, y: 0.1 + rand() * 0.9 };
         const b = blade(a);
@@ -1717,7 +1717,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     if (s.over || s.puck.owner !== me) return null;
     const from = blade(me);
     const assist = level.assist;
-    const shotMax = level.shotMax ?? 19;
+    const shotMax = level.shotMax ?? 22;
     let isShot = false;
     let target = null;
     let zone = null;
