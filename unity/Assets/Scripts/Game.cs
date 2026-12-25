@@ -307,7 +307,8 @@ public class Game : MonoBehaviour
     Vector3 Launch(Vector3 from, Vector3 to)
     {
         from.y = 0.05f;
-        var v = Puck.Aim(from, to, level.shotMax * Mathf.Lerp(0.8f, 1, shotPower));
+        float run = Mathf.Max(0, Vector3.Dot(vel, (to - from).normalized)); // l'élan du patineur s'ajoute au palet
+        var v = Puck.Aim(from, to, level.shotMax * Mathf.Lerp(0.8f, 1, shotPower) + 0.5f * run);
         if (to.y < 0.4f) v.y = Mathf.Min(v.y, 2.4f);
         return v;
     }

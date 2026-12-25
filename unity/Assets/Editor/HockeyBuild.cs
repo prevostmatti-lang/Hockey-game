@@ -330,6 +330,7 @@ public static class HockeyBuild
                     var free = System.Array.FindAll(new[] { 0, 1, 2, 3, 4 }, h => g.Openness(h) > 0);
                     if (g.state != Game.State.Aim || free.Length == 0) { closed++; continue; }
                     System.Array.Sort(free, (p, q) => g.Openness(q).CompareTo(g.Openness(p)));
+                    float seen = g.Openness(free[0]);
                     g.Shoot(free[0]); // le trou le mieux ouvert
                     var disc = GameObject.Find("Palet").transform;
                     var was = disc.position;
@@ -347,6 +348,7 @@ public static class HockeyBuild
                     shots++;
                     tried[n % 5]++;
                     if (crossed) through++; // but ou non
+                    if (g.goals == 0 && far < 10 && lv > 0) Debug.Log($"HOCKEY: arrêté {Game.Levels[lv].name} {far - 1} m trou {free[0]} place {seen:0.00} : main {g.keeper.saveHole}, palet {g.keeper.root.InverseTransformPoint(disc.position)}"); // MESURE
                     if (g.goals == 0) continue;
                     ins++;
                     by[n % 5]++;
