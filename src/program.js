@@ -55,6 +55,7 @@ export function scaledLevel(base, diff) {
     attack: base.attack * (1 + 0.06 * diff),
     goalie: base.goalie * (1 + 0.06 * diff),
     goalieReaction: base.goalieReaction * k(0.1),
+    goalieHands: base.goalieHands * k(0.1),
     assist: base.assist * k(0.2),
     passReact: base.passReact * k(0.12),
     pressDelay: base.pressDelay * k(0.25),

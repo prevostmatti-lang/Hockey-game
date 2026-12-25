@@ -1,11 +1,12 @@
 // Service worker : le jeu fonctionne hors ligne (utile à la patinoire).
-const CACHE = 'tetehaute-v57';
+const CACHE = 'tetehaute-v58';
 const FILES = [
   './',
   'index.html',
   'css/style.css',
   'src/main.js',
   'src/world.js',
+  'src/goalie.js',
   'src/gait.js',
   'src/evaluate.js',
   'src/scenarios.js',
@@ -20,9 +21,15 @@ const FILES = [
   'assets/models/player.bin',
   'assets/models/player-blue.webp',
   'assets/models/player-red.webp',
-  'assets/models/goalie.bin',
-  'assets/models/goalie-blue.webp',
-  'assets/models/goalie-red.webp',
+  'assets/models/gardien.bin',
+  'assets/models/gardien-blue.webp',
+  'assets/models/gardien-red.webp',
+  'assets/models/gardien-relief.webp',
+  'assets/models/gardien-mat.webp',
+  'assets/models/maillot-blue.webp',
+  'assets/models/maillot-red.webp',
+  'assets/models/maillot-relief.webp',
+  'assets/models/maillot-mat.webp',
   'vendor/three.module.min.js',
   'manifest.webmanifest',
   'icons/icon.svg',

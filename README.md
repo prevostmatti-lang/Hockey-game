@@ -70,7 +70,7 @@ Dans certaines situations (signalées 🔁 avant de jouer : U9 « Le copain tout
 Patinoire aux coins arrondis (le palet rebondit le long de la bande), foulées et joueurs penchés en avant selon leur vitesse, lames de patins, ombres des joueurs et du palet (on voit quand il vole). Logo du club peint sous la glace au centre et sur des panneaux aux couleurs du club le long des bandes (`assets/logo-club-detoure.png`, détouré depuis `assets/logo-club.png`).
 
 ### Tir et cage
-- **Swipe vers le but** : le jeu passe au ralenti et la **cage** apparaît, vue de face, avec le gardien et 5 cibles (coins, entre les jambières). **Verte** = trou libre, **rouge** = couvert par le gardien (selon sa position, sa posture debout ou en papillon, le temps qu'il a pour glisser) ou par un défenseur sur la trajectoire. On touche une cible pour tirer dedans.
+- **Swipe vers le but** : le jeu passe au ralenti et la **cage** apparaît, telle qu'on la voit depuis sa crosse (vraie vue 3D, `renderCage`), avec le gardien et 5 cibles (coins, entre les jambières). **Verte** = trou libre, **rouge** = couvert par le gardien (selon sa position, sa posture debout ou en papillon, le temps qu'il a pour glisser) ou par un défenseur sur la trajectoire. On touche une cible pour tirer dedans.
   Pendant la visée on continue de glisser : l'angle change, le gardien referme un trou et en ouvre un autre. Une cible qui se referme rétrécit et devient **orange**. Les trous sont répartis partout (haut, bas, entre les jambières), et une passe oblige le gardien à se déplacer : il laisse un trou de plus.
 - **Coéquipiers** : en attaque, ils patinent vers un espace libre où la passe est possible et tapent la glace pour demander le palet. En U9 et U11, un **anneau vert** montre celui qui est démarqué ; en U13, à l'enfant de le voir. Avec le palet, ils esquivent et le redonnent à un joueur libre.
 - **Du temps et de l'espace ?** La meilleure décision est de patiner vers la cage (sans rentrer dans le gardien : à une dizaine de mètres, on tire ou on passe).
@@ -112,7 +112,7 @@ Les lois du mouvement sont dans `src/physics.js` (sans aucune règle de jeu), te
 - **Tirs** : 72 km/h au maximum en U9, 86 en U11, 100 en U13. L'élan du patineur s'ajoute.
 - **Patineurs** : inertie pour tous. La poussée faiblit avec la vitesse, il faut de la place pour freiner et tourner. En virage serré à pleine vitesse, on dérape un peu avant que les carres accrochent. Un corps pivote, il ne se retourne pas d'un coup.
 - **Chocs** : les corps ont une masse et se partagent l'élan.
-- **Gardien** : il doit pousser pour partir et freiner. Mitaine et plastron gardent le palet ; jambières et bouclier peuvent donner un **rebond**, et l'action continue.
+- **Gardien** : il est solide. Le palet rebondit sur le corps qu'on voit (jambières, bouclier, mitaine, crosse, maillot découpés en boîtes, `near` dans `src/goalie.js`), et une cible n'est verte que si un palet passe vraiment. Sa main ou sa jambe part vers le tir après un temps de réaction (`goalieHands` : 0,6 s en U9, 0,42 s en U11, 0,2 s en U13) : tirer de près, ou après une feinte, marque plus que tirer de loin. Il doit pousser pour partir et freiner. Mitaine et plastron gardent le palet ; jambières et bouclier peuvent donner un **rebond**, et l'action continue.
 - Pas de temps fixe : le résultat est le même sur un téléphone lent ou rapide.
 - **Gestes** : foulée continue (glisse, poussée, retour), pas croisés en virage, bras articulés. La crosse suit réellement le palet (dribble, réception, crosse tendue vers le porteur) ; le tir s'arme, frappe, puis accompagne. Tout passe par des ressorts amortis (`gesture` dans `src/world.js`), sans saut d'une image à l'autre.
 - **Gardien** : il tient sa crosse d'une seule main, en haut de la partie large, lame à plat devant les patins ; bouclier sur cette main, face au tireur ; mitaine ouverte de l'autre côté. Mitaine et bouclier hauts ou bas, jambières écartées : ce que l'enfant voit est ce que le jeu calcule, il peut donc lire l'espace libre. Sur un tir, la bonne main va vers le palet.
@@ -184,6 +184,7 @@ dans `expect`, puis `npm test` confirme que le moteur est d'accord.
 index.html            page unique
 css/style.css         interface (menus, HUD, résultats)
 src/main.js           déroulement du jeu, contrôles tactiles (patiner, tourner, swipe)
+src/goalie.js         gardien : équipement, postures et volumes sur lesquels rebondit le palet
 src/sim.js            simulation : patinage, palet, gardien, coéquipiers et adversaires
 src/world.js          rendu 3D (three.js) : patinoire, joueurs, caméra
 src/evaluate.js       note les options : lignes de passe, marquage, angle de tir, espace
@@ -199,12 +200,14 @@ vendor/               three.js r160 (licence MIT)
 
 ## Modèles 3D
 
-Les joueurs et les gardiens viennent de deux modèles libres (CC0, domaine public) de mint.gg :
-[Ice Hockey Player](https://mint.gg/free-3d-models/ice-hockey-player) et
-[Ice Hockey Goalie](https://mint.gg/free-3d-models/ice-hockey-goalie). `tools/build_models.py` les allège, les
-repeint aux couleurs des équipes avec le logo du club, et leur attache un squelette ; le résultat est dans
-`assets/models/`. Les gants, la mitaine, les lames et la crosse des joueurs restent dessinés par `src/world.js`.
-Si les modèles ne se chargent pas, le jeu garde ses anciens joueurs.
+Les joueurs viennent d'un modèle libre (CC0, domaine public) de mint.gg :
+[Ice Hockey Player](https://mint.gg/free-3d-models/ice-hockey-player). `tools/build_models.py` l'allège, le
+repeint aux couleurs des équipes avec le logo du club, et lui attache un squelette. Les gants, les lames et la crosse
+restent dessinés par `src/world.js`. S'il ne se charge pas, le jeu garde ses anciens joueurs.
+
+Le gardien est celui de l'essai Unity, fabriqué sous Blender (`tools/unity_art/gardien/`).
+`python3 tools/unity_art/jeu_complet.py` prépare ses pièces et ses images, en rouge et en bleu, pour le jeu complet.
+Le résultat des deux outils est dans `assets/models/`.
 
 ## Essai Unity
 

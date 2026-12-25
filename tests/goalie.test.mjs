@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { zoneStatus, rollGoalieStyle } from '../src/sim.js';
+import { createSim, zoneStatus, rollGoalieStyle } from '../src/sim.js';
+import { LEVELS, SCENARIOS } from '../src/scenarios.js';
 import { seededRandom } from '../src/generator.js';
 
 const keeperFor = (from, style, extra = {}) => {
@@ -48,4 +49,27 @@ test('Gardien collé au poteau (angle fermé) : côté proche fermé, haut éloi
   const z = zoneStatus({ x: 0.75, z: 25.2, style: st, butterfly: true, post: 1 }, from);
   for (const o of z) if (!o.five && o.x > 0) assert.equal(o.open, false, o.id);
   assert.ok(z.some((o) => o.x < 0 && o.y > 0.5 && o.open), 'coin haut éloigné ouvert');
+});
+
+test('Gardien : le palet rebondit sur le corps dessiné, et la cible n’est ouverte que s’il passe', () => {
+  const run = (d) => {
+    const sim = createSim(SCENARIOS[0], LEVELS[2], 'R', seededRandom(5));
+    const { me, puck, actors } = sim.state;
+    for (const a of actors) if (!a.goalie) Object.assign(a, { x: 12, z: -20 });
+    Object.assign(me, { x: 0, z: 18, yaw: 0 });
+    puck.owner = me;
+    // corps factice : un mur devant la cage (d = 0), ou rien (d = Infinity)
+    sim.setBody((k, x, y, z) => ({ d: Math.abs(z - 25.2) < 0.3 ? d : Infinity, part: 'body' }));
+    const open = sim.zones().map((z) => z.open);
+    sim.release(0, 0.9);
+    for (let i = 0; i < 120 && !sim.state.over; i++) {
+      for (const a of actors) if (!a.goalie) Object.assign(a, { x: 12, z: -20 });
+      sim.step(1 / 60);
+    }
+    return { open, end: sim.state.over && sim.state.over.type };
+  };
+  assert.deepEqual(run(0), { open: [false, false, false, false, false], end: 'save' });
+  const free = run(Infinity);
+  assert.deepEqual(free.open, [true, true, true, true, true]);
+  assert.equal(free.end, 'goal');
 });

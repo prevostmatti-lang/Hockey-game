@@ -23,10 +23,10 @@ export const boardDist = (o) => rinkEdge(o.x, o.z).gap;
  * (sa gauche à l'écran = x positif). La cible « entre les jambières » suit le gardien.
  */
 export const SHOT_ZONES = [
-  { id: 'HG', label: 'haut gauche', x: 0.66, y: 1.02 },
-  { id: 'HD', label: 'haut droite', x: -0.66, y: 1.02 },
-  { id: 'BG', label: 'bas gauche', x: 0.66, y: 0.14 },
-  { id: 'BD', label: 'bas droite', x: -0.66, y: 0.14 },
+  { id: 'HG', label: 'haut gauche', x: 0.72, y: 1.04 },
+  { id: 'HD', label: 'haut droite', x: -0.72, y: 1.04 },
+  { id: 'BG', label: 'bas gauche', x: 0.72, y: 0.14 },
+  { id: 'BD', label: 'bas droite', x: -0.72, y: 0.14 },
   { id: 'J', label: 'entre les jambières', x: 0, y: 0.1, five: true },
 ];
 
@@ -43,7 +43,7 @@ export const SHOT_ZONES = [
  */
 export function rollGoalieStyle(rand = Math.random) {
   const st = {
-    glove: rand() < 0.8 ? -1 : 1,
+    glove: -1, // le gardien dessiné attrape de la main gauche
     gloveHigh: rand() < 0.5,
     blockerHigh: rand() < 0.4,
     five: rand() < 0.5,
@@ -149,7 +149,7 @@ export function goalieCovers(keeper, x, y, scale = 1) {
  * Le gardien se tient devant sa ligne : on regarde où la trajectoire du tireur (`from`)
  * croise la position du gardien, pas seulement la ligne de but.
  */
-export function zoneStatus(keeper, from = null, reach = 0, skaters = [], size = 1, speed = 18) {
+export function zoneStatus(keeper, from = null, reach = 0, skaters = [], size = 1, speed = 18, body = null) {
   const netZ = keeper.z > 0 ? GOAL_Z : -GOAL_Z;
   return SHOT_ZONES.map((z) => {
     const x = z.five ? keeper.x : z.x;
@@ -180,7 +180,7 @@ export function zoneStatus(keeper, from = null, reach = 0, skaters = [], size = 
     }
     // La cible « entre les jambières » se vise sur le gardien lui-même.
     const px = z.five ? keeper.x : xAt;
-    const open = !blocked && !goalieCovers(k2, px, yAt, size);
+    let open = !blocked && !goalieCovers(k2, px, yAt, size);
     // Place autour de la cible (0 : fermée, 1 : grand trou) : elle rétrécit quand le gardien la referme.
     let room = 0;
     if (open) {
@@ -192,6 +192,12 @@ export function zoneStatus(keeper, from = null, reach = 0, skaters = [], size = 
     // Entre les jambières : on vise le passage sous le gardien, qui est devant la ligne (de côté, ce n'est pas le même point).
     const kz = from && !keeper.post && Math.abs(netZ - from.z) > 0.5 ? (keeper.z - from.z) / (netZ - from.z) : 1;
     const aimX = z.five && from ? Math.max(-0.85, Math.min(0.85, from.x + (keeper.x - from.x) / Math.max(0.3, kz))) : x;
+    // En jeu, c'est le corps dessiné qui décide : la cible est ouverte si un palet passe vraiment.
+    const gap = body && from ? clearance(body, keeper, from, { x: aimX, y: z.y, z: netZ }, speed) : null;
+    if (gap !== null) {
+      open = !blocked && gap > PUCK_HIT;
+      room = open ? Math.min(1, (gap - PUCK_HIT) / 0.1) : 0;
+    }
     return { ...z, x, aimX, blocked, open, room };
   });
 }
@@ -210,6 +216,24 @@ function liftFor(d, speed, h, y0 = 0.03) {
   const t = flightTime(d, speed);
   return Math.min(LOFT * speed, (h - y0) / t + 0.5 * GRAVITY * t);
 }
+/** Place (m) entre la trajectoire d'un tir et le corps du gardien ; null si son corps n'est pas encore chargé. */
+function clearance(body, keeper, from, to, speed) {
+  const len = to.z - from.z;
+  if (Math.abs(len) < 0.5) return null;
+  const d = Math.hypot(to.x - from.x, len);
+  const vy = liftFor(d, speed, to.y);
+  let gap = 9;
+  for (let back = 1.9; back >= 0; back -= 0.05) {
+    const k = 1 - back / Math.abs(len);
+    if (k < 0) continue;
+    const t = flightTime(d * k, speed);
+    const h = body(keeper, from.x + (to.x - from.x) * k, Math.max(0.03, 0.03 + vy * t - 0.5 * GRAVITY * t * t), from.z + len * k);
+    if (!h) return null;
+    gap = Math.min(gap, h.d);
+  }
+  return gap;
+}
+const PUCK_HIT = 0.035; // rayon du palet
 const POST = 0.915;
 const GOALIE_Z = 25.2;
 const ME_MAX = 4.8; // vitesse de patinage max (m/s)
@@ -330,6 +354,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     }
     for (const a of actors) if (a.goalie && !a.hand) a.hand = 'R';
   }
+  let body = null; // corps dessiné des gardiens (setBody) : body(gardien, x, y, z) → { d, part }
   const goalie = actors.find((a) => a.goalie && !a.team);
   const ourGoalie = actors.find((a) => a.goalie && a.team);
 
@@ -651,7 +676,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
       }
       const toNet = dist(a, NET);
       const shoot = (speed) => {
-        const zs = goalie ? zoneStatus(goalie, a, 0, actors.filter((o) => !o.team && !o.goalie), level.goalieSize ?? 1, zoneSpeed).filter((z) => z.open) : [];
+        const zs = goalie ? zoneStatus(goalie, a, 0, actors.filter((o) => !o.team && !o.goalie), level.goalieSize ?? 1, zoneSpeed, body).filter((z) => z.open) : [];
         const z = zs.length ? zs[Math.floor(rand() * zs.length)] : { x: goalie && goalie.x > 0 ? -0.7 : 0.7, y: 0.15 };
         const b = blade(a);
         const err = 0.03 * dist(b, NET);
@@ -947,7 +972,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
       a.hasT += dt;
       const toNet = dist(a, OWN_NET);
       const shoot = (speed, forced = false) => {
-        const zs = ourGoalie ? zoneStatus(ourGoalie, a, 0, [me, ...actors.filter((o) => o.team && !o.goalie)]).filter((z) => z.open) : [];
+        const zs = ourGoalie ? zoneStatus(ourGoalie, a, 0, [me, ...actors.filter((o) => o.team && !o.goalie)], 1, 18, body).filter((z) => z.open) : [];
         const z = zs.length && rand() < 0.5 ? zs[Math.floor(rand() * zs.length)] : { x: (rand() - 0.5) * 1.6, y: 0.1 + rand() * 0.9 };
         const b = blade(a);
         // Plus le tir est lointain, moins il est précis.
@@ -1063,14 +1088,12 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
   }
 
   /** Le gardien touche le palet : il le garde, ou il y a rebond. Renvoie true si l'action est finie. */
-  function goalieSave(net, x, y) {
+  function goalieSave(net, { x, y, z, part }) {
     const p = s.puck;
     const k = net.keeper;
-    const plane = net.z - net.sign * (GOAL_Z - GOALIE_Z);
     const speed = Math.hypot(p.vx, p.vz);
-    const part = saveKind(k, x, y);
     p.x = x;
-    p.z = plane - net.sign * 0.12;
+    p.z = z;
     const hard = clamp((speed - 9) / 14, 0, 1); // un tir mou est toujours maîtrisé
     if ((part === 'pad' || part === 'blocker') && rand() < 0.55 * hard) {
       const out = Math.sign(x - k.x || rand() - 0.5);
@@ -1089,6 +1112,20 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     p.y = y;
     end(net.save, { part });
     return true;
+  }
+
+  /** Où le palet touche-t-il ce gardien ? Sur son corps dessiné (en jeu), sinon sur sa silhouette, au passage de son plan (sans écran). */
+  function touch(net, prev) {
+    const p = s.puck;
+    const k = net.keeper;
+    const plane = net.z - net.sign * (GOAL_Z - GOALIE_Z);
+    if (!k || p.vz * net.sign <= 0 || Math.abs(p.z - plane) > 1.4) return null;
+    const at = { x: p.x, y: p.y, z: p.z };
+    const h = body && body(k, p.x, p.y, p.z);
+    if (h) return h.d < PUCK_HIT && (p.shot || p.vz * net.sign > Math.abs(p.vx)) ? { ...at, part: h.part } : null; // une passe en travers n'est pas un tir
+    const crossed = (prev.z - plane) * net.sign < 0 && (p.z - plane) * net.sign >= 0;
+    if (!crossed || !goalieCovers(k, p.x, p.y, k.team ? 1 : (level.goalieSize ?? 1))) return null;
+    return { ...at, z: plane - net.sign * 0.12, part: saveKind(k, p.x, p.y) };
   }
 
   function stepPuck(dt) {
@@ -1127,13 +1164,12 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
       (prev) => {
         if (s.over) return false;
         for (const net of NETS) {
-          const plane = net.z - net.sign * (GOAL_Z - GOALIE_Z);
-          const crossed = (zz) => (prev.z - zz) * net.sign < 0 && (p.z - zz) * net.sign >= 0;
-          if (net.keeper && crossed(plane) && goalieCovers(net.keeper, p.x, p.y, net.keeper.team ? 1 : (level.goalieSize ?? 1))) {
-            if (goalieSave(net, p.x, p.y)) return true;
+          const hit = touch(net, prev);
+          if (hit) {
+            if (goalieSave(net, hit)) return true;
             continue;
           }
-          if (crossed(net.z)) {
+          if ((prev.z - net.z) * net.sign < 0 && (p.z - net.z) * net.sign >= 0) {
             if (p.inNet === net.sign) {
               end(net.goal, { scorer: p.releasedBy }); // il continue sa course jusque dans le filet
               return false;
@@ -1533,7 +1569,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     let shotPoint = null;
 
     if (opts.zone && goalie) {
-      zone = zoneStatus(goalie, from, 0, actors.filter((a) => !a.team && !a.goalie), level.goalieSize ?? 1, zoneSpeed).find((z) => z.id === opts.zone);
+      zone = zoneStatus(goalie, from, 0, actors.filter((a) => !a.team && !a.goalie), level.goalieSize ?? 1, zoneSpeed, body).find((z) => z.id === opts.zone);
     } else {
       // Vers le but ? Petite assistance : on ramène le tir vers la cible ouverte la plus proche.
       const f = fwd(aim);
@@ -1545,7 +1581,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
         if (Math.abs(xCross) < tol && !mateCloser) {
           isShot = true;
           const snap = 0.35 + assist * 2; // rayon de l'aide : grand en U9, petit en U13
-          const open = goalie ? zoneStatus(goalie, from, 0, actors.filter((a) => !a.team && !a.goalie), level.goalieSize ?? 1, zoneSpeed).filter((z) => z.open) : [];
+          const open = goalie ? zoneStatus(goalie, from, 0, actors.filter((a) => !a.team && !a.goalie), level.goalieSize ?? 1, zoneSpeed, body).filter((z) => z.open) : [];
           const near = open.sort((a, b) => Math.abs(a.x - xCross) - Math.abs(b.x - xCross))[0];
           if (near && Math.abs(near.x - xCross) < snap) zone = near;
           else shotPoint = { x: clamp(xCross, -0.75, 0.75), y: 0.15 };
@@ -1660,5 +1696,5 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     gain(me);
   }
 
-  return { state: s, step, release, stickLift, blade, wouldShoot, stickOffset, resetMe, zones: () => (goalie ? zoneStatus(goalie, blade(me), 0, actors.filter((a) => !a.team && !a.goalie), level.goalieSize ?? 1, zoneSpeed) : []) };
+  return { state: s, setBody: (f) => (body = f), step, release, stickLift, blade, wouldShoot, stickOffset, resetMe, zones: () => (goalie ? zoneStatus(goalie, blade(me), 0, actors.filter((a) => !a.team && !a.goalie), level.goalieSize ?? 1, zoneSpeed, body) : []) };
 }

@@ -5,7 +5,7 @@
 //   - lâcher l'écran : glisser ; double tap : freiner
 import { LEVELS, SCENARIOS, DEFENSE_SCENARIOS } from './scenarios.js';
 import { evaluate, explain, describeOption } from './evaluate.js';
-import { createSim, angleTo, wrap, goalieShape, boardDist, GOAL_Z } from './sim.js';
+import { createSim, angleTo, wrap, boardDist, GOAL_Z } from './sim.js';
 import { createWorld, loadModels } from './world.js';
 import { drawReplay } from './diagram.js';
 import { sfx, speak, unlockAudio, toggleMute, isMuted, setAmbience } from './audio.js';
@@ -402,7 +402,11 @@ function loadScenario(scn) {
   G.shown = false;
   world.clearActors();
   world.setStickVisible(true);
-  G.meshes = G.sim.state.actors.map((a) => world.addActor({ team: a.team, num: a.num, goalie: a.goalie, hand: a.hand }));
+  const size = G.level.goalieSize ?? 1;
+  G.meshes = G.sim.state.actors.map((a) => world.addActor({ team: a.team, num: a.num, goalie: a.goalie, hand: a.hand, size: a.goalie && !a.team ? size : 1 }));
+  // Le palet rebondit sur le gardien qu'on voit, et les cibles montrent ses vrais trous.
+  const meshes = new Map(G.sim.state.actors.map((a, i) => [a, G.meshes[i]]));
+  G.sim.setBody((a, x, y, z) => meshes.get(a).near(x, y, z));
   // Orientation de départ exacte (ensuite, les joueurs tournent en douceur).
   G.sim.state.actors.forEach((a, i) => (G.meshes[i].mesh.rotation.y = a.face));
   syncRender();
@@ -760,20 +764,14 @@ function drawShotPanel() {
   const panel = $('#shot-panel');
   const show = shotPanelVisible();
   panel.hidden = !show;
-  if (!show) return;
+  if (!show) {
+    world.setCage(null);
+    return;
+  }
   const zones = G.sim.zones();
-  const g = G.sim.state.goalie;
-  const cv = $('#shot-canvas');
+  const cv = $('#shot-view');
   const W = cv.clientWidth;
   const H = cv.clientHeight;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  if (cv.width !== W * dpr) {
-    cv.width = W * dpr;
-    cv.height = H * dpr;
-  }
-  const c = cv.getContext('2d');
-  c.setTransform(dpr, 0, 0, dpr, 0, 0);
-  c.clearRect(0, 0, W, H);
   // Vue de face de la cage : 1,83 m × 1,22 m ; la gauche du tireur (x positif) est à gauche.
   const sc = Math.min((W - 16) / 1.83, (H - 14) / 1.22);
   // U13 : vue depuis la palette. De côté, la cage paraît plus étroite (angle de tir réel).
@@ -789,47 +787,8 @@ function drawShotPanel() {
   const by = H - 6;
   const X = (x) => cx - x * sc * squeeze;
   const Y = (y) => by - y * sc;
-  c.fillStyle = 'rgba(255,255,255,0.92)';
-  const NW = 1.83 * sc * squeeze;
-  c.fillRect(X(0.915), Y(1.22), NW, 1.22 * sc);
-  c.strokeStyle = 'rgba(0,0,0,0.12)';
-  c.lineWidth = 1;
-  for (let i = 1; i < 8; i++) {
-    c.beginPath();
-    c.moveTo(X(0.915) + (i * NW) / 8, Y(1.22));
-    c.lineTo(X(0.915) + (i * NW) / 8, by);
-    c.stroke();
-  }
-  c.strokeStyle = '#d7263d';
-  c.lineWidth = 5;
-  c.strokeRect(X(0.915), Y(1.22), NW, 1.22 * sc);
-  // Gardien (dessiné à l'intérieur du cadre de la cage)
-  c.save();
-  c.beginPath();
-  c.rect(X(0.915), Y(1.22), NW, 1.22 * sc);
-  c.clip();
-  c.translate(cx, 0);
-  c.scale(squeeze, 1);
-  c.translate(-cx, 0);
-  const gs = G.level.goalieSize ?? 1;
-  c.fillStyle = '#e5484d';
-  const k = gs; // gardien plus ou moins grand selon la catégorie
-  // Même silhouette que celle qui sert à savoir si une cible est couverte (style tiré au hasard).
-  // Le gardien est devant sa ligne : vu du tireur, il paraît plus grand et décalé selon l'angle.
-  const kp = g.post || Math.abs(NET.z - from.z) < 0.5 ? 1 : (g.z - from.z) / (NET.z - from.z);
-  const nx = (xa) => from.x + (xa - from.x) / kp; // point du plan du gardien → point de la cage
-  const ny = (ya) => 0.03 + (ya - 0.03) / kp;
-  const Xu = (x) => cx - x * sc;
-  for (const [x0, x1, y0, y1] of goalieShape(g)) {
-    const a = Xu(nx(g.x + x1 * k));
-    const b = Xu(nx(g.x + x0 * k));
-    c.fillRect(Math.min(a, b), Y(ny(y1)), Math.abs(b - a), (ny(y1) - ny(y0)) * sc);
-  }
-  c.fillStyle = '#f1c27d';
-  c.beginPath();
-  c.arc(Xu(nx(g.x)), Y(ny(g.butterfly || g.post ? 0.98 : 1.15)), (0.1 * sc) / kp, 0, Math.PI * 2);
-  c.fill();
-  c.restore();
+  // La vraie cage et le vrai gardien, vus depuis la palette : ce qu'on voit libre l'est vraiment.
+  world.setCage({ from, box: cv.getBoundingClientRect(), left: cx / (sc * squeeze), right: (cx - W) / (sc * squeeze), top: by / sc, bottom: (by - H) / sc });
   // Cibles (boutons placés sur la cage)
   // Compte à rebours
   $('#shot-timer-fill').style.transform = `scaleX(${Math.max(0, 1 - G.aiming.t / G.aiming.max)})`;
@@ -1254,18 +1213,20 @@ function motionOf(a, st, yaw) {
   if (a.goalie) {
     // Ce que montre le gardien est ce que le jeu calcule : mitaine et bouclier hauts ou bas, jambières écartées.
     const g = a.style || {};
-    m.keeper = { gloveHigh: +(g.gloveHigh || 0), blockerHigh: +(g.blockerHigh || 0), five: +(g.five || 0), padWide: +(g.padWide || 0), stick: +(g.stick || 0), save: null };
+    m.keeper = { gloveHigh: +(g.gloveHigh || 0), blockerHigh: +(g.blockerHigh || 0), five: +(g.five || 0), padWide: +(g.padWide || 0), stick: +(g.stick || 0), save: null, look: 0 };
     const c = Math.cos(yaw);
     const n = Math.sin(yaw);
     const local = (x, z) => [((x - a.x) * c - (z - a.z) * n) * side, (x - a.x) * n + (z - a.z) * c];
-    if (p.owner === a && p.y > 0.3) m.keeper.save = { x: local(p.x, p.z)[0], y: p.y };
+    const [lx, lz] = local(p.x, p.z);
+    m.keeper.look = Math.atan2(-lx, Math.max(0.3, lz)); // il suit le palet des yeux
+    if (p.owner === a && p.y > 0.3) m.keeper.save = { x: lx, y: p.y, z: lz };
     else if (!p.owner && p.shot) {
-      const [lx, lz] = local(p.x, p.z);
       const vl = p.vx * n + p.vz * c; // vitesse vers lui (négative quand le palet approche)
       const tt = vl < -4 ? (lz - 0.4) / -vl : -1;
-      if (tt > 0 && tt < 0.32) {
+      // Il lui faut le temps de lire le tir : de près, sa main ou sa jambe part trop tard.
+      if (tt > 0 && st.t - p.releaseT > (a.team ? 0.45 : G.level.goalieHands)) {
         const lat = (p.vx * c - p.vz * n) * side;
-        m.keeper.save = { x: lx + lat * tt, y: Math.max(0.05, p.y + p.vy * tt - 4.9 * tt * tt) };
+        m.keeper.save = { x: lx + lat * tt, y: Math.max(0.05, p.y + p.vy * tt - 4.9 * tt * tt), z: 0.4 };
       }
     }
     return m;

@@ -882,11 +882,15 @@ p {
   width: min(240px, 34vw);
   height: calc(min(240px, 34vw) * 0.72);
   pointer-events: auto;
-  background: rgba(11, 37, 69, 0.55);
-  border-radius: 14px;
+  /* fond : la cage vue de la palette, dessinée par le jeu derrière ce cadre */
+  box-shadow: 0 0 0 6px rgba(11, 37, 69, 0.92), 0 10px 30px rgba(0, 0, 0, 0.45);
+  border-radius: 10px;
   touch-action: none;
 }
-#shot-canvas {
+#hud:has(#shot-panel:not([hidden])) #timer {
+  visibility: hidden; /* sinon la barre passe devant la cage, écran couché */
+}
+#shot-view {
   position: absolute;
   inset: 0;
   width: 100%;
