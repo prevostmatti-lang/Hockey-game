@@ -582,7 +582,8 @@ public class Game : MonoBehaviour
     {
         float Gap(Vector3 step) => keeper.Near(puck.pos + step, out _);
         Vector3 x = Vector3.right * 0.02f, y = Vector3.up * 0.02f, z = Vector3.forward * 0.02f, n = new(Gap(x) - Gap(-x), Mathf.Max(0, Gap(y) - Gap(-y)), Gap(z) - Gap(-z)); // il peut retomber sur une jambière
-        if (n.sqrMagnitude < 1e-8f) n = new Vector3(puck.pos.x - keep.x, 0, puck.pos.z - keep.z); // une jambière est venue dessus : il est repoussé vers l'extérieur
+        // un bras ou une jambière est venu dessus : il ressort devant lui (ou derrière, s'il revenait du poteau)
+        if (d <= 0 || n.sqrMagnitude < 1e-8f) n = keeper.root.forward * (keeper.root.InverseTransformPoint(puck.pos).z < 0 ? -1 : 1);
         n = n.normalized;
         puck.pos += n * (Contact - d);
         float vn = Vector3.Dot(puck.vel, n);
@@ -598,8 +599,8 @@ public class Game : MonoBehaviour
         switch (part)
         {
             case "glove": caught = true; puck.vel = puck.spin = Vector3.zero; break; // mitaine : il le garde
-            case "blocker": puck.vel = r * (v * (0.35f + 0.2f * any)) + f * (v * 0.22f) + Vector3.up * (1.2f + any); break; // bouclier : dévié vers le coin
-            case "body": puck.vel = r * (any - 0.5f) + f * 1.6f; break; // plastron : il tombe devant lui
+            case "blocker" when keeper.root.InverseTransformPoint(stopAt).z > 0.3f: puck.vel = r * (v * (0.35f + 0.2f * any)) + f * (v * 0.22f) + Vector3.up * (1.2f + any); break; // bouclier : dévié vers le coin
+            case "blocker" or "body": puck.vel = r * (any - 0.5f) + f * 1.6f; break; // plastron : il tombe devant lui
             default: puck.vel = r * (side * v * (0.28f + 0.15f * any)) + f * (v * 0.3f) + Vector3.up * 0.7f; break; // jambière : rebond franc
         }
         puck.spin = new Vector3(any * 700, 600, 300);
