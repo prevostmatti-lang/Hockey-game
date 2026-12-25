@@ -229,8 +229,8 @@ export function makeGoalie(team) {
     const dir = go < 0 ? -1 : 1;
     const hop = amp * Math.sin(u * Math.PI * 2) * 0.075;
     const up = amp * Math.max(0, Math.sin(u * Math.PI * 2 + 0.8)) * 0.018;
-    const foot = V(l.s * mix(0.37, 0.62, side) + dir * hop, 0.1, 0.03);
-    const top = V(l.s * mix(0.3, 0.05, five) + dir * hop * 0.3, 0.61, 0.46);
+    const foot = V(l.s * 0.42 + dir * hop, 0.1, 0.03); // toujours d'aplomb : pour fermer un côté, il s'y décale en entier
+    const top = V(l.s * mix(0.1, 0.05, five) + dir * hop * 0.3, 0.61, 0.46);
     const stand = frame(top.sub(foot), V(l.s * 0.16, 0, 1));
     // papillon : jambière couchée, face au tireur ; la droite passe un peu devant la gauche au milieu
     const far = mix(0.72, 0.8, side) + l.reach * cl(Math.abs(S.save.x) - 0.6, 0, 0.18);
@@ -249,28 +249,28 @@ export function makeGoalie(team) {
   S.pose = (dt) => {
     const [blockHi, gloveHi, lowR, lowL] = S.cover;
     const five = S.hole === 4 ? mix(S.cover[4], 1, save) : S.cover[4];
-    const kick = (s) => +(S.hole === 4 || (S.hole >= 2 && Math.sign(S.save.x) === s)); // tir bas : cette jambe se couche
     breathe += dt;
     const go = cl(S.slide, -3, 3);
     step += dt * (Math.abs(go) > 0.15 ? 2.1 : 0);
     save = follow(save, S.hole >= 0 ? 1 : 0, S.hole >= 0 ? 15 : 5, dt);
     const [L, R] = legs;
-    // coin bas ouvert : la jambe de ce côté reste debout trop longtemps
-    poseLeg(L, Math.max(kick(-1), S.down * mix(0.12, 1, lowL)), lowL, five, go, dt);
-    poseLeg(R, Math.max(kick(1), S.down * mix(0.12, 1, lowR)), lowR, five, go, dt);
+    // les deux jambes se couchent ensemble : papillon, ou tir bas à arrêter
+    const kneel = S.hole >= 2 ? 1 : S.down;
+    poseLeg(L, kneel, lowL, five, go, dt);
+    poseLeg(R, kneel, lowR, five, go, dt);
     const down = (ease(L.b) + ease(R.b)) * 0.5;
     const both = Math.min(ease(L.b), ease(R.b));
 
     // bassin et buste : bas et penché debout, redressé au papillon ; il accompagne le geste vers le palet
     const toward = save * cl(S.save.x, -0.8, 0.8);
-    followV(hips, V(toward * 0.22 - (ease(R.b) - ease(L.b)) * 0.07 + go * 0.012, mix(0.47 + Math.sin(breathe * 1.7) * 0.006, 0.43, down), mix(-0.24, -0.15, down)), 16, dt);
+    followV(hips, V(toward * 0.22 - (ease(R.b) - ease(L.b)) * 0.07 + go * 0.012, mix(0.53 + Math.sin(breathe * 1.7) * 0.006, 0.43, down), mix(-0.3, -0.15, down)), 16, dt);
     lean = follow(lean, toward * -16 - go * 2.4, 12, dt);
-    pitch = follow(pitch, mix(20, 3, down), 12, dt);
+    pitch = follow(pitch, bound ? mix(32, 3, down) : 20, 12, dt);
     twist = follow(twist, cl(S.gaze * THREE.MathUtils.RAD2DEG, -25, 25), 8, dt);
     pelvis.o.position.copy(hips);
     turn(pelvis, euler(mix(8, -4, down), twist * 0.2, lean * 0.4));
     turn(chest, euler(pitch, twist * 0.35, lean));
-    turn(head, euler(mix(10, 8, down) + (S.hole >= 2 ? 10 * save : 0), twist * 1.4 + toward * 26, lean * 0.3));
+    turn(head, euler(mix(-2, 8, down) + (S.hole >= 2 ? 10 * save : 0), twist * 1.4 + toward * 26, lean * 0.3));
 
     for (const l of legs) {
       l.pad.position.copy(l.pos);
@@ -293,8 +293,8 @@ export function makeGoalie(team) {
 
     // gants : devant soi, à hauteur de hanche ; ils montent pour fermer les lucarnes
     const sway = Math.sin(breathe * 2.3) * 0.008;
-    const gl = V(-0.32, 0.46, 0.42).lerp(V(-0.5, 0.78, 0.37), gloveHi).lerp(V(mix(-0.4, -0.46, gloveHi), mix(0.36, 0.74, gloveHi), 0.33), both);
-    const gr = V(0.32, 0.5, 0.4).lerp(V(0.55, 0.8, 0.35), blockHi).lerp(V(mix(0.36, 0.5, blockHi), mix(0.36, 0.7, blockHi), 0.33), both);
+    const gl = V(-0.4, 0.57, 0.44).lerp(V(-0.43, 0.7, 0.43), gloveHi).lerp(V(mix(-0.42, -0.45, gloveHi), mix(0.42, 0.66, gloveHi), 0.33), both);
+    const gr = V(0.41, 0.55, 0.43).lerp(V(0.45, 0.68, 0.42), blockHi).lerp(V(mix(0.38, 0.45, blockHi), mix(0.4, 0.62, blockHi), 0.33), both);
     if (!bound) {
       gl.set(-0.43, 0.66, 0.38);
       gr.set(0.47, 0.62, 0.37);
@@ -308,15 +308,15 @@ export function makeGoalie(team) {
     if (S.hole === 0) gr.lerp(S.save.clone().add(V(0, -0.03, -0.07)), save);
     followV(handL, gl, S.hole === 1 ? 26 : 13, dt);
     followV(handR, gr, S.hole === 0 ? 26 : 13, dt);
-    reach(armL, handL, V(-0.75, -0.85, -0.35));
-    reach(armR, handR, V(0.75, -0.85, -0.35));
+    reach(armL, handL, bound ? V(-0.3, -1, -0.3) : V(-0.75, -0.85, -0.35)); // coudes près du corps
+    reach(armR, handR, bound ? V(0.3, -1, -0.3) : V(0.75, -0.85, -0.35));
     handL.copy(at(armL.c));
     handR.copy(at(armR.c));
     mitt.quaternion.copy(tilt);
     mitt.position.copy(handL).add(palm);
 
     // crosse : la main la tient en haut de la partie large ; le talon se pose sur la glace, jamais dessous
-    const aim = V(mix(0.44, 0, five) + (S.hole === 4 ? save * (S.save.x + 0.1) : toward * 0.35), 0.03, mix(0.56, 0.6, down));
+    const aim = V(mix(0.24, 0.18, five) + (S.hole === 4 ? save * (S.save.x + 0.1) : toward * 0.35), mix(0.16, 0.03, five), 0.6); // il pousse : sa crosse décolle de la glace, le palet passe dessous
     const drop = handR.y - aim.y;
     const heel = handR.clone();
     const grip = Math.max(GRIP, Math.min(0.95, drop / 0.87)); // main plus haute : le manche coulisse, la palette reste sur la glace
@@ -332,7 +332,7 @@ export function makeGoalie(team) {
     shaft.o.position.copy(heel).addScaledVector(UP, -0.012);
     turn(shaft, frame(dir, FWD));
     blade.o.position.set(heel.x, Math.max(0, heel.y - 0.03), heel.z);
-    turn(blade, euler(0, mix(-40, mix(6, 0, down), five), 0)); // entre-jambes ouvert : la palette s'écarte du passage
+    turn(blade, euler(0, mix(6, 0, down), 0));
     stale = true;
   };
 

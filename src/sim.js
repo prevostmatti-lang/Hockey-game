@@ -67,17 +67,30 @@ export function rollGoalieStyle(rand = Math.random) {
 }
 
 /**
- * Gardien adverse « vivant » : il ne peut pas tout fermer. À tout moment `n` trous sont ouverts, choisis
- * partout dans la cage (pas seulement les lucarnes), plutôt du côté éloigné quand on tire de côté. Chaque trou ne
- * dure qu'un moment : le gardien le referme et un autre s'ouvre ailleurs (voir liveKeeper).
+ * Gardien adverse « vivant » : il prend des attitudes entières, comme un vrai, et ce sont elles qui laissent des trous.
+ * Position de base : les coins bas. Papillon trop tôt : les coins hauts. Décalé vers un poteau (`shade`) : tout l'autre
+ * côté. En pleine poussée : entre les jambes et derrière lui. Aucune ne dure (voir liveKeeper).
  * Valeurs de 0 à 1 : gloveHigh, blockerHigh, stick, padWide = fermé à 1 ; five = ouvert à 1.
  */
 const LIMBS = ['gloveHigh', 'blockerHigh', 'five', 'stick', 'padWide'];
 const OPEN = { gloveHigh: 0, blockerHigh: 0, five: 1, stick: 0, padWide: 0 };
-const limbSide = (k, g) => (k === 'five' ? 0 : k === 'gloveHigh' || k === 'padWide' ? g : -g);
-function pickLimb(from, g, x, rand) {
-  // de côté, le poteau proche est déjà fermé par le corps : le trou utile est de l'autre côté
-  const w = from.map((k) => (k === 'five' ? 0.8 : 1) * (Math.abs(x) > 2.5 && limbSide(k, g) * x > 0 ? 0.3 : 1));
+const SHADE = 0.2; // décalage du corps (m)
+function stances(g) {
+  const hi = (s) => (s === g ? 'gloveHigh' : 'blockerHigh');
+  const lo = (s) => (s === g ? 'padWide' : 'stick');
+  return [
+    { shade: 0, open: [lo(1), lo(-1)] },
+    { shade: 0, down: true, open: [hi(1), hi(-1)] },
+    ...[1, -1].flatMap((s) => [
+      { shade: s, open: [hi(-s), lo(-s)] },
+      { shade: s, down: true, open: [hi(-s)] },
+      { shade: s, push: true, open: ['five', lo(-s)] },
+    ]),
+  ];
+}
+/** L'attitude suivante : jamais la même ; de côté, il protège plutôt son poteau proche. */
+function pickStance(from, x, rand) {
+  const w = from.map((k) => (Math.abs(x) > 2.5 && k.shade * x < 0 ? 0.3 : 1));
   let r = rand() * w.reduce((a, b) => a + b, 0);
   for (let i = 0; i < from.length; i++) if ((r -= w[i]) <= 0) return from[i];
   return from[from.length - 1];
@@ -800,9 +813,8 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     a.face = angleTo(a, p);
   }
 
-  const HOLES = level.holes ?? 2; // trous ouverts en même temps
-  const HOLE_T = level.holeTime ?? 0.8; // durée d'un trou (s de jeu)
-  /** Le gardien adverse ferme un trou et en laisse un autre : plus vite quand le tireur se déplace sur le côté. */
+  const HOLE_T = level.holeTime ?? 0.8; // durée d'une attitude (s de jeu)
+  /** Le gardien adverse change d'attitude, donc de trous : plus vite quand le tireur se déplace sur le côté. */
   function liveKeeper(a, dt, fresh) {
     const p = s.puck;
     let st = a.style;
@@ -810,12 +822,14 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
       st = a.style = { ...rollGoalieStyle(rand), live: true, goal: null };
       fresh = true;
     }
+    const near = Math.hypot(p.x, GOAL_Z - p.z);
+    // Il ne tombe en papillon que si un tir menace : on arme, ou le palet est proche.
+    const next = (ok) => pickStance(st.all.filter((k) => k !== st.now && (!k.down || (!st.now.down && (me.load > 0 || near < 9))) && ok(k)), p.x, rand);
     if (fresh) {
-      // nouvelle possession : il se replace, avec d'autres trous
-      st.open = [];
-      // Après une passe, il doit se déplacer : un trou de plus. Faire circuler le palet paie.
-      const n = HOLES + (s.received ? 1 : 0);
-      while (st.open.length < n) st.open.push(pickLimb(LIMBS.filter((k) => !st.open.includes(k)), st.glove, p.x, rand));
+      // Nouvelle possession : il se replace. Après une passe, il traverse encore sa cage : faire circuler le palet paie.
+      st.all ??= stances(st.glove);
+      st.now ??= st.all[0];
+      st.now = next((k) => !s.received || k.push);
       st.next = HOLE_T;
     }
     if (p.owner === me) {
@@ -831,15 +845,15 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
       if (d < 20) st.next -= dt * (0.7 + 0.3 * Math.min(1, Math.hypot(me.vx, me.vz) / 4) + 0.5 * Math.min(1, across / 4));
       if (st.next <= 0) {
         st.next = HOLE_T * (0.8 + 0.4 * rand());
-        const closed = st.open.shift(); // le trou le plus ancien se referme
-        if (st.open.length < HOLES) st.open.push(pickLimb(LIMBS.filter((k) => k !== closed && !st.open.includes(k)), st.glove, p.x, rand));
+        st.now = next(() => true);
       }
     }
     const step = dt / (HOLE_T * 0.3);
     for (const k of LIMBS) {
-      const to = st.open.includes(k) ? OPEN[k] : 1 - OPEN[k];
+      const to = st.now.open.includes(k) ? OPEN[k] : 1 - OPEN[k];
       st[k] = fresh && !s.received ? to : clamp(st[k] + clamp(to - st[k], -step, step), 0, 1);
     }
+    st.lean = (st.lean || 0) + clamp(st.now.shade * SHADE - (st.lean || 0), -dt * level.goalie * 0.3, dt * level.goalie * 0.3);
   }
 
   /** Gardien : se place sur la bissectrice, puis plonge vers la trajectoire d'un tir (après un temps de réaction). */
@@ -869,6 +883,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
       if (a.style && Math.abs(p.x) > 1) tx += Math.sign(p.x) * a.style.cheat * Math.min(1, Math.abs(p.x) / 5);
     }
     if (a.post && !reacting) tx = a.post * 0.75; // collé au poteau proche
+    if (a.style && a.style.lean && !a.post && !reacting && p.owner) tx += a.style.lean;
     if (a.beat > 0 && !reacting && p.owner) tx += a.beatDir.x * 0.3; // à contre-pied
     tx = clamp(tx, -0.8, 0.8);
     // Il doit pousser pour partir et freiner pour s'arrêter (≈ 0,1 s pour lancer une glissade).
@@ -898,7 +913,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     }
     if (!(p.shot && !p.owner)) {
       const close = Math.hypot(p.x, netZ - p.z);
-      a.butterfly = close < (a.team ? 8.5 : 5);
+      a.butterfly = close < (a.team ? 8.5 : 5) || !!(a.style && a.style.live && a.style.now.down);
       // Palet sur le côté, tout près (angle fermé) : il colle le poteau proche.
       a.post = close < 6 && Math.abs(p.x) > 3 ? Math.sign(p.x) : 0;
       a.moving = Math.abs(a.vx) > 0.6;
@@ -1417,9 +1432,8 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
         if (!bites) continue;
         a.beat = 0.3 + 0.7 * (level.coverLag ?? 0.5); // les plus petits ont plus de temps pour en profiter
         a.beatDir = { x: -side * n.z, z: side * n.x };
-        if (a.goalie && a.style && a.style.open) {
-          const free = LIMBS.filter((k) => limbSide(k, a.style.glove) * a.beatDir.x < 0);
-          a.style.open = [free[Math.floor(rand() * free.length)]];
+        if (a.goalie && a.style && a.style.live) {
+          a.style.now = a.style.all.find((k) => k.push && k.shade * a.beatDir.x > 0); // il pousse du mauvais côté
           a.style.next = a.beat + HOLE_T * 0.5;
         }
         emit('feint', { goalie: a.goalie, num: a.num });

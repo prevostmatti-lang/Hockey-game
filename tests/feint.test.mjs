@@ -42,7 +42,7 @@ test('devant la cage, le gardien part du mauvais côté et ouvre l’autre', () 
   const { s, feints } = play(level, [[-1, 0.35], [1, 0.45]], { z: 15, gap: -9 });
   assert.ok(feints.some((e) => e.goalie), 'gardien pas feinté');
   const g = s.goalie;
-  assert.equal(g.style.open.length, 1, 'un seul trou s’ouvre');
+  assert.ok(g.style.now.push && g.style.now.shade * g.beatDir.x > 0, 'il pousse du mauvais côté : l’autre s’ouvre');
   assert.ok(g.beatDir.x > 0, 'le gardien doit partir du côté de la feinte');
 });
 

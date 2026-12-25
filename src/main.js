@@ -1224,7 +1224,7 @@ function motionOf(a, st, yaw) {
       const vl = p.vx * n + p.vz * c; // vitesse vers lui (négative quand le palet approche)
       const tt = vl < -4 ? (lz - 0.4) / -vl : -1;
       // Il lui faut le temps de lire le tir : de près, sa main ou sa jambe part trop tard.
-      if (tt > 0 && st.t - p.releaseT > (a.team ? 0.45 : G.level.goalieHands)) {
+      if (tt > 0 && st.t - p.releaseT > (a.team ? 0.6 : G.level.goalieHands)) {
         const lat = (p.vx * c - p.vz * n) * side;
         m.keeper.save = { x: lx + lat * tt, y: Math.max(0.05, p.y + p.vy * tt - 4.9 * tt * tt), z: 0.4 };
       }
