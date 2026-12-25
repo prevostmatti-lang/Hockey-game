@@ -52,7 +52,7 @@ export function evaluate(scn) {
     let reason;
     if (blocker) [score, reason] = [0, 'blocked'];
     else if (covered) [score, reason] = [25, 'covered'];
-    else [score, reason] = [80 + Math.max(0, Math.min(10, (target.z - me.z) / 2)), 'open'];
+    else [score, reason] = [80 + Math.max(-10, Math.min(10, (target.z - me.z) / 2)), 'open'] /* en avant : mieux ; en arrière : correct */;
     options.push({ key: `pass:${tm.num}`, type: 'pass', num: tm.num, target, score, reason, blocker });
   }
 
@@ -63,6 +63,7 @@ export function evaluate(scn) {
     let score;
     let reason;
     if (blocker) [score, reason] = [5, 'blocked'];
+    else if (me.z >= NET.z) [score, reason] = [0, 'angle']; // derrière le but
     else if (d > 17) [score, reason] = [15, 'far'];
     else if (angle > 50) [score, reason] = [d <= 10 ? 50 : 25, 'angle'];
     else [score, reason] = [d <= 10 ? 85 : 60, 'good'];

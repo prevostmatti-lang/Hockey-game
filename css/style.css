@@ -307,10 +307,12 @@ p {
   font-weight: 800;
   border-radius: 999px;
   padding: 6px 12px;
-  font-size: 15px;
+  font-size: clamp(13px, 3.4vw, 15px);
+  white-space: nowrap;
 }
 .icon-btn {
   pointer-events: auto;
+  flex-shrink: 0;
   border: 0;
   width: 44px;
   height: 44px;
@@ -716,6 +718,11 @@ p {
   inset: 0;
   pointer-events: none;
 }
+@media (max-width: 430px) {
+  #drill-seg {
+    display: none; /* la barre montre déjà le temps : le ✕ reste entier à l'écran */
+  }
+}
 #drill .icon-btn,
 #drill-buttons {
   pointer-events: auto;
@@ -754,11 +761,13 @@ p {
   text-align: center;
 }
 #drill-feedback {
-  position: absolute;
-  left: 50%;
-  top: 46%;
-  transform: translate(-50%, -50%);
-  max-width: calc(100% - 32px);
+  position: absolute; /* en bas, à la place des boutons : l'action reste visible */
+  left: 0;
+  right: 0;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  margin: 0 auto;
+  width: fit-content;
+  max-width: min(620px, calc(100% - 32px));
   text-align: center;
   font-weight: 900;
   font-size: clamp(16px, 3.6vw, 22px);
@@ -803,6 +812,15 @@ p {
 
 /* Téléphone à l'horizontale : bandeaux compacts pour laisser voir le jeu près de l'horizon. */
 @media (max-height: 480px) {
+  #drill-prompt {
+    margin-top: 6px;
+    padding: 5px 14px;
+    font-size: 15px;
+  }
+  #drill-feedback {
+    bottom: 12px;
+    font-size: 15px;
+  }
   .pill {
     font-size: 13px;
     padding: 4px 10px;

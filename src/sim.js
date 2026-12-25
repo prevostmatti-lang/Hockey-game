@@ -290,22 +290,28 @@ function segDist(p, a, b) {
   return { d: Math.hypot(p.x - (a.x + c * dx), p.z - (a.z + c * dz)), t };
 }
 
+/** Départ : on regarde le porteur (défense), le but, ou entre le but et le passeur pour les voir tous les deux. */
+function startYaw(scn) {
+  if (scn.mode === 'defense') return angleTo(scn.me, scn.opponents.find((o) => o.carrier));
+  const net = angleTo(scn.me, NET);
+  return scn.passer ? wrap(net + wrap(angleTo(scn.me, scn.passer) - net) * 0.5) : net;
+}
+
 /**
- * @param scn   situation (voir scenarios.js)
+ * @param scn   situation (voir scenarios.js) ; sans `passer`, le joueur a déjà le palet
  * @param level réglages de la catégorie (voir LEVELS)
  * @param hand  'R' (palette à droite) ou 'L' (palette à gauche)
  */
 export function createSim(scn, level, hand = 'R', rand = Math.random) {
   const defense = scn.mode === 'defense';
   const zoneSpeed = 8 + 0.7 * ((level.shotMax ?? 28) - 8); // vitesse d'un tir appuyé, pour dire si une cible est ouverte
-  const carrierData = defense ? scn.opponents.find((o) => o.carrier) : null;
   const me = {
     id: 'me',
     isMe: true,
     team: true,
     x: scn.me.x,
     z: scn.me.z,
-    yaw: angleTo(scn.me, defense ? carrierData : NET),
+    yaw: startYaw(scn),
     head: 0,
     speed: 0, // vitesse vers l'avant du corps (négative à reculons)
     side: 0, // vitesse de dérapage, vers sa droite
@@ -334,7 +340,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     actors.push(a);
     return a;
   };
-  const passer = defense ? null : mk(scn.passer, { team: true, role: 'passer' });
+  const passer = !scn.passer ? null : mk(scn.passer, { team: true, role: 'passer' });
   for (const t of scn.teammates) {
     const role = t.goalie ? 'goalie' : t.mark != null ? 'mark' : 'support';
     const a = mk(t, { team: true, goalie: !!t.goalie, role, mark: t.mark });
@@ -383,7 +389,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     goalie,
     ourGoalie,
     defense,
-    puck: { x: 0, z: 0, y: 0.02, vx: 0, vz: 0, owner: defense ? carrier : passer, releasedBy: null, releaseT: -9, shot: false, team: !defense },
+    puck: { x: 0, z: 0, y: 0.02, vx: 0, vz: 0, owner: defense ? carrier : passer || me, releasedBy: null, releaseT: -9, shot: false, team: !defense },
     pokeT: 0,
     dutyT: 0,
     dutyOkT: 0,
@@ -392,7 +398,8 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     over: null,
     overT: 0,
     passDone: false,
-    received: false,
+    received: !defense && !passer, // le palet est déjà sur ta crosse…
+    receiveT: passer ? 0 : 0.5 * level.passDelay, // …mais on te laisse le temps de lire le jeu
     releases: [],
     stealT: 0,
     tooHard: false,
@@ -523,6 +530,45 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
       return;
     }
     steerVelocity(a, (dx / d) * v, (dz / d) * v, dt, { vmax: 6 });
+  }
+
+  // ---------- palet libre ----------
+  /** Où sera le palet libre, tous les quarts de seconde. */
+  function puckPath() {
+    const p = s.puck;
+    const v = Math.hypot(p.vx, p.vz);
+    return Array.from({ length: 15 }, (_, i) => {
+      const t = i * 0.25;
+      const d = v < 0.1 ? 0 : Math.min(v * t - 0.35 * t * t, (v * v) / 1.4) / v;
+      return { t, x: clamp(p.x + p.vx * d, -12.3, 12.3), z: clamp(p.z + p.vz * d, -29.3, 29.3) };
+    });
+  }
+  let race = { t: -1 };
+  /**
+   * Un palet libre se dispute : dans chaque équipe, celui qui peut y être le premier y va, là où le palet SERA.
+   * Il part à la rencontre d'une passe ; l'adversaire, lui, ne réagit qu'une fois la passe ratée. Le joueur est prioritaire.
+   * Renvoie l'endroit où ce joueur doit aller, ou null si ce n'est pas à lui.
+   */
+  function chase(a) {
+    if (race.t !== s.t) {
+      race = { t: s.t };
+      const p = s.puck;
+      const since = s.t - p.releaseT;
+      const first = p.releasedBy && p.releasedBy.role === 'passer' && !s.received;
+      if (!p.owner && !p.inNet && !first && !(p.shot && since < 1) && since > 0.2) {
+        const path = puckPath();
+        const reach = (o, v) => {
+          const at = path.find((q) => dist(o, q) <= 0.9 + v * q.t);
+          return { o, at: at || path.at(-1), time: at ? at.t : 9 + dist(o, path.at(-1)) };
+        };
+        const fastest = (list, v) => list.filter((o) => !o.goalie && !(o.stunT > 0) && !(o === p.releasedBy && since < 0.6)).map((o) => reach(o, v)).sort((x, y) => x.time - y.time)[0];
+        const mine = fastest(actors.filter((o) => o.team), MATE_SPEED * PACE);
+        if (mine && (since > 2.5 || mine.time < reach(me, ME_MAX).time - 0.3)) race.mate = mine;
+        if (since > (p.team && !p.postT ? 0.9 : 0.4) || Math.hypot(p.vx, p.vz) < 3) race.opp = fastest(actors.filter((o) => !o.team), level.presser * PACE);
+      }
+    }
+    const r = a.team ? race.mate : race.opp;
+    return r && r.o === a ? r.at : null;
   }
 
   // ---------- hors-jeu ----------
@@ -665,6 +711,12 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
   function mateAI(a, dt) {
     const p = s.puck;
     if (a.goalie) return goalieAI(a, dt);
+    const free = chase(a);
+    if (free) {
+      moveTo(a, free, 6, dt);
+      a.face = angleTo(a, p);
+      return;
+    }
     if (a.role === 'mark') {
       // Défenseur partenaire : reste entre « son » attaquant et notre but.
       const target = actors.find((o) => !o.team && o.num === a.mark);
@@ -728,8 +780,10 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
         return;
       }
       if (a.hasT > 1.1) {
+        // Libre et mieux placé que toi, il porte le palet au lieu de te le rendre.
         const meOpen = !actors.some((o) => !o.team && !o.goalie && dist(o, me) < 2.2);
-        if (meOpen && dist(me, NET) < toNet + 4 && laneClear(blade(a), me, 1.4, true, 13)) {
+        const pressed = actors.some((o) => !o.team && !o.goalie && dist(o, a) < 3.6);
+        if (meOpen && dist(me, NET) < toNet + (pressed ? 4 : -1) && laneClear(blade(a), me, 1.4, true, 13)) {
           const target = lead(blade(a), { ...blade(me), vx: me.vx, vz: me.vz }, 13);
           launch(a, angleTo(blade(a), target), 13, a, false);
           emit('pass', { from: a.num });
@@ -805,13 +859,10 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
       a.freeT = 0;
       a.spot = null;
     }
-    if (!p.owner && Math.hypot(p.vx, p.vz) < 1.5 && dist(a, p) < dist(me, p) && dist(a, p) < 8) moveTo(a, p, MATE_SPEED, dt);
-    else {
-      let target = a.role === 'passer' ? a.start : a.to;
-      // Une fois le palet entré dans la zone, l'ailier qui attendait à la ligne bleue rentre à son tour.
-      if (a.role === 'support' && puckZ() >= BLUE && target.z > 5 && target.z < BLUE) target = { x: target.x, z: target.z + 6 };
-      moveTo(a, target, MATE_SPEED, dt);
-    }
+    let target = a.role === 'passer' ? a.start : a.to;
+    // Une fois le palet entré dans la zone, l'ailier qui attendait à la ligne bleue rentre à son tour.
+    if (a.role === 'support' && puckZ() >= BLUE && target.z > 5 && target.z < BLUE) target = { x: target.x, z: target.z + 6 };
+    moveTo(a, target, MATE_SPEED, dt);
     a.face = angleTo(a, p);
   }
 
@@ -927,17 +978,21 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     if (a.goalie) return goalieAI(a, dt);
     if (a.role === 'attacker') return attackerAI(a, dt);
     if (p.owner === a) return;
+    const free = !(a.beat > 0) && chase(a);
+    if (free) {
+      moveTo(a, free, level.presser + 1, dt);
+      a.face = angleTo(a, p);
+      return;
+    }
     // Le passeur de départ n'est pas attaqué : la situation commence quand le joueur reçoit le palet.
     // Il laisse un petit temps au joueur après la réception (plus long chez les petits).
     const settled = s.received && s.t - s.receiveT >= (level.pressDelay ?? 0);
     const carrier = settled && p.owner && p.owner.team && p.owner.role !== 'passer' ? p.owner : null;
-    const loose = !p.owner && Math.hypot(p.vx, p.vz) < 3;
     let target;
     let speed = 3.4;
     if (a.role === 'presser') {
       speed = level.presser;
       if (carrier && dist(a, carrier) < 16) target = carrier;
-      else if (loose && dist(a, p) < 12) target = p;
       else target = a.to;
       // Il se place juste devant le porteur plutôt que de le traverser.
       if (target === carrier) {
@@ -956,9 +1011,8 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
         target = { x: see.x + ((NET.x - see.x) / d) * 1.3, z: see.z + ((NET.z - see.z) / d) * 1.3 };
       } else target = a.to;
     } else {
-      // Défense de zone : garde sa place, glisse un peu vers le palet et va chercher un palet libre proche.
-      if (loose && dist(a, p) < 4) target = p;
-      else target = { x: a.to.x + (p.x - a.to.x) * 0.25, z: a.to.z };
+      // Défense de zone : garde sa place, glisse un peu vers le palet.
+      target = { x: a.to.x + (p.x - a.to.x) * 0.25, z: a.to.z };
       speed = 3;
     }
     if (a.beat > 0) {
@@ -1051,7 +1105,8 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
       a.face = angleTo(a, OWN_NET);
       return;
     }
-    if (!p.owner && Math.hypot(p.vx, p.vz) < 3 && dist(a, p) < 5) moveTo(a, p, 3.6, dt);
+    const free = chase(a);
+    if (free) moveTo(a, free, level.attack, dt);
     // Après sa passe, il file au but pour être de nouveau disponible (il ne retourne pas à sa place).
     else moveTo(a, a.gone ? { x: clamp(a.x * 0.7, -5, 5), z: -17 } : a.to, level.attack * 0.9, dt);
     a.face = angleTo(a, p);

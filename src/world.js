@@ -1813,7 +1813,7 @@ export function createWorld(canvas) {
   // Vue à la 3e personne (option) : caméra derrière et au-dessus du joueur, qui est visible.
   let third = false;
   let high = false; // « vue de haut » : caméra en hauteur, en plongée sur la glace
-  let plainLens = false; // objectif : false (jeu), 'drill' (exercices) ou true (centré, voir setPlainLens)
+  let plainLens = false; // true : objectif centré (exercices)
   let baseFov3 = 60;
   const chase = { yaw: null, speed: 0, t: performance.now(), bob: 0, near: 0, shot: null, look: new THREE.Vector3(), v: new THREE.Vector3() };
   let meMesh = null;
@@ -1875,6 +1875,8 @@ export function createWorld(canvas) {
     const aspect = w / h;
     const portrait = aspect < 1;
     camera.clearViewOffset();
+    camera.near = 0.12; // plan proche à 12 cm : meilleure précision de profondeur
+    camera.far = 250;
     if (third) {
       // 3e personne : champ classique (95° en paysage, 54° en portrait) ; vue de haut un peu plus large.
       const t3 = (high ? (portrait ? 78 : 100) : portrait ? 54 : 95) * DEG;
@@ -1887,17 +1889,15 @@ export function createWorld(canvas) {
       hfov = 2 * Math.atan(Math.tan(v3 / 2) * aspect);
       return;
     }
-    if (portrait && plainLens !== true) {
+    if (portrait && !plainLens) {
       // 1re personne en PORTRAIT : l'écran est haut et étroit. Tout ce qui compte (joueurs, buts) est
       // autour de l'horizon. Plutôt qu'une vue « fish-eye » très haute où tout est minuscule :
       //   - un champ de 85° en largeur (joueurs ~1,5 fois plus grands qu'avant) ;
       //   - un objectif « décentré » : le regard reste horizontal (pas de déformation), mais
       //     l'horizon est remonté au quart supérieur de l'écran ; le bas montre ta crosse et le palet.
-      // (Exercices courts : la consigne occupe le haut de l'écran → horizon plus bas, champ plus large.)
-      const drill = plainLens === 'drill';
-      const hf = (drill ? 95 : 85) * DEG;
+      const hf = 85 * DEG;
       const th = (2 * Math.tan(hf / 2)) / aspect; // hauteur visible (en tangentes)
-      const top = th * (drill ? 0.4 : 0.27);
+      const top = th * 0.27;
       const half = th - top; // cadre virtuel symétrique autour de l'axe
       const fullH = (h * 2 * half) / th;
       camera.fov = (2 * Math.atan(half)) / DEG;
@@ -1948,11 +1948,14 @@ export function createWorld(canvas) {
       resize();
     },
     /**
-     * Objectif : false = jeu ; 'drill' = exercices courts en vue joueur (horizon sous la consigne) ;
-     * true = objectif centré, sans décentrement (exercices qui cadrent eux-mêmes la caméra).
+     * Objectif : false = jeu ; true = centré, sans décentrement (les exercices cadrent eux-mêmes la caméra).
+     * La caméra des exercices peut être au-dessus du toit : on ne dessine rien plus haut que 5 m, et sans brume.
      */
     setPlainLens(mode) {
-      plainLens = mode === true || mode === 'drill' ? mode : false;
+      plainLens = mode;
+      renderer.clippingPlanes = mode ? [new THREE.Plane(new THREE.Vector3(0, -1, 0), 5)] : [];
+      scene.fog.near = mode ? 200 : 55;
+      scene.fog.far = mode ? 300 : 150;
       resize();
     },
     isThirdPerson: () => third,

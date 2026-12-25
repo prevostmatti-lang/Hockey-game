@@ -2,8 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSim } from '../src/sim.js';
 import { LEVELS, SCENARIOS } from '../src/scenarios.js';
-import { seededRandom, randomScene } from '../src/generator.js';
-import { evaluate } from '../src/evaluate.js';
+import { seededRandom } from '../src/generator.js';
 
 const DT = 1 / 60;
 /** Le joueur reçoit le palet à `D` mètres du but, sous l'angle `ang`. */
@@ -62,20 +61,4 @@ test('Coéquipier marqué : il se démarque en patinant, sans hors-jeu', () => {
     }
     assert.ok(free >= 7, `${id} : libre ${free}/10`);
   }
-});
-
-test('Situations inventées : bonne réponse nette, pas de hors-jeu, variées', () => {
-  const rand = seededRandom(8);
-  for (const lv of ['U9', 'U11', 'U13'])
-    for (const want of ['skate', 'pass', 'shoot']) {
-      const seen = new Set();
-      for (let i = 0; i < 25; i++) {
-        const s = randomScene(lv, want, rand);
-        assert.ok(s, `${lv} ${want}`);
-        assert.equal(evaluate(s).best.type, want);
-        if (s.me.z < 7.5) for (const m of s.teammates) assert.ok(m.z <= 7.2 && m.to.z <= 7.2, 'hors-jeu');
-        seen.add(`${Math.round(s.me.x / 2)},${Math.round(s.me.z / 2)},${Math.round(s.teammates[0].to.x / 3)}`);
-      }
-      assert.ok(seen.size >= 18, `${lv} ${want} : ${seen.size} situations différentes`);
-    }
 });

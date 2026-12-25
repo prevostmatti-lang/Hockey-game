@@ -12,6 +12,7 @@ import { sfx, speak, unlockAudio, toggleMute, isMuted, setAmbience } from './aud
 import { BLOCKS, calendar, weekOf, blockOf, isHoliday, sessionPlan, scaledLevel, PROGRAM_WEEKS, trainReminder } from './program.js';
 import { createDrill, closeDrillUI } from './drills.js';
 import { makeVariant } from './generator.js';
+import { PLAYS } from './plays.js';
 
 const $ = (s) => document.querySelector(s);
 const canvas = $('#scene');
@@ -251,7 +252,16 @@ function updateWarmup(dt) {
 }
 
 // ---------- déroulement ----------
-const scenariosFor = (mode, levelId) => (mode === 'defense' ? DEFENSE_SCENARIOS : SCENARIOS).filter((s) => s.level === levelId);
+const pickR = (arr) => arr[Math.floor(Math.random() * arr.length)];
+/** Schémas jouables en direct : de la zone neutre au but adverse (une sortie de zone serait trop longue à jouer jusqu'au but). */
+const livePlays = (levelId) => PLAYS.filter((s) => s.level === levelId && s.theme !== 'Zone neutre' && s.me.z > -8 && s.me.z < 26);
+/** Attaque : une situation de base sur deux, un schéma de jeu sur deux où tu as déjà le palet. */
+function scenariosFor(mode, levelId) {
+  const base = (mode === 'defense' ? DEFENSE_SCENARIOS : SCENARIOS).filter((s) => s.level === levelId);
+  if (mode === 'defense') return base;
+  const plays = livePlays(levelId).sort(() => Math.random() - 0.5);
+  return base.flatMap((s, i) => (i < 2 ? [s, makeVariant(plays[i])] : [s]));
+}
 const bestKey = (mode, levelId) => (mode === 'defense' ? `D-${levelId}` : levelId);
 
 function startLevel(levelId, mode = G.mode) {
@@ -287,7 +297,6 @@ function startSerie(cat) {
   showIntro();
 }
 
-const pickR = (arr) => arr[Math.floor(Math.random() * arr.length)];
 /** Un tir au but : tu reçois une passe dans la zone et tu vas tirer ; en U11/U13 un défenseur te poursuit. */
 function shotScenario(i, cat) {
   const side = Math.random() < 0.5 ? -1 : 1;
@@ -300,8 +309,8 @@ function shotScenario(i, cat) {
     level: cat,
     title: `Tir n°${i + 1} / 5`,
     me,
-    // Le passeur est déjà dans la zone : pas de hors-jeu.
-    passer: { num: pickR([4, 7, 8, 14]), x: -side * (3 + Math.random() * 4), z: 8.2 + Math.random() * 1.5 },
+    // Le passeur est devant toi, de l'autre côté : tu le vois, et tu vois le but.
+    passer: { num: pickR([4, 7, 8, 14]), x: me.x - side * (5 + Math.random() * 2), z: me.z + 5 + Math.random() * 2 },
     teammates: [],
     opponents,
     lesson: 'Regarde le gardien avant de tirer : vise l’espace qu’il laisse libre.',
@@ -437,7 +446,9 @@ function showIntro() {
     $('#intro-goal').textContent = '🛡️ Objectif : récupérer le palet sans encaisser de but.';
   } else {
     const gg = scn.giveGoTip ? `<br /><span class="hint">🔁 ${scn.giveGoTip}</span>` : '';
-    $('#intro-text').innerHTML = `Le n°${scn.passer.num} va te passer le palet.<br /><b>Avant qu’il arrive, tourne-toi pour repérer où sont tes coéquipiers 👀</b>${gg}`;
+    $('#intro-text').innerHTML = scn.passer
+      ? `Le n°${scn.passer.num}, devant toi, va te passer le palet.<br /><b>Avant qu’il arrive, repère où sont tes coéquipiers 👀</b>${gg}`
+      : `<b>${scn.theme}</b> : tu as déjà le palet.<br />Regarde qui est libre, puis passe, avance ou tire 👀`;
     $('#intro-goal').textContent = '🎯 Objectif : marquer un but avec ton équipe.';
   }
   showScreen('#intro');
@@ -466,7 +477,7 @@ function beginPlay() {
     speak('Défends ton but ! Repère tous les attaquants.');
   } else {
     setBanner('👀 Regarde autour de toi !', 'scan');
-    speak('Regarde autour de toi avant de recevoir le palet !');
+    speak(G.queue[G.index].passer ? 'Regarde autour de toi avant de recevoir le palet !' : 'Tu as le palet : regarde autour de toi !');
   }
 }
 
@@ -1501,7 +1512,7 @@ function showProgram() {
 /** File de situations (variantes) pour la partie « jeu » d'une séance. */
 function liveQueue(mode, n) {
   const cat = loadProgram().cat;
-  const att = SCENARIOS.filter((x) => x.level === cat);
+  const att = [...SCENARIOS.filter((x) => x.level === cat), ...livePlays(cat)];
   const def = DEFENSE_SCENARIOS.filter((x) => x.level === cat);
   const out = [];
   for (let i = 0; i < n; i++) {
@@ -1561,8 +1572,7 @@ function launchDrill(seg, base, label) {
   const pool = SCENARIOS.filter((x) => x.level === base.id);
   world.showMe(false);
   world.setThirdPerson(false);
-  // « Lis le jeu » cadre lui-même sa caméra (vue d'en haut) ; les autres exercices sont en vue joueur.
-  world.setPlainLens(seg.drill !== 'arret' ? true : 'drill');
+  world.setPlainLens(true); // les exercices cadrent eux-mêmes toute l'action, vue d'en haut
   const defPool = DEFENSE_SCENARIOS.filter((x) => x.level === base.id);
   G.drill = createDrill(seg.drill, { world, canvas, seg, rand: Math.random, sfx, speak, pool, defPool, hand: G.hand });
   G.drill.kind = seg.drill;

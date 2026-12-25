@@ -6,7 +6,8 @@
 //
 // Chaque joueur a une position de départ (x, z) et, en option, une position
 // d'arrivée `to` : il s'y déplace pendant que l'enfant regarde autour de lui.
-// Toutes les situations commencent par une passe du `passer` vers le joueur.
+// Toutes ces situations commencent par une passe du `passer` vers le joueur. Il est toujours DEVANT (à moins de 70° de
+// la direction du but) : recevoir un palet qui arrive dans le dos est trop dur, on ne voit ni le palet ni le jeu.
 // `expect` est la meilleure option une fois les joueurs arrivés à leur place.
 //
 // `expect` indique la meilleure option attendue : les tests vérifient que le
@@ -54,7 +55,7 @@ export const SCENARIOS = [
     level: 'U9',
     title: 'Le copain tout seul',
     me: { x: -4, z: 2 },
-    passer: { num: 4, x: -3, z: -8 },
+    passer: { num: 4, x: -1, z: 7.2 },
     teammates: [{ num: 9, x: 6, z: 7 }], // à la ligne bleue : pas dans la zone avant le palet (hors-jeu)
     opponents: [{ x: -4, z: 9 }, { x: -8, z: 6, to: { x: -5, z: 4 }, presser: true }, GOALIE],
     expect: 'pass:9',
@@ -65,7 +66,7 @@ export const SCENARIOS = [
     level: 'U9',
     title: 'La glace est libre',
     me: { x: 2, z: 4 },
-    passer: { num: 6, x: -2, z: -6 },
+    passer: { num: 6, x: 5.5, z: 7.2 },
     teammates: [{ num: 12, x: -8, z: 6 }],
     opponents: [
       { x: -7.5, z: 7.2, cover: 12 },
@@ -96,9 +97,9 @@ export const SCENARIOS = [
     level: 'U11',
     title: '2 contre 1 : le défenseur vient sur toi',
     me: { x: -3, z: 10 },
-    passer: { num: 5, x: -7, z: 8.5 }, // défenseur à la pointe : le palet est déjà dans la zone
-    teammates: [{ num: 19, x: 4, z: 16, to: { x: 3, z: 19 } }],
-    opponents: [{ x: -1, z: 14, to: { x: -4.5, z: 11.5 }, presser: true }, GOALIE],
+    passer: { num: 5, x: -7.5, z: 15 },
+    teammates: [{ num: 19, x: 4, z: 15, to: { x: 4.5, z: 18 } }],
+    opponents: [{ x: -1, z: 14, to: { x: -3.6, z: 12.6 }, presser: true }, GOALIE],
     expect: 'pass:19',
     lesson: 'En 2 contre 1, si le défenseur vient sur toi, ton coéquipier est libre : passe-lui le palet.',
   },
@@ -107,7 +108,7 @@ export const SCENARIOS = [
     level: 'U11',
     title: '2 contre 1 : le défenseur coupe la passe',
     me: { x: -3, z: 10 },
-    passer: { num: 5, x: -7, z: 8.5 },
+    passer: { num: 5, x: -7.5, z: 15 },
     teammates: [{ num: 19, x: 4, z: 16, to: { x: 4, z: 19 } }],
     opponents: [{ x: 1, z: 16, to: { x: 1.5, z: 14 } }, GOALIE],
     expect: 'shoot',
@@ -117,12 +118,12 @@ export const SCENARIOS = [
     id: 'u11-3',
     level: 'U11',
     title: 'Le soutien derrière toi',
-    me: { x: 5, z: 6 },
-    passer: { num: 3, x: -5, z: -2 },
-    teammates: [{ num: 11, x: -7, z: 7 }, { num: 4, x: -2, z: 2 }],
+    me: { x: 5, z: 3 },
+    passer: { num: 3, x: 10, z: 7.2 },
+    teammates: [{ num: 11, x: -7, z: 4 }, { num: 4, x: -2, z: -1 }],
     opponents: [
-      { x: 5, z: 11, to: { x: 5, z: 8.5 }, presser: true },
-      { x: -1, z: 9, to: { x: -1, z: 6.8 } },
+      { x: 5, z: 8, to: { x: 5, z: 5.5 }, presser: true },
+      { x: -1, z: 6, to: { x: -1, z: 3.8 } },
       GOALIE,
     ],
     expect: 'pass:4',
@@ -135,7 +136,7 @@ export const SCENARIOS = [
     level: 'U13',
     title: "Le joueur dans l'enclave",
     me: { x: 9, z: 20 },
-    passer: { num: 2, x: 8, z: 8 },
+    passer: { num: 2, x: 7, z: 27.5 },
     teammates: [{ num: 91, x: 0, z: 19 }, { num: 22, x: -8, z: 22 }],
     opponents: [
       { x: 9, z: 14, to: { x: 9, z: 17.5 }, presser: true },
@@ -153,7 +154,7 @@ export const SCENARIOS = [
     level: 'U13',
     title: 'Contre-attaque à 3 contre 2',
     me: { x: 0, z: 4 },
-    passer: { num: 6, x: 2, z: -8 },
+    passer: { num: 6, x: -3.5, z: 7.2 },
     teammates: [
       { num: 10, x: -8, z: 3, to: { x: -8, z: 7.2 } },
       { num: 27, x: 8, z: 3, to: { x: 8, z: 7.2 } },

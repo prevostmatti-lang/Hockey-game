@@ -14,6 +14,7 @@ function run(sim, seconds, input = {}) {
 function waitPuck(sim, max = 6) {
   for (let i = 0; i < max / DT && sim.state.puck.owner !== sim.state.me && !sim.state.over; i++) sim.step(DT, {});
   assert.equal(sim.state.puck.owner, sim.state.me, 'le joueur doit recevoir la passe');
+  sim.state.me.yaw = angleTo(sim.state.me, { x: 0, z: 26 }); // il se tourne vers le but
 }
 function runUntilOver(sim, max = 8) {
   for (let i = 0; i < max / DT && !sim.state.over; i++) sim.step(DT, {});
