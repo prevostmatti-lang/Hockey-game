@@ -941,11 +941,22 @@ function gesture(P, m, dt) {
   spring(P, 'side', sideLean, 12, dt);
   spring(P, 'knees', knees, 12, dt);
 }
-function applyStick(pivot, P) {
+/** `lean` : le corps penche dans un virage, mais le talon de la crosse reste sur la glace, avec le palet. */
+function applyStick(pivot, P, lean = null) {
   pivot.position.set(STICK_HANDS.x + P.dx, STICK_HANDS.y, STICK_HANDS.z + P.dz);
   // lever : on tourne autour de l'axe horizontal perpendiculaire au manche
   LIFT_Q.setFromAxisAngle(LIFT_AXIS, -P.lift);
   pivot.quaternion.setFromAxisAngle(UP, P.swing).multiply(LIFT_Q);
+  if (!lean) return;
+  const shaft = V1.subVectors(STICK_HANDS, STICK_HEEL).applyQuaternion(pivot.quaternion);
+  const heel = V2.subVectors(pivot.position, shaft);
+  const long = shaft.length();
+  const hand = V3.copy(pivot.position).applyQuaternion(lean).sub(heel).normalize();
+  pivot.quaternion.premultiply(LIFT_Q.setFromUnitVectors(shaft.normalize(), hand));
+  pivot.position.copy(heel).addScaledVector(hand, long);
+  LIFT_Q.copy(lean).invert(); // la crosse est rangée dans le corps, qui penche
+  pivot.position.applyQuaternion(LIFT_Q);
+  pivot.quaternion.premultiply(LIFT_Q);
 }
 const UP = new THREE.Vector3(0, 1, 0);
 const DOWN = new THREE.Vector3(0, -1, 0);
@@ -1006,7 +1017,7 @@ function poseUpper(an) {
     an.pelvis.position.copy(an.upper.position);
     an.pelvis.rotation.set((an.tilt + P.bend) * 0.4, P.twist * 0.3, 0);
   }
-  applyStick(an.stick, P);
+  applyStick(an.stick, P, an.body?.quaternion);
   for (const arm of an.arms) {
     if (an.shoulder) SH.set(an.shoulder.x * arm.sx, an.shoulder.y, an.shoulder.z);
     else SH.set(0.265 * arm.sx, 0.485, 0);

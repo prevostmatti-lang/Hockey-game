@@ -1147,20 +1147,24 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
   function bounceOff(k) {
     const p = s.puck;
     if (!body || p.shot || p.inNet || dist(k, p) > 1.4) return;
-    const gap = (x, z) => body(k, x, p.y, z)?.d ?? 9;
+    const gap = (x, z, y = p.y) => body(k, x, y, z)?.d ?? 9;
     const d = gap(p.x, p.z);
     if (d >= PUCK_HIT) return;
     let nx = gap(p.x + 0.02, p.z) - gap(p.x - 0.02, p.z);
     let nz = gap(p.x, p.z + 0.02) - gap(p.x, p.z - 0.02);
-    if (Math.hypot(nx, nz) < 1e-4) [nx, nz] = [p.x - k.x, p.z - k.z]; // une jambière est venue dessus : il est repoussé vers l'extérieur
-    const l = Math.hypot(nx, nz) || 1;
+    let ny = Math.max(0, gap(p.x, p.z, p.y + 0.02) - gap(p.x, p.z, p.y - 0.02)); // il retombe sur une jambière : il rebondit dessus
+    if (Math.hypot(nx, ny, nz) < 1e-4) [nx, ny, nz] = [p.x - k.x, 0, p.z - k.z]; // une jambière est venue dessus : il est repoussé vers l'extérieur
+    const l = Math.hypot(nx, ny, nz) || 1;
     nx /= l;
+    ny /= l;
     nz /= l;
     p.x += nx * (PUCK_HIT - d);
+    p.y += ny * (PUCK_HIT - d);
     p.z += nz * (PUCK_HIT - d);
-    const vn = p.vx * nx + p.vz * nz;
+    const vn = p.vx * nx + p.vy * ny + p.vz * nz;
     if (vn < 0) {
       p.vx -= 1.3 * vn * nx;
+      p.vy -= 1.3 * vn * ny;
       p.vz -= 1.3 * vn * nz;
     }
   }

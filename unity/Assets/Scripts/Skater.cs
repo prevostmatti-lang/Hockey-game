@@ -161,7 +161,11 @@ public class Skater : Rig
         var turnQ = Quaternion.Euler(0, swing * Mathf.Rad2Deg, 0);
         var flat = new Vector3(U.x, 0, U.z);
         stick.localRotation = turnQ * Quaternion.AngleAxis(-lift * Mathf.Rad2Deg, Vector3.Cross(Vector3.up, flat));
-        stick.localPosition = TopHand + Vector3.down * 0.02f;
+        // le corps penche dans un virage, mais le talon de la crosse reste sur la glace, avec le palet
+        Quaternion tip = body.localRotation, flatBack = Quaternion.Inverse(tip);
+        Vector3 hold = TopHand + Vector3.down * 0.02f, shaft = stick.localRotation * (TopHand - Heel), heel = hold - shaft, up_ = (tip * hold - heel).normalized;
+        stick.localRotation = flatBack * Quaternion.FromToRotation(shaft, up_) * stick.localRotation;
+        stick.localPosition = flatBack * (heel + up_ * shaft.magnitude);
         Vector3 axis = stick.localRotation * (Heel - TopHand).normalized, top = stick.localPosition;
         // main du haut : paume vers le bas sur le bout de la crosse ; main du bas : elle pousse le manche
         Reach(armL, top, new Vector3(-0.75f, -0.2f, -0.7f));

@@ -580,7 +580,7 @@ public class Game : MonoBehaviour
     void Ricochet(float d)
     {
         float Gap(Vector3 step) => keeper.Near(puck.pos + step, out _);
-        Vector3 x = Vector3.right * 0.02f, z = Vector3.forward * 0.02f, n = new(Gap(x) - Gap(-x), 0, Gap(z) - Gap(-z));
+        Vector3 x = Vector3.right * 0.02f, y = Vector3.up * 0.02f, z = Vector3.forward * 0.02f, n = new(Gap(x) - Gap(-x), Mathf.Max(0, Gap(y) - Gap(-y)), Gap(z) - Gap(-z)); // il peut retomber sur une jambière
         if (n.sqrMagnitude < 1e-8f) n = new Vector3(puck.pos.x - keep.x, 0, puck.pos.z - keep.z); // une jambière est venue dessus : il est repoussé vers l'extérieur
         n = n.normalized;
         puck.pos += n * (Contact - d);

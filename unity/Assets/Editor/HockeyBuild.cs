@@ -329,14 +329,19 @@ public static class HockeyBuild
                     Run(5, Vector2.zero, 1 / 200f);
                     var free = System.Array.FindAll(new[] { 0, 1, 2, 3, 4 }, h => g.Openness(h) > 0);
                     if (g.state != Game.State.Aim || free.Length == 0) { closed++; continue; }
-                    g.Shoot(free[n / 5 % free.Length]);
+                    System.Array.Sort(free, (p, q) => g.Openness(q).CompareTo(g.Openness(p)));
+                    g.Shoot(free[0]); // le trou le mieux ouvert
                     var disc = GameObject.Find("Palet").transform;
                     var was = disc.position;
                     bool crossed = false;
                     for (int i = 0; i < 400 && g.state is Game.State.Shot or Game.State.Result && i < 260; i++)
                     {
                         g.Tick(1 / 120f, 1 / 120f, Vector2.zero);
-                        if (!g.Caught && (disc.position - g.keeper.root.position).magnitude < 1.6f && !crossed) crossed = Crosses(was, disc.position);
+                        if (!g.Caught && (disc.position - g.keeper.root.position).magnitude < 1.6f && !crossed && Crosses(was, disc.position))
+                        {
+                            crossed = true;
+                            Debug.Log($"HOCKEY: traversé {Game.Levels[lv].name} tir {n} {g.state} de {g.keeper.root.InverseTransformPoint(was)} à {g.keeper.root.InverseTransformPoint(disc.position)}, but {g.goals}");
+                        }
                         was = disc.position;
                     }
                     shots++;
