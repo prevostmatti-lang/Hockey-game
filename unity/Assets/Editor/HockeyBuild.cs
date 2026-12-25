@@ -370,7 +370,7 @@ public static class HockeyBuild
                     var body = GameObject.Find("Joueur").transform;
                     var disc = GameObject.Find("Palet").transform;
                     var seen = new System.Collections.Generic.Queue<Vector2>();
-                    bool was = false, got = false;
+                    bool was = false, got = false, back = false;
                     float t = 0, since = 0;
                     for (int i = 0; i < 1500 && g.state != Game.State.Result; i++)
                     {
@@ -384,7 +384,7 @@ public static class HockeyBuild
                         var way = Quaternion.Inverse(Quaternion.Euler(0, g.cam.transform.eulerAngles.y, 0)) * (disc.position - body.position);
                         seen.Enqueue(new Vector2(way.x, way.z).normalized);
                         var thumb = seen.Count > 18 ? seen.Dequeue() : Vector2.zero;
-                        if (g.state != Game.State.Loose) thumb = g.state == Game.State.Skate ? new Vector2(0, 0.5f) : Vector2.zero;
+                        if (g.state != Game.State.Loose) { back = g.state == Game.State.Skate && body.position.z > Rink.GoalZ - (back ? 5 : 1); thumb = g.state != Game.State.Skate ? Vector2.zero : back ? new Vector2(0, -1) : new Vector2(0, 0.5f); }
                         var before = g.state;
                         g.Tick(1 / 60f, 1 / 60f, thumb);
                         if (g.state == Game.State.Shot) since = 0;

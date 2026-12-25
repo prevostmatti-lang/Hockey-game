@@ -468,15 +468,17 @@ public class Game : MonoBehaviour
             Own();
             safe = 2.5f;
             sfx?.Tap();
+            if (pos.z > Rink.GoalZ - 1) hud?.Say("Pouce vers le bas : reviens devant la cage", false);
             Go(State.Skate);
             return;
         }
         // il ne couvre qu'un palet qui traîne devant lui, si le joueur n'arrive pas
         still = Flat(puck.pos, keep) < 1.3f && puck.vel.magnitude < 2 && Flat(puck.pos, pos) > 2.5f ? still + dt : 0;
-        if (still < 0.8f && stateT < 15) return;
+        bool gone = puck.pos.z < 6; // il a quitté la zone d'attaque : l'essai est fini
+        if (still < 0.8f && stateT < 15 && !gone) return;
         under = still >= 0.8f;
         shotHole = -1;
-        why = under ? "Le gardien couvre le palet !" : "Trop long : l'arbitre a sifflé";
+        why = under ? "Le gardien couvre le palet !" : gone ? "Le palet est sorti de la zone" : "Trop long : l'arbitre a sifflé";
         Finish(false);
     }
 
@@ -567,6 +569,21 @@ public class Game : MonoBehaviour
         View(real);
     }
 
+    /// Où aller pour rejoindre `to` : tout droit, ou d'abord vers un coin si la cage et le gardien sont sur le chemin.
+    Vector3 Around(Vector3 to)
+    {
+        bool cut = false;
+        for (int i = 0; i <= 20; i++)
+        {
+            var q = Vector3.Lerp(pos, to, i / 20f);
+            cut |= Mathf.Abs(q.x) < 1.6f && q.z > 24.9f && q.z < 27.8f && Flat(q, to) > 1.1f; // un palet contre la cage s'attrape sans la contourner
+        }
+        if (!cut) return to;
+        float side = Mathf.Abs(pos.x) > 0.3f ? pos.x : to.x, front = 24.5f, behind = 28.2f;
+        bool up = to.z > pos.z, clear = Mathf.Abs(pos.x) > 1.9f; // déjà sur le côté : il longe la cage
+        return new Vector3(side < 0 ? -2.2f : 2.2f, 0, up == clear ? behind : front);
+    }
+
     void Skate(float dt, Vector2 move)
     {
         float v = vel.magnitude, vmax = 6.2f, want;
@@ -578,19 +595,24 @@ public class Game : MonoBehaviour
             float to = Mathf.Atan2(move.x, Mathf.Max(move.y, -0.2f) + 0.35f); // par rapport à la caméra
             float heading = camYaw + Mathf.Clamp(to, -1.5f, 1.5f);
             float delta = Mathf.DeltaAngle(yaw * Mathf.Rad2Deg, heading * Mathf.Rad2Deg) * Mathf.Deg2Rad;
-            bool wide = false;
+            bool wide = false, back = move.y < -0.35f;
+            float Turn(float a, float b) => Mathf.DeltaAngle(a * Mathf.Rad2Deg, b * Mathf.Rad2Deg) * Mathf.Deg2Rad;
             if (state == State.Loose)
             {
                 // palet libre, pouce de son côté (même vers le bas) : il s'aligne dessus, et freine s'il va trop vite pour tourner
                 var way = puck.pos + puck.vel * 0.3f - pos;
                 float dir = Mathf.Atan2(way.x, way.z), thumb = Mathf.Atan2(move.x, move.y);
-                float Turn(float a, float b) => Mathf.DeltaAngle(a * Mathf.Rad2Deg, b * Mathf.Rad2Deg) * Mathf.Deg2Rad;
                 if (!seek || Mathf.Abs(Turn(seekThumb, thumb)) > 0.7f) { seek = Mathf.Abs(Turn(camYaw + thumb, dir)) < 1.2f; seekThumb = thumb; } // la caméra tourne : le choix tient tant que le pouce ne change pas
-                if (seek) delta = Turn(yaw, dir);
+                if (seek) { way = Around(pos + way) - pos; delta = Turn(yaw, Mathf.Atan2(way.x, way.z)); }
                 wide = v > 0.3f && Flat(way, Vector3.zero) < 2.4f * v * Mathf.Sin(Mathf.Min(Mathf.PI / 2, Mathf.Abs(delta))) / sharp;
             }
-            else seek = false;
-            stop |= seek ? wide : move.y < -0.35f;
+            else if (seek = state == State.Skate && back && pos.z > Rink.GoalZ - (seek ? 6 : 1))
+            {
+                // palet repris derrière la cage, pouce vers le bas : il la contourne et revient devant
+                var way = Around(new Vector3(pos.x, 0, Rink.GoalZ - 8)) - pos;
+                delta = Turn(yaw, Mathf.Atan2(way.x, way.z));
+            }
+            stop |= seek ? wide : back;
             float rate = Mathf.Clamp(delta * (soft ? 3 : 4), -sharp, sharp); // des carres, pas un pivot sur place
             yaw += rate * dt;
             me.turn = Mathf.Clamp(rate * v / 9, -1, 1);
