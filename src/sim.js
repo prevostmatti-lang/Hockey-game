@@ -494,6 +494,8 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     p.vx = 0;
     p.vz = 0;
     p.shot = false;
+    if (s.rebound) s.reboundT = s.t; // celui qui prend le rebond a le temps de le jouer
+    s.rebound = null;
     a.hasT = 0;
     if (a.isMe) {
       if (!s.received) s.receiveT = s.t;
@@ -1212,15 +1214,15 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     }
   }
 
-  /** Le gardien touche le palet : il le garde, ou il y a rebond. Renvoie true si l'action est finie. */
+  /** Le gardien touche le palet : il le tient (action finie, renvoie true), ou il y a rebond et le palet est vraiment jouable. */
   function goalieSave(net, { x, y, z, part }) {
     const p = s.puck;
     const k = net.keeper;
     const speed = Math.hypot(p.vx, p.vz);
     p.x = x;
     p.z = z;
-    const hard = clamp((speed - 9) / 14, 0, 1); // un tir mou est toujours maîtrisé
-    if ((part === 'pad' || part === 'blocker') && rand() < 0.55 * hard) {
+    const hard = clamp((speed - 7) / 8, 0, 1); // un tir mou est toujours maîtrisé
+    if ((part === 'pad' || part === 'blocker') && rand() < 0.8 * hard) {
       const out = Math.sign(x - k.x || rand() - 0.5);
       p.vx = p.vx * 0.2 + out * (1.5 + 0.12 * speed) * (0.7 + 0.6 * rand());
       p.vz = -net.sign * speed * (0.12 + 0.12 * rand());
@@ -1229,21 +1231,13 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
       p.team = k.team;
       p.releasedBy = k;
       p.releaseT = s.t;
-      s.rebound = { t: s.t, net };
+      s.rebound = { net, still: 0 };
+      s.reboundT = s.t;
       emit('rebound', { part });
       return false;
     }
-    if (part === 'glove') {
-      gain(k);
-      p.y = y;
-    } else {
-      // Bouclier, jambières, corps : amorti, le palet tombe mort devant lui.
-      p.shot = false;
-      p.releasedBy = k;
-      p.vx *= 0.06;
-      p.vy = 0;
-      p.vz = -net.sign * (0.3 + 0.3 * rand());
-    }
+    gain(k); // jamais de palet libre à l'écran quand l'action est finie
+    p.y = y;
     end(net.save, { part });
     return true;
   }
@@ -1334,6 +1328,13 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
       const amp = o.goalie ? 0 : (0.05 + 0.1 * Math.min(1, v / 2) - 0.05 * clamp((v - 3) / 2, 0, 1)) * (1 - load);
       const lat = amp * Math.sin(p.dribT) + load * 0.22 * sd;
       const lon = 0.35 * amp * Math.cos(2 * p.dribT) - load * 0.42;
+      if (o.goalie && s.over && s.over.part !== 'glove') {
+        // Seule la mitaine garde le palet à la vue de tous : sinon il tombe et le gardien se couche dessus.
+        const k = Math.exp(-dt * 9);
+        p.y = Math.max(0.02, p.y - 2.5 * dt);
+        p.off.x *= k;
+        p.off.z *= k;
+      }
       p.x = b.x + p.off.x + r.x * lat + f.x * lon;
       const z0 = p.z;
       p.z = b.z + p.off.z + r.z * lat + f.z * lon;
@@ -1379,14 +1380,15 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     );
     if (s.over || p.owner) return;
 
-    // Rebond : le gardien couvre un palet qui traîne devant lui ; si personne n'y va, l'action s'arrête.
+    // Rebond : le gardien couvre un palet qui traîne devant lui, si aucun attaquant n'arrive.
     if (s.rebound) {
-      const { net, t } = s.rebound;
+      const { net } = s.rebound;
       const k = net.keeper;
       const near = dist(k, p) < 1.3 && Math.hypot(p.vx, p.vz) < 2;
-      const rival = [me, ...actors].some((a) => !a.goalie && a.team !== k.team && dist(a, p) < 1.2);
-      if ((near && !rival && s.t - t > 0.3) || s.t - t > 3) {
-        if (near) gain(k);
+      const rival = [me, ...actors].some((a) => !a.goalie && a.team !== k.team && dist(a, p) < 2.5);
+      s.rebound.still = near && !rival ? s.rebound.still + dt : 0;
+      if (s.rebound.still > 0.8) {
+        gain(k);
         end(net.save, { part: 'cover' });
         return;
       }
@@ -1438,12 +1440,13 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
         }
       } else {
         // Juste après la passe, le palet est encore sur la palette : pas d'interception immédiate.
-        if (since < 0.12) continue;
+        if (since < (s.rebound ? 1.1 : 0.12)) continue; // un rebond surprend la défense : le joueur qui suit son tir a sa chance
         const r = sp2 > 20 ? 0.6 : 0.95;
         if (dist(b, p) < r - 0.13 || dist(a, p) < r) {
-          const type = s.rebound ? 'save' : !p.team ? 'lost' : p.shot ? 'blocked' : sp2 > 0.5 ? 'intercept' : 'lost';
+          const how = s.rebound ? 'rebound' : undefined;
+          const type = !p.team ? 'lost' : p.shot ? 'blocked' : sp2 > 0.5 ? 'intercept' : 'lost';
           gain(a);
-          end(type);
+          end(type, { how });
           return;
         }
       }
@@ -1645,7 +1648,8 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
       }
     } else s.stealT = Math.max(0, s.stealT - dt);
     // Palet promené sous le nez du gardien : il le harponne (sauf s'il vient de mordre à une feinte).
-    if (!s.over && goalie && !(goalie.beat > 0) && dist(p, goalie) < 0.95 && p.z < GOAL_Z) {
+    // Après un rebond, il doit d'abord se relever.
+    if (!s.over && goalie && !(goalie.beat > 0) && s.t - (s.reboundT ?? -9) > 1.5 && dist(p, goalie) < 0.95 && p.z < GOAL_Z) {
       s.harpoon = (s.harpoon || 0) + dt;
       if (s.harpoon >= level.steal * 0.5) {
         gain(goalie);
@@ -1717,7 +1721,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
         }
       }
     }
-    if (!s.over && s.t >= level.time) end('time');
+    if (!s.over && s.t >= Math.max(level.time, (s.reboundT ?? -9) + 4)) end('time'); // un rebond à la dernière seconde se joue
     s.trailT += dt;
     if (s.trailT >= 0.1) {
       s.trailT = 0;

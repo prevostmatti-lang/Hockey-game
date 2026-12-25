@@ -332,3 +332,53 @@ test('Portrait : virages bien plus doux qu’en paysage, même pouce à fond', (
   assert.ok(run(true) < run(false) * 0.65, `${run(true).toFixed(2)} contre ${run(false).toFixed(2)} rad`);
   assert.ok(run(true) > 0.6, 'il tourne quand même franchement');
 });
+
+/** Un tir repoussé par le gardien, face à la cage : rend la simulation à l'instant du rebond. */
+function reboundSim(from = 1) {
+  for (let seed = from; seed < from + 200; seed++) {
+    const sim = createSim({ mode: 'attack', me: { x: 1, z: 20 }, teammates: [], opponents: [{ goalie: true, x: 0, z: 25.2 }] }, U9, 'R', seededRandom(seed));
+    Object.assign(sim.state, { received: true });
+    sim.state.puck.owner = sim.state.me;
+    for (let i = 0; i < 5; i++) sim.step(DT); // le gardien prend sa position
+    const red = sim.zones().find((z) => !z.open);
+    if (!red) continue;
+    sim.release(0, 0.9, { zone: red.id });
+    for (let i = 0; i < 120 && !sim.state.over && !sim.state.rebound; i++) sim.step(DT);
+    // jamais de palet libre à l'écran quand l'action est finie par un arrêt
+    if (sim.state.over?.type === 'save') assert.ok(sim.state.puck.owner?.goalie, `arrêt « ${sim.state.over.part} » : le gardien tient le palet`);
+    if (sim.state.rebound) return sim;
+  }
+  assert.fail('aucun rebond');
+}
+
+test('Rebond : le palet reste jouable, même loin et longtemps après', () => {
+  for (const seed of [1, 40, 80]) {
+    const sim = reboundSim(seed);
+    const s = sim.state;
+    Object.assign(s.puck, { x: 4, z: 20, vx: 0, vz: 0 }); // loin du gardien, personne n'y va
+    for (let i = 0; i < 300; i++) sim.step(DT);
+    assert.equal(s.over, null, 'le jeu ne s’arrête pas tout seul');
+    // le joueur le reprend, le garde, puis tire à côté du gardien : le vieux rebond est oublié
+    Object.assign(s.me, { x: 4, z: 19, yaw: 0, speed: 0 });
+    for (let i = 0; i < 90; i++) sim.step(DT);
+    assert.equal(s.puck.owner, s.me);
+    sim.release(Math.PI, 0.5);
+    for (let i = 0; i < 30; i++) sim.step(DT);
+    assert.equal(s.over, null, 'le jeu continue après avoir rejoué le palet');
+  }
+});
+
+test('Rebond : le gardien ne couvre le palet que si aucun attaquant n’arrive', () => {
+  const run = (meX) => {
+    const sim = reboundSim();
+    const s = sim.state;
+    for (let i = 0; i < 90 && !s.over && s.puck.owner !== s.me; i++) {
+      if (i < 40) Object.assign(s.puck, { x: 0, z: 24.2, y: 0.02, vx: 0, vz: 0 });
+      Object.assign(s.me, { x: meX, z: 22.3 });
+      sim.step(DT);
+    }
+    return s.over?.part;
+  };
+  assert.equal(run(10), 'cover');
+  assert.notEqual(run(0), 'cover');
+});

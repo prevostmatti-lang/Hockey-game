@@ -974,7 +974,7 @@ function onOver(over) {
     flash('💪 Récupéré !');
     sfx.good();
   } else {
-    setBanner(OUTCOMES[over.type] || 'Fin', 'info');
+    setBanner(over.how === 'rebound' ? '🛡️ Rebond dégagé !' : over.part === 'cover' ? '🧤 Le gardien couvre le palet !' : OUTCOMES[over.type] || 'Fin', 'info');
     if (over.type === 'save') sfx.ooh();
     if (over.type === 'penalty') sfx.whistle();
     sfx.bad();
@@ -992,6 +992,7 @@ function outcomeText(st) {
       if (o.scorer && o.scorer.num === st.lastPassFromMe) return [`🚨 BUT du n°${o.scorer.num} sur ta passe !`, ''];
       return ['🚨 BUT de ton équipe !', ''];
     case 'save':
+      if (o.part === 'cover') return ['🧤 Le gardien a couvert le palet.', 'Suis ton tir : va vite vers le but, le rebond est souvent devant lui.'];
       if (o.part === 'poke') return ['🧤 Le gardien t’a piqué le palet.', 'Tire ou feinte avant d’arriver sur lui : garde au moins deux longueurs de crosse.'];
       return ['🧤 Arrêt du gardien.', 'Vise un coin loin du gardien, ou fais une passe pour le faire bouger.'];
     case 'wide':
@@ -1012,6 +1013,7 @@ function outcomeText(st) {
         'Règle du hors-jeu : un attaquant ne doit pas entrer dans la zone offensive (après la ligne bleue) avant le palet. Attends-le à la ligne, ou entre en même temps que lui.',
       ];
     default:
+      if (o.how === 'rebound') return ['🛡️ Rebond dégagé par la défense.', 'Suis ton tir : va vite vers le but pour arriver le premier.'];
       return ['😬 Palet perdu.', ''];
   }
 }
