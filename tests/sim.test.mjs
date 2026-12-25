@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SCENARIOS, LEVELS } from '../src/scenarios.js';
 import { createSim, angleTo } from '../src/sim.js';
+import { seededRandom, makeVariant } from '../src/generator.js';
 
 const U9 = LEVELS.find((l) => l.id === 'U9');
 const U11 = LEVELS.find((l) => l.id === 'U11');
@@ -238,4 +239,18 @@ test('hors-jeu : les coéquipiers attendent le palet à la ligne bleue, et entre
   const d = createSim(DEFENSE_SCENARIOS.find((x) => x.id === 'd-u11-1'), U11, 'R', () => 0.5);
   for (let i = 0; i < 6 / DT && !d.state.over; i++) d.step(DT, {});
   assert.notEqual(d.state.over?.type, 'offside');
+});
+
+test('Aucune première passe dans le dos, même si le joueur patine avant de l’avoir reçue', () => {
+  for (const sc of SCENARIOS) {
+    for (let k = 0; k < 16; k++) {
+      const rand = seededRandom(k + 1);
+      const sim = createSim(k ? makeVariant(sc, rand) : sc, LEVELS.find((l) => l.id === sc.level), k % 2 ? 'L' : 'R', rand);
+      const st = sim.state;
+      for (let i = 0; i < 480 && !st.puck.releasedBy && !st.over; i++) sim.step(DT, { skate: k % 4 > 0, throttle: 0.4 + 0.15 * (k % 5) });
+      if (st.over) continue;
+      const off = Math.abs(Math.atan2(Math.sin(angleTo(st.me, st.puck) - st.me.yaw), Math.cos(angleTo(st.me, st.puck) - st.me.yaw)));
+      assert.ok(off < 1.6, `${sc.id} n°${k} : le palet arrive à ${Math.round(off * 57.3)}°`);
+    }
+  }
 });

@@ -298,6 +298,10 @@ function startYaw(scn) {
   return scn.passer ? wrap(net + wrap(angleTo(scn.me, scn.passer) - net) * 0.5) : net;
 }
 
+// Au-delà, une passe arriverait dans le dos : le joueur ne verrait pas le palet (radians).
+const SEEN = 1.4; // première passe : bien devant
+const SEEN_LATE = 1.75; // ensuite, en patinant : de côté au plus
+
 /**
  * @param scn   situation (voir scenarios.js) ; sans `passer`, le joueur a déjà le palet
  * @param level réglages de la catégorie (voir LEVELS)
@@ -432,6 +436,9 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     s.over = { type, t: s.t, x: s.puck.x, z: s.puck.z, ...extra };
     emit('over', { over: s.over });
   }
+
+  /** De combien le joueur devrait tourner la tête pour voir ce coéquipier (radians). */
+  const outOfSight = (a) => Math.abs(wrap(angleTo(me, a) - me.yaw - me.head));
 
   function launch(from, aim, speed, by, shot, vy = 0) {
     const p = s.puck;
@@ -732,7 +739,13 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
       a.hasT += dt;
       if (a.role === 'passer' && !s.received) {
         // Le passeur envoie le palet au joueur après le délai prévu.
-        if (s.t >= level.passDelay && !s.passDone) {
+        // Il la donne plus tôt si le joueur part et va le perdre de vue ; déjà dépassé, il le rattrape d'abord.
+        const off = outOfSight(a);
+        if (off > SEEN && s.t < level.passDelay + 3) {
+          const net = angleTo(me, NET);
+          const s0 = Math.sign(a.x - me.x) || 1;
+          moveTo(a, { x: clamp(me.x + s0 * 4, -11, 11), z: Math.min(22, me.z + 4 * Math.cos(net)) }, 7, dt);
+        } else if ((s.t >= level.passDelay || (s.t > 0.4 && Math.abs(me.speed) > 1 && (off > SEEN - 0.4 || dist(a, me) < 3.5))) && !s.passDone) {
           s.passDone = true;
           const speed = 12;
           const target = lead(blade(a), { ...blade(me), vx: me.vx, vz: me.vz }, speed);
@@ -762,7 +775,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
         // Il vise l'endroit où le joueur SERA : c'est cette ligne-là qui doit être libre.
         const target = lead(blade(a), { ...blade(me), vx: me.vx, vz: me.vz }, 13);
         const stillOpen = !actors.some((o) => !o.team && !o.goalie && dist(o, target) < 2.2);
-        if (a.hasT > 0.45 && meOpen && stillOpen && better && laneClear(blade(a), target, 1.3, true, 13)) {
+        if (a.hasT > 0.45 && meOpen && stillOpen && better && outOfSight(a) < SEEN_LATE && laneClear(blade(a), target, 1.3, true, 13)) {
           launch(a, angleTo(blade(a), target), 13, a, false);
           s.returned = true;
           emit('pass', { from: a.num, giveGo: true });
@@ -785,7 +798,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
         // Libre et mieux placé que toi, il porte le palet au lieu de te le rendre.
         const meOpen = !actors.some((o) => !o.team && !o.goalie && dist(o, me) < 2.2);
         const pressed = actors.some((o) => !o.team && !o.goalie && dist(o, a) < 3.6);
-        if (meOpen && dist(me, NET) < toNet + (pressed ? 4 : -1) && laneClear(blade(a), me, 1.4, true, 13)) {
+        if (meOpen && outOfSight(a) < SEEN_LATE && dist(me, NET) < toNet + (pressed ? 4 : -1) && laneClear(blade(a), me, 1.4, true, 13)) {
           const target = lead(blade(a), { ...blade(me), vx: me.vx, vz: me.vz }, 13);
           launch(a, angleTo(blade(a), target), 13, a, false);
           emit('pass', { from: a.num });
@@ -806,7 +819,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
         const from = blade(a);
         let pick = null;
         for (const t of [me, ...actors]) {
-          if (!t.team || t.goalie || t === a || !isFree(t, a)) continue;
+          if (!t.team || t.goalie || t === a || !isFree(t, a) || (t.isMe && outOfSight(a) > SEEN_LATE)) continue;
           const to = lead(from, t.isMe ? { ...blade(me), vx: me.vx, vz: me.vz } : t, 13);
           if (dist(from, to) > 18 || rinkEdge(to.x, to.z).gap < 0.6 || !laneClear(from, to, 1.4, true, 13)) continue;
           const gain = toNet - dist(t, NET);

@@ -89,6 +89,7 @@ test('virage à pleine vitesse : l’élan dérape un peu, puis les carres accro
   const s = SCENARIOS.find((x) => x.id === 'u9-2');
   const sim = createSim(s, level(s), 'R', seededRandom(1));
   const me = sim.state.me;
+  sim.state.passDone = true; // sans palet : on tourne plus serré
   for (let i = 0; i < 90; i++) sim.step(1 / 60, { skate: true });
   let slip = 0;
   for (let i = 0; i < 30; i++) {
