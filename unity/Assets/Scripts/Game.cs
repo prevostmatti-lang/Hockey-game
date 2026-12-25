@@ -453,7 +453,7 @@ public class Game : MonoBehaviour
         saved = true; // il ne l'arrête plus : le palet ricoche sur lui
         rang = seek = false;
         still = 0;
-        hud?.Say(text, true);
+        hud?.Say(text, false); // petit message : le grand cacherait le palet
         Go(State.Loose);
     }
 
