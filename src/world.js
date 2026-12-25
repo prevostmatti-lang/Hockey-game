@@ -408,6 +408,8 @@ function iceGlow(outline) {
   return tex;
 }
 
+const DIM = 0.4; // lumière sur les tribunes (la glace est à 1) : les joueurs et le palet ressortent
+
 /** Public peint : une bande de sièges et de spectateurs, posée sur chaque rang éloigné (2 triangles par rang). */
 function crowdMat(seed) {
   const c = document.createElement('canvas');
@@ -446,7 +448,7 @@ function crowdMat(seed) {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.anisotropy = 2;
-  return new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide });
+  return new THREE.MeshLambertMaterial({ map: tex, color: new THREE.Color().setScalar(DIM), alphaTest: 0.5, side: THREE.DoubleSide });
 }
 
 /** Panneau lumineux (écran central, bandeaux) : du texte sur fond sombre, qui éclaire tout seul. */
@@ -476,8 +478,8 @@ function screenMat(w, h, draw) {
  */
 function buildArena(scene) {
   const solid = new THREE.Group();
-  const concrete = mat('concrete', 0x3b4659);
-  const step = mat('step', 0x566379);
+  const concrete = mat('concrete', new THREE.Color(0x3b4659).multiplyScalar(DIM));
+  const step = mat('step', new THREE.Color(0x566379).multiplyScalar(DIM));
   const wall = mat('wall', 0x1a2438);
   const rail = mat('rail', 0xaab4c2);
   const box = (w, h, d, x, y, z, m) => {
@@ -601,7 +603,7 @@ function buildArena(scene) {
   const seatMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.48, 0.42, 0.08), new THREE.MeshLambertMaterial(), seats.length);
   seats.forEach((c, i) => {
     place(seatMesh, i, c, 0.42, -0.16);
-    seatMesh.setColorAt(i, col.setHex(i % 23 === 0 ? 0xd8a30f : 0x1c4aa8));
+    seatMesh.setColorAt(i, col.setHex(i % 23 === 0 ? 0xd8a30f : 0x1c4aa8).multiplyScalar(DIM));
   });
   const people = [...crowd, ...jerseys];
   const bodies = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.17, 0.3, 1, 5), new THREE.MeshLambertMaterial(), people.length);
@@ -609,10 +611,11 @@ function buildArena(scene) {
   const coats = [0x1e55c8, 0x24489a, 0x12264d, 0x2b303b, 0x3a3f4a, 0x59657a, 0xc9ced6, 0x7d2f35, 0xc79a1c, 0x3d5a4a];
   const skins = [0xf1cba8, 0xe6b98e, 0xd0a075, 0xa87449, 0x7c5234];
   people.forEach((c, i) => {
+    const lit = c.team === undefined ? DIM : 1; // les joueurs du banc restent éclairés
     place(bodies, i, c, 0.36 * c.s, 0, c.s);
     place(heads, i, c, 0.79 * c.s, 0.02, c.s);
-    bodies.setColorAt(i, col.setHex(c.team === undefined ? coats[(Math.random() * coats.length) | 0] : c.team ? COLORS.team : COLORS.opp));
-    heads.setColorAt(i, col.setHex(c.team === undefined ? skins[(Math.random() * skins.length) | 0] : 0x10151f));
+    bodies.setColorAt(i, col.setHex(c.team === undefined ? coats[(Math.random() * coats.length) | 0] : c.team ? COLORS.team : COLORS.opp).multiplyScalar(lit));
+    heads.setColorAt(i, col.setHex(c.team === undefined ? skins[(Math.random() * skins.length) | 0] : 0x10151f).multiplyScalar(lit));
   });
   scene.add(seatMesh, bodies, heads);
 
