@@ -34,7 +34,7 @@ L'écran est coupé en deux zones (elles sont montrées au début de la premièr
 
 | Geste | Action |
 |---|---|
-| 🕹️ Pouce dans la zone de déplacement | pousser = marche avant (plus loin = plus vite) ; on tourne du côté où le pouce pointe ; au bord du rond, vitesse et virage sont au maximum. Marche arrière quand le pouce descend nettement sous le point de départ, retour en avant dès qu'il remonte au-dessus ; pouce sur le côté = on garde son sens de marche. Le changement de sens est quasi immédiat. |
+| 🕹️ Pouce dans la zone de déplacement | pousser = marche avant (plus loin = plus vite) ; on tourne du côté où le pouce pointe ; au bord du rond, vitesse et virage sont au maximum. Marche arrière quand le pouce descend nettement sous le point de départ, retour en avant dès qu'il remonte au-dessus ; pouce sur le côté = on garde son sens de marche. Le changement de sens est quasi immédiat. Palet perdu derrière soi : le pouce vers le bas fait demi-tour vers lui. |
 | 👀 Glisser (zone de vision) | tourner la tête sans changer de direction ; le regard revient devant quand on lève le doigt |
 | ⬆️ Swipe rapide vers le haut (n'importe où) | passe ou tir dans la direction du swipe ; plus le swipe est rapide, plus c'est fort |
 | ⬆️ Swipe **long** vers le haut | **passe levée** : le palet passe au-dessus des crosses adverses |
@@ -60,8 +60,10 @@ Partir d'un côté puis couper vite de l'autre devant un adversaire (à moins de
 ### Aide à la passe
 Un swipe à peu près vers un coéquipier est corrigé vers lui en anticipant sa course (≈ 34° en U9, 22° en U11, 14° en U13), et la passe n'est pas plus forte que ce qu'il peut contrôler. Pour un droitier (palette à droite), une passe vers la gauche est un coup droit et vers la droite un revers ; la crosse fait le geste correspondant à l'écran.
 
-### Palet hors de l'écran
-Quand le palet n'est pas dans le champ de vision, une icône palet avec une flèche apparaît sur le bord de l'écran, du côté où il se trouve, avec sa distance (« derrière toi » s'il est dans le dos).
+### Retrouver le palet
+- **Flèche orange** sur la glace, aux pieds du joueur : elle pointe exactement vers le palet quand il est libre ou hors de l'écran. Un **anneau orange** entoure un palet libre. (Vue des yeux : icône palet avec une flèche sur le bord de l'écran.)
+- **Aide au palet libre** : si le pouce pousse de son côté, le joueur s'aligne dessus, et freine s'il est trop près pour tourner ; il ne tourne donc plus autour. Le pouce de l'autre côté garde toujours la main.
+- **Demi-tour** : si le palet est derrière, le pouce vers le bas fait pivoter vers lui au lieu de reculer.
 
 ### Une-deux
 Dans certaines situations (signalées 🔁 avant de jouer : U9 « Le copain tout seul », U11 « 2 contre 1 », U13 « Contre-attaque »), le coéquipier à qui tu passes le palet te le **rend** si tu te démarques bien : personne à moins de 3 m de toi, ligne de passe libre, et tu es mieux placé que lui pour aller au but. Sinon il garde le palet ou joue seul.

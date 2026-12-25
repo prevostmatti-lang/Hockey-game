@@ -625,6 +625,26 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     me.side = me.vx * r.x + me.vz * r.z;
   }
 
+  /**
+   * Palet libre : si le pouce pousse vers lui, le joueur s'aligne dessus au lieu de le dépasser, et freine pour ne pas
+   * tourner autour. Le pouce de l'autre côté garde toujours la main ; une passe ou un tir en vol ne l'attire pas.
+   */
+  function seekPuck(input) {
+    const p = s.puck;
+    if (!input.skate || p.owner || Math.hypot(p.vx, p.vz) > 7) return input;
+    const q = { x: p.x + p.vx * 0.3, z: p.z + p.vz * 0.3 };
+    const rel = wrap(angleTo(me, q) - me.yaw); // + = à sa gauche
+    const want = clamp(-rel * 2.5, -1, 1);
+    const turn = input.turn || 0;
+    let turnTo;
+    if (turn * want > 0) turnTo = Math.sign(turn) * Math.min(Math.abs(turn), Math.abs(want));
+    else if (Math.abs(rel) < 0.7 && Math.abs(turn) < 0.4) turnTo = want;
+    else return input;
+    // À cette vitesse, son virage est-il trop large pour passer sur le palet ? Alors il freine et pivote.
+    const wide = me.speed > 0.3 && dist(me, q) < (2.4 * me.speed * Math.sin(Math.min(Math.PI / 2, Math.abs(rel)))) / TURN_MAX;
+    return { ...input, turn: turnTo, skate: !wide, brake: wide };
+  }
+
   function stepMe(dt, input) {
     const holding = s.puck.owner === me;
     const max = holding ? ME_MAX_PUCK : ME_MAX;
@@ -1647,7 +1667,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
       return;
     }
     s.t += dt;
-    stepMe(dt, input);
+    stepMe(dt, seekPuck(input));
     for (const a of actors) {
       a.steered = false;
       a.face0 = a.face;

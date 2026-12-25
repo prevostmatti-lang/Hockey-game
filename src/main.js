@@ -188,6 +188,7 @@ function resetToMenu(phase) {
   world.setStickVisible(false);
   world.setHolding(false);
   world.puck.position.set(0, 0.02, -60);
+  world.showPuck(false);
   if ('speechSynthesis' in window) window.speechSynthesis.cancel();
   startWarmup();
 }
@@ -530,6 +531,14 @@ function showZones(on) {
   z.dataset.layout = canvas.clientHeight > canvas.clientWidth ? 'portrait' : 'landscape';
 }
 
+/** Angle vers le palet que je n'ai pas (+ = à gauche) ; null si je l'ai, si un coéquipier l'a, ou s'il n'y en a pas à aller chercher. */
+function puckAngle() {
+  const st = G.sim && G.phase === 'play' && !(G.tuto && !G.tuto.done) ? G.sim.state : null;
+  if (!st || st.over || st.puck.owner?.team) return null;
+  return wrap(angleTo(st.me, st.puck) - st.me.yaw);
+}
+const puckBehind = () => Math.abs(puckAngle() ?? 0) > 1.9;
+
 /** Lit le joystick : renvoie la zone et l'angle du pouce (0 = vers le haut, + = à droite). */
 function readStick(sp) {
   const last = sp.samples[sp.samples.length - 1];
@@ -546,6 +555,11 @@ function readStick(sp) {
   //  - et il faut GARDER le pouce dans l'autre sens pendant SWITCH_MS pour changer (un anneau se remplit).
   let back = sp.back || false;
   const wantSwitch = back ? dy < -4 : dy > BACK_PX && dy > Math.abs(dx) * 0.6;
+  // Palet perdu derrière soi : « vers le bas » veut dire « va le chercher ». Demi-tour, puis on avance tant que le pouce reste en bas.
+  if (sp.flip || (wantSwitch && !back && puckBehind())) {
+    sp.flip = dy > -4;
+    if (sp.flip) return { zone: 'push', theta, dx, dy, flip: true };
+  }
   const now = performance.now();
   let pending = 0;
   if (wantSwitch) {
@@ -579,6 +593,16 @@ function updateInput() {
     turn = thumbTurn(st.dx, st.dy);
     if (st.zone === 'back') turn = -turn * 0.75; // en reculant : bas-gauche = reculer vers la gauche
   }
+  // Demi-tour vers le palet : il freine en pivotant, puis repart.
+  const rel = st && st.flip ? puckAngle() : null;
+  const pivot = rel !== null && Math.abs(rel) > 0.5;
+  if (pivot) {
+    turn = -Math.sign(rel);
+    if (Math.abs(rel) > 1.2) {
+      input.skate = false;
+      input.brake = true;
+    }
+  }
   if (keys.has('ArrowLeft')) turn = -1;
   if (keys.has('ArrowRight')) turn = 1;
   input.turn = turn;
@@ -599,7 +623,7 @@ function updateInput() {
     headLook += clamp(target - headLook, -9 * dt, 9 * dt); // ≈ 180° en un tiers de seconde
   }
   input.headAngle = lookId != null ? headLook : null;
-  input.turnBoost = 1;
+  input.turnBoost = pivot ? 1.4 : 1;
   input.head = 0;
   showStick(sp, st);
 }
@@ -1339,13 +1363,17 @@ function syncRender() {
 }
 
 // ---------- palet hors de l'écran ----------
-// Quand le palet n'est pas dans le champ de vision, une icône palet avec une flèche apparaît sur le
+// Vue de dos : une flèche sur la glace, autour du joueur, pointe exactement vers le palet (world.showPuck).
+// Vue des yeux (on ne voit pas ses pieds) : une icône palet avec une flèche apparaît sur le
 // bord de l'écran, du côté où il se trouve (en bas, « derrière toi », s'il est dans le dos).
 function updatePuckIndicator() {
   const el = $('#puck-ind');
   const st = G.sim && G.phase === 'play' ? G.sim.state : null;
   const tutoEarly = G.tuto && !G.tuto.done && G.tuto.step < 5; // pas de palet dans les premières étapes
-  if (!st || st.over || st.puck.owner === st.me || tutoEarly) {
+  const on = !!st && !st.over && st.puck.owner !== st.me && !tutoEarly;
+  const loose = on && !st.puck.owner && Math.hypot(st.puck.vx, st.puck.vz) < 7; // pas pendant une passe ou un tir
+  world.showPuck(on && G.view3, st?.me.x, st?.me.z, loose);
+  if (!on || G.view3) {
     el.hidden = true;
     return;
   }

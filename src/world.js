@@ -2118,6 +2118,18 @@ export function createWorld(canvas) {
   );
   puckShadow.rotation.x = -Math.PI / 2;
   scene.add(puckShadow);
+  // Où est le palet ? Une flèche sur la glace, autour de moi, pointe vers lui ; un anneau de la même couleur l'entoure.
+  const paint = (color, k) => new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, depthWrite: false, toneMapped: false, ...decal(k) });
+  const [edge, orange] = [paint(0xffffff, 8), paint(0xff5a00, 9)]; // bord blanc : elle se voit aussi sur le logo et les lignes
+  const arrow = (e) => new THREE.ShapeGeometry(new THREE.Shape([[0, 1.95 + 1.6 * e], [0.48 + 1.6 * e, 1.3 - e], [0.17 + e, 1.3 - e], [0.17 + e, 0.8 - e], [-0.17 - e, 0.8 - e], [-0.17 - e, 1.3 - e], [-0.48 - 1.6 * e, 1.3 - e]].map(([x, y]) => new THREE.Vector2(x, y)))).rotateX(Math.PI / 2);
+  const twoTone = (geoOf) => new THREE.Group().add(new THREE.Mesh(geoOf(0.06), edge), new THREE.Mesh(geoOf(0), orange));
+  const pointer = twoTone(arrow);
+  const spotRing = twoTone((e) => new THREE.RingGeometry(0.26 - e / 2, 0.38 + e / 2, 28).rotateX(-Math.PI / 2));
+  for (const g of [pointer, spotRing]) g.children.forEach((m, i) => (m.renderOrder = 4 + i)); // par-dessus les lignes et le logo
+  pointer.position.y = spotRing.position.y = 0.012;
+  pointer.visible = spotRing.visible = false;
+  scene.add(pointer, spotRing);
+  const onScreen = new THREE.Vector3();
 
   const snow = makeSnow(scene);
   const actors = new THREE.Group();
@@ -2250,6 +2262,19 @@ export function createWorld(canvas) {
     puck,
     resize,
     getHfov: () => hfov,
+    /** Montre le palet depuis (x, z) : flèche s'il est libre ou hors de l'écran, anneau s'il est libre. `on` faux : rien. */
+    showPuck(on, x = 0, z = 0, free = false) {
+      const p = puck.position;
+      camera.updateMatrixWorld();
+      onScreen.copy(p).project(camera);
+      const seen = onScreen.z < 1 && Math.abs(onScreen.x) < 0.95 && Math.abs(onScreen.y) < 0.95;
+      pointer.visible = on && (free || !seen) && Math.hypot(p.x - x, p.z - z) > 2.2;
+      spotRing.visible = on && free;
+      pointer.position.set(x, 0.012, z);
+      pointer.rotation.y = Math.atan2(p.x - x, p.z - z);
+      spotRing.position.set(p.x, 0.012, p.z);
+      spotRing.scale.setScalar(1 + 0.18 * Math.sin(performance.now() / 130));
+    },
     /** Statistiques de rendu (objets dessinés, triangles) : pour vérifier la fluidité. */
     renderInfo: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }),
     /** Qualité d'image : 'auto', 'fluide' (la plus légère) ou 'belle'. */

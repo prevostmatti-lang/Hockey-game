@@ -282,3 +282,42 @@ test('Pouce : un enfant va où il veut (vue avec 0,2 s de retard, pouce lent et 
     assert.ok(ok >= 18, `pouce à ${reach} px : ${ok}/20 arrivés`);
   }
 });
+
+/** Palet immobile ou lancé, joueur déjà en mouvement, personne d'autre que le gardien. */
+function loosePuck(speed, puckAt, r = Math.random) {
+  const sim = createSim({ mode: 'attack', me: { x: 0, z: 0 }, teammates: [], opponents: [{ goalie: true, x: 0, z: 25.2 }] }, U9, 'R', r);
+  Object.assign(sim.state.me, { yaw: 0, speed });
+  Object.assign(sim.state.puck, { owner: null, releasedBy: null, vx: 0, vz: 0, ...puckAt });
+  sim.state.received = true;
+  return sim;
+}
+
+test('Palet libre : un enfant qui pousse vers lui l’attrape toujours, sans tourner autour', () => {
+  for (let seed = 1; seed <= 60; seed++) {
+    const r = seededRandom(seed);
+    const a = (r() - 0.5) * 5; // devant, à côté ou presque derrière
+    const d = 2 + r() * 7;
+    const sim = loosePuck(4.5, { x: Math.sin(a) * d, z: Math.cos(a) * d }, r);
+    const { me, puck } = sim.state;
+    const seen = [];
+    let th = 0;
+    let t = 0;
+    for (; t < 6 && puck.owner !== me; t += DT) {
+      seen.push(Math.atan2(Math.sin(me.yaw - angleTo(me, puck)), Math.cos(me.yaw - angleTo(me, puck))));
+      const want = Math.max(-1.6, Math.min(1.6, seen[Math.max(0, seen.length - 14)])) + (r() - 0.5) * 0.3;
+      th += Math.max(-7 * DT, Math.min(7 * DT, want - th));
+      sim.step(DT, { skate: true, throttle: 1, turn: thumbTurn(Math.sin(th) * 55, -Math.cos(th) * 55) });
+    }
+    assert.ok(t < 6, `palet à ${d.toFixed(1)} m, angle ${a.toFixed(1)} : jamais attrapé`);
+  }
+});
+
+test('Palet libre : on peut toujours partir de l’autre côté, et une passe en vol n’attire pas le joueur', () => {
+  const heading = (puckAt, turn) => {
+    const sim = loosePuck(3, puckAt);
+    for (let i = 0; i < 20; i++) sim.step(DT, { skate: true, throttle: 1, turn });
+    return sim.state.me.yaw;
+  };
+  assert.ok(heading({ x: 5, z: 6 }, 1) < -0.4, 'pouce à droite, palet à gauche : il va à droite');
+  assert.ok(Math.abs(heading({ x: 3, z: 6, vz: 12 }, 0)) < 0.01, 'passe en vol : il garde son cap');
+});
