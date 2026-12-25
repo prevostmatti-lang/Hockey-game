@@ -73,3 +73,17 @@ test('Gardien : le palet rebondit sur le corps dessiné, et la cible n’est ouv
   assert.deepEqual(free.open, [true, true, true, true, true]);
   assert.equal(free.end, 'goal');
 });
+
+test('Gardien : un palet libre ricoche sur lui au lieu de le traverser', () => {
+  const sim = createSim(SCENARIOS[0], LEVELS[2], 'R', seededRandom(5));
+  const { puck, actors, me } = sim.state;
+  sim.setBody((k, x, y, z) => ({ d: Math.max(0, Math.abs(x - k.x) - 0.3, Math.abs(z - k.z) - 0.2), part: 'pad' }));
+  sim.step(1 / 60);
+  const k = actors.find((a) => a.goalie && !a.team);
+  Object.assign(puck, { owner: null, shot: false, x: k.x + 1, y: 0.02, z: k.z, vx: -9, vy: 0, vz: 0, releasedBy: k, releaseT: sim.state.t });
+  for (let i = 0; i < 30; i++) {
+    for (const a of [me, ...actors]) if (!a.goalie) Object.assign(a, { x: 12, z: -20 });
+    sim.step(1 / 60);
+    assert.ok(puck.x > k.x + 0.3, `palet dans le gardien : ${(puck.x - k.x).toFixed(2)}`);
+  }
+});

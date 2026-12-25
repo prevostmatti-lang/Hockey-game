@@ -333,20 +333,20 @@ public static class HockeyBuild
                     var disc = GameObject.Find("Palet").transform;
                     var was = disc.position;
                     bool crossed = false;
-                    for (int i = 0; i < 400 && g.state == Game.State.Shot; i++)
+                    for (int i = 0; i < 400 && g.state is Game.State.Shot or Game.State.Result && i < 260; i++)
                     {
                         g.Tick(1 / 120f, 1 / 120f, Vector2.zero);
-                        if ((disc.position - g.keeper.root.position).magnitude < 1.6f && !crossed) crossed = Crosses(was, disc.position);
+                        if (!g.Caught && (disc.position - g.keeper.root.position).magnitude < 1.6f && !crossed) crossed = Crosses(was, disc.position);
                         was = disc.position;
                     }
                     shots++;
                     tried[n % 5]++;
+                    if (crossed) through++; // but ou non
                     if (g.goals == 0) continue;
                     ins++;
                     by[n % 5]++;
-                    if (crossed) through++;
                 }
-                Debug.Log($"HOCKEY: arrêts {Game.Levels[lv].name} : {ins} buts sur {shots} tirs, {through} à travers le gardien, {closed} fois aucun trou ; " + string.Join(", ", System.Array.ConvertAll(new[] { 0, 1, 2, 3, 4 }, i => $"{fars[i]} m {by[i]}/{tried[i]}")));
+                Debug.Log($"HOCKEY: arrêts {Game.Levels[lv].name} : {ins} buts sur {shots} tirs, {through} fois à travers le gardien (rebonds compris), {closed} fois aucun trou ; " + string.Join(", ", System.Array.ConvertAll(new[] { 0, 1, 2, 3, 4 }, i => $"{fars[i]} m {by[i]}/{tried[i]}")));
             }
         // le segment coupe-t-il un triangle du gardien dessiné ?
         bool Crosses(Vector3 p, Vector3 q)

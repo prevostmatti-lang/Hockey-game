@@ -1143,6 +1143,28 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     return { ...at, z: plane - net.sign * 0.12, part: saveKind(k, p.x, p.y) };
   }
 
+  /** Palet libre (rebond, poteau, passe) contre un gardien : il ricoche sur ce qu'on voit, il ne le traverse pas. */
+  function bounceOff(k) {
+    const p = s.puck;
+    if (!body || p.shot || p.inNet || dist(k, p) > 1.4) return;
+    const gap = (x, z) => body(k, x, p.y, z)?.d ?? 9;
+    const d = gap(p.x, p.z);
+    if (d >= PUCK_HIT) return;
+    let nx = gap(p.x + 0.02, p.z) - gap(p.x - 0.02, p.z);
+    let nz = gap(p.x, p.z + 0.02) - gap(p.x, p.z - 0.02);
+    if (Math.hypot(nx, nz) < 1e-4) [nx, nz] = [p.x - k.x, p.z - k.z]; // une jambière est venue dessus : il est repoussé vers l'extérieur
+    const l = Math.hypot(nx, nz) || 1;
+    nx /= l;
+    nz /= l;
+    p.x += nx * (PUCK_HIT - d);
+    p.z += nz * (PUCK_HIT - d);
+    const vn = p.vx * nx + p.vz * nz;
+    if (vn < 0) {
+      p.vx -= 1.3 * vn * nx;
+      p.vz -= 1.3 * vn * nz;
+    }
+  }
+
   function stepPuck(dt) {
     const p = s.puck;
     if (p.owner) {
@@ -1177,13 +1199,14 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
       p,
       dt,
       (prev) => {
-        if (s.over) return false;
         for (const net of NETS) {
-          const hit = touch(net, prev);
+          const hit = !s.over && touch(net, prev);
           if (hit) {
             if (goalieSave(net, hit)) return true;
             continue;
           }
+          if (net.keeper) bounceOff(net.keeper);
+          if (s.over) continue;
           if ((prev.z - net.z) * net.sign < 0 && (p.z - net.z) * net.sign >= 0) {
             if (p.inNet === net.sign) {
               end(net.goal, { scorer: p.releasedBy }); // il continue sa course jusque dans le filet
@@ -1193,7 +1216,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
           }
         }
         // Un palet qu'on ne contrôle pas (levé, trop fort) ricoche sur les corps.
-        if (!firstPass && p.y < 1.5) {
+        if (!s.over && !firstPass && p.y < 1.5) {
           for (const a of [me, ...actors]) {
             if (a.goalie || (a === p.releasedBy && s.t - p.releaseT < 0.35)) continue;
             const v = deflect(p, a, 0.3);

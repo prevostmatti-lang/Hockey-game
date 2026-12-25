@@ -260,6 +260,7 @@ public class Game : MonoBehaviour
         cutT = stateT;
     }
     public bool Deked => deked;
+    public bool Caught => caught;
 
     /// Attitudes entières, comme un vrai gardien : ce sont elles qui laissent des trous (numéros de Holes).
     /// shade : côté vers lequel il s'est décalé (+1 : à droite du tireur).
@@ -566,11 +567,25 @@ public class Game : MonoBehaviour
     /// À chaque petit pas du palet : touche-t-il le corps du gardien qu'on voit ?
     bool Touched()
     {
-        if (saved || shotHole < 0 || puck.inNet || !struck || puck.vel.z <= 0 || (puck.pos - keep).magnitude > 1.9f) return false;
-        if (keeper.Near(puck.pos, out var part) > Contact) return false;
+        if (caught || shotHole < 0 || puck.inNet || !struck || (puck.pos - keep).magnitude > 1.9f) return false;
+        float d = keeper.Near(puck.pos, out var part);
+        if (d > Contact) return false;
+        if (saved || puck.vel.z <= 0) { Ricochet(d); return false; }
         stopAt = puck.pos;
         Save(part);
         return true;
+    }
+
+    /// Après un rebond ou un poteau, le palet ricoche encore sur ce qu'on voit du gardien.
+    void Ricochet(float d)
+    {
+        float Gap(Vector3 step) => keeper.Near(puck.pos + step, out _);
+        Vector3 x = Vector3.right * 0.02f, z = Vector3.forward * 0.02f, n = new(Gap(x) - Gap(-x), 0, Gap(z) - Gap(-z));
+        if (n.sqrMagnitude < 1e-8f) n = new Vector3(puck.pos.x - keep.x, 0, puck.pos.z - keep.z); // une jambière est venue dessus : il est repoussé vers l'extérieur
+        n = n.normalized;
+        puck.pos += n * (Contact - d);
+        float vn = Vector3.Dot(puck.vel, n);
+        if (vn < 0) puck.vel -= 1.3f * vn * n;
     }
 
     /// Le palet arrive sur l'équipement : chaque pièce le renvoie à sa façon.
@@ -621,7 +636,7 @@ public class Game : MonoBehaviour
     {
         var line = new Vector3(0, 0, Rink.GoalZ);
         var to = new Vector3(puck.pos.x, 0, Mathf.Min(puck.pos.z, Rink.GoalZ - 0.9f)) - line;
-        float wide = Mathf.Abs(to.x) / Mathf.Max(0.1f, -to.z), out_ = Mathf.Lerp(1.05f, 0.62f, Mathf.Clamp01((wide - 0.8f) / 1.6f)); // angle fermé : il recule contre son poteau
+        float wide = Mathf.Abs(to.x) / Mathf.Max(0.1f, -to.z), out_ = Mathf.Lerp(0.85f, 0.62f, Mathf.Clamp01((wide - 0.8f) / 1.6f)); // angle fermé : il recule contre son poteau
         var spot = line + to.normalized * out_;
         spot.x += beat > 0 ? -cut * 0.24f : shade;
         var was = keep;
