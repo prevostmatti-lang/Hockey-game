@@ -404,7 +404,6 @@ function showGameSummary(stats) {
 
 function loadScenario(scn) {
   stopAiming();
-  $('#puck-ind').hidden = true;
   G.sim = createSim(scn, G.level, G.hand);
   G.boardTip = false;
   G.evIdx = 0;
@@ -624,6 +623,7 @@ function updateInput() {
   }
   input.headAngle = lookId != null ? headLook : null;
   input.turnBoost = pivot ? 1.4 : 1;
+  input.soft = canvas.clientHeight > canvas.clientWidth;
   input.head = 0;
   showStick(sp, st);
 }
@@ -1362,38 +1362,14 @@ function syncRender() {
   world.setView(st.me.x, st.me.z, st.me.yaw + st.me.head);
 }
 
-// ---------- palet hors de l'écran ----------
-// Vue de dos : une flèche sur la glace, autour du joueur, pointe exactement vers le palet (world.showPuck).
-// Vue des yeux (on ne voit pas ses pieds) : une icône palet avec une flèche apparaît sur le
-// bord de l'écran, du côté où il se trouve (en bas, « derrière toi », s'il est dans le dos).
+// ---------- où est le palet ? ----------
+// Une flèche sur la glace pointe exactement vers le palet : aux pieds du joueur, ou devant soi dans la vue des yeux.
 function updatePuckIndicator() {
-  const el = $('#puck-ind');
   const st = G.sim && G.phase === 'play' ? G.sim.state : null;
   const tutoEarly = G.tuto && !G.tuto.done && G.tuto.step < 5; // pas de palet dans les premières étapes
   const on = !!st && !st.over && st.puck.owner !== st.me && !tutoEarly;
   const loose = on && !st.puck.owner && Math.hypot(st.puck.vx, st.puck.vz) < 7; // pas pendant une passe ou un tir
-  world.showPuck(on && G.view3, st?.me.x, st?.me.z, loose);
-  if (!on || G.view3) {
-    el.hidden = true;
-    return;
-  }
-  const p = st.puck;
-  const view = st.me.yaw + st.me.head;
-  const rel = wrap(angleTo(st.me, p) - view); // + = à gauche
-  const half = world.getHfov() / 2;
-  if (Math.abs(rel) < half * 0.92) {
-    el.hidden = true;
-    return;
-  }
-  el.hidden = false;
-  const d = Math.hypot(p.x - st.me.x, p.z - st.me.z);
-  const behind = Math.abs(rel) > (150 * Math.PI) / 180;
-  el.dataset.side = behind ? 'back' : rel > 0 ? 'left' : 'right';
-  $('#puck-ind-arrow').textContent = behind ? '⬇' : rel > 0 ? '⬅' : '➡';
-  $('#puck-ind-text').textContent = behind ? `derrière toi · ${Math.round(d)} m` : `${Math.round(d)} m`;
-  // Plus le palet est loin derrière sur le côté, plus l'icône descend sur le bord.
-  const k = Math.min(1, (Math.abs(rel) - half) / (Math.PI - half));
-  el.style.setProperty('--k', k.toFixed(2));
+  world.showPuck(on, st?.me, loose, !G.view3);
 }
 
 // ---------- défense : bouton « Lever la crosse » ----------

@@ -258,7 +258,7 @@ test('Aucune première passe dans le dos, même si le joueur patine avant de l�
 });
 
 test('Pouce : un enfant va où il veut (vue avec 0,2 s de retard, pouce lent et tremblant)', () => {
-  for (const reach of [46, 62, 100]) {
+  for (const [reach, soft] of [[46, false], [62, false], [100, false], [55, true]]) {
     let ok = 0;
     for (let seed = 1; seed <= 20; seed++) {
       const r = seededRandom(seed);
@@ -272,14 +272,14 @@ test('Pouce : un enfant va où il veut (vue avec 0,2 s de retard, pouce lent et 
         seen.push(Math.atan2(Math.sin(me.yaw - angleTo(me, goal)), Math.cos(me.yaw - angleTo(me, goal))));
         const want = Math.max(-1.6, Math.min(1.6, seen[Math.max(0, i - 13)])) + (r() - 0.5) * 0.25;
         th += Math.max(-7 * DT, Math.min(7 * DT, want - th));
-        sim.step(DT, { skate: true, throttle: 1, turn: thumbTurn(Math.sin(th) * reach, -Math.cos(th) * reach) });
+        sim.step(DT, { skate: true, throttle: 1, soft, turn: thumbTurn(Math.sin(th) * reach, -Math.cos(th) * reach) });
         if (Math.hypot(goal.x - me.x, goal.z - me.z) < 1) {
           ok++;
           break;
         }
       }
     }
-    assert.ok(ok >= 18, `pouce à ${reach} px : ${ok}/20 arrivés`);
+    assert.ok(ok >= 18, `pouce à ${reach} px${soft ? ' (portrait)' : ''} : ${ok}/20 arrivés`);
   }
 });
 
@@ -320,4 +320,15 @@ test('Palet libre : on peut toujours partir de l’autre côté, et une passe en
   };
   assert.ok(heading({ x: 5, z: 6 }, 1) < -0.4, 'pouce à droite, palet à gauche : il va à droite');
   assert.ok(Math.abs(heading({ x: 3, z: 6, vz: 12 }, 0)) < 0.01, 'passe en vol : il garde son cap');
+});
+
+test('Portrait : virages bien plus doux qu’en paysage, même pouce à fond', () => {
+  const run = (soft) => {
+    const sim = createSim(scn('u9-2'), U9, 'R');
+    const yaw0 = sim.state.me.yaw;
+    for (let i = 0; i < 40; i++) sim.step(DT, { skate: true, turn: 1, soft });
+    return Math.abs(Math.atan2(Math.sin(sim.state.me.yaw - yaw0), Math.cos(sim.state.me.yaw - yaw0)));
+  };
+  assert.ok(run(true) < run(false) * 0.65, `${run(true).toFixed(2)} contre ${run(false).toFixed(2)} rad`);
+  assert.ok(run(true) > 0.6, 'il tourne quand même franchement');
 });

@@ -264,6 +264,9 @@ const ME_GRIP = 9; // force latérale que les carres peuvent tenir (m/s²) : au-
 const TOUCH = 0.86; // distance entre deux joueurs qui se touchent (m)
 const FACE_RATE = 7; // vitesse à laquelle un patineur pivote (rad/s)
 const TURN_MAX = 2.2; // vitesse de rotation au maximum (rad/s, ≈125°/s) : demi-tour en 1,5 s environ
+// Écran en portrait (`input.soft`) : l'image est étroite, un virage y paraît bien plus violent. Il est plus lent, démarre
+// plus doucement, et le patineur ralentit en tournant pour garder des cercles assez serrés.
+const SOFT = { turn: 0.6, lag: 9, slow: 0.45 };
 const TURN_CURVE = 1; // courbure de la réponse au pouce : douce près du centre, franche ensuite
 export const RING = 46; // px : rayon du rond affiché sous le pouce
 
@@ -641,7 +644,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     else if (Math.abs(rel) < 0.7 && Math.abs(turn) < 0.4) turnTo = want;
     else return input;
     // À cette vitesse, son virage est-il trop large pour passer sur le palet ? Alors il freine et pivote.
-    const wide = me.speed > 0.3 && dist(me, q) < (2.4 * me.speed * Math.sin(Math.min(Math.PI / 2, Math.abs(rel)))) / TURN_MAX;
+    const wide = me.speed > 0.3 && dist(me, q) < (2.4 * me.speed * Math.sin(Math.min(Math.PI / 2, Math.abs(rel)))) / (TURN_MAX * (input.soft ? SOFT.turn : 1));
     return { ...input, turn: turnTo, skate: !wide, brake: wide };
   }
 
@@ -660,13 +663,14 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     }
     else if (input.skate) {
       // Vitesse visée selon la distance du pouce ; au-dessus, on ralentit en glissant.
-      const target = max * clamp(input.throttle ?? 1, 0.3, 1);
+      const bend = input.soft ? SOFT.slow * Math.abs(clamp(input.turn || 0, -1, 1)) : 0;
+      const target = max * clamp(input.throttle ?? 1, 0.3, 1) * (1 - bend);
       // Si on reculait encore, on freine fort pour repartir en avant tout de suite.
       const acc = me.speed < 0 ? ME_REVERSE : ME_ACCEL;
       // La poussée faiblit quand on va vite : on démarre fort, puis on plafonne.
       const push = me.speed < 0 ? acc : acc * (1 - 0.7 * Math.min(1, me.speed / ME_MAX));
       if (me.speed < target) me.speed = Math.min(target, me.speed + push * dt);
-      else me.speed = Math.max(target, me.speed - GLIDE * dt);
+      else me.speed = Math.max(target, me.speed - (GLIDE + 6 * bend) * dt);
     }
     else {
       // Sans pousser, on glisse en ralentissant peu à peu ; après un double tap, on freine fort.
@@ -682,8 +686,8 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     me.vz = f0.z * me.speed + r0.z * me.side;
     // On peut tourner même à l'arrêt (pivot sur les patins), pour faire demi-tour facilement.
     // La rotation démarre et s'arrête en douceur (≈ 0,1 s) : plus de virage saccadé quand le pouce tremble.
-    const wantTurn = turnRate(clamp(input.turn || 0, -1, 1)) * (input.turnBoost || 1);
-    me.turnV = (me.turnV || 0) + (wantTurn - (me.turnV || 0)) * (1 - Math.exp(-dt * 13));
+    const wantTurn = turnRate(clamp(input.turn || 0, -1, 1)) * (input.turnBoost || 1) * (input.soft ? SOFT.turn : 1);
+    me.turnV = (me.turnV || 0) + (wantTurn - (me.turnV || 0)) * (1 - Math.exp(-dt * (input.soft ? SOFT.lag : 13)));
     me.yaw = wrap(me.yaw - me.turnV * dt);
     splitMe();
     const side = Math.sign(me.side) * Math.max(0, Math.abs(me.side) - ME_GRIP * dt);

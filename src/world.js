@@ -2262,16 +2262,22 @@ export function createWorld(canvas) {
     puck,
     resize,
     getHfov: () => hfov,
-    /** Montre le palet depuis (x, z) : flèche s'il est libre ou hors de l'écran, anneau s'il est libre. `on` faux : rien. */
-    showPuck(on, x = 0, z = 0, free = false) {
+    /** Montre le palet au joueur `me` : flèche s'il est libre ou hors de l'écran, anneau s'il est libre. `on` faux : rien. */
+    showPuck(on, me = null, free = false, eyes = false) {
+      pointer.visible = spotRing.visible = false;
+      if (!on) return;
       const p = puck.position;
       camera.updateMatrixWorld();
       onScreen.copy(p).project(camera);
       const seen = onScreen.z < 1 && Math.abs(onScreen.x) < 0.95 && Math.abs(onScreen.y) < 0.95;
-      pointer.visible = on && (free || !seen) && Math.hypot(p.x - x, p.z - z) > 2.2;
-      spotRing.visible = on && free;
-      pointer.position.set(x, 0.012, z);
-      pointer.rotation.y = Math.atan2(p.x - x, p.z - z);
+      const a = Math.atan2(p.x - me.x, p.z - me.z);
+      pointer.visible = (free || !seen) && Math.hypot(p.x - me.x, p.z - me.z) > 2.2;
+      spotRing.visible = free;
+      // vue des yeux : on ne voit pas ses pieds, la flèche tourne sur elle-même (son milieu est à 1,37 m) devant le regard
+      const v = me.yaw + me.head;
+      const [far, back] = eyes ? [3.2, 1.37] : [0, 0];
+      pointer.position.set(me.x + Math.sin(v) * far - Math.sin(a) * back, 0.012, me.z + Math.cos(v) * far - Math.cos(a) * back);
+      pointer.rotation.y = a;
       spotRing.position.set(p.x, 0.012, p.z);
       spotRing.scale.setScalar(1 + 0.18 * Math.sin(performance.now() / 130));
     },
