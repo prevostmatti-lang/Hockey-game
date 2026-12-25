@@ -12,14 +12,14 @@ public class Game : MonoBehaviour
     public class Level
     {
         public string name, ages;
-        public float goalie, shotTime, holeTime, aimSlow, shotMax, size, target, exact, scatter, bite; // bite : à quel point le gardien mord aux feintes
+        public float goalie, shotTime, holeTime, aimSlow, shotMax, size, target, exact, scatter, bite, hands; // bite : à quel point le gardien mord aux feintes ; hands : temps avant que sa main ou sa jambe parte (s)
     }
 
     public static readonly Level[] Levels =
     {
-        new() { name = "U9", ages = "6-8 ans", goalie = 2.2f, shotTime = 3, holeTime = 1.1f, aimSlow = 0.3f, shotMax = 20, size = 0.85f, target = 62, exact = 0.35f, scatter = 0.06f, bite = 0.5f },
-        new() { name = "U11", ages = "9-10 ans", goalie = 3, shotTime = 2, holeTime = 0.8f, aimSlow = 0.35f, shotMax = 24, size = 1, target = 52, exact = 0.65f, scatter = 0.12f, bite = 0.38f },
-        new() { name = "U13", ages = "11-12 ans", goalie = 3.8f, shotTime = 1.2f, holeTime = 0.6f, aimSlow = 0.42f, shotMax = 28, size = 1.12f, target = 44, exact = 0.95f, scatter = 0.18f, bite = 0.25f },
+        new() { name = "U9", ages = "6-8 ans", goalie = 2.2f, shotTime = 3, holeTime = 1.1f, aimSlow = 0.3f, shotMax = 20, size = 0.85f, target = 62, exact = 0.35f, scatter = 0.06f, bite = 0.5f, hands = 0.6f },
+        new() { name = "U11", ages = "9-10 ans", goalie = 3, shotTime = 2, holeTime = 0.8f, aimSlow = 0.35f, shotMax = 24, size = 1, target = 52, exact = 0.65f, scatter = 0.12f, bite = 0.38f, hands = 0.42f },
+        new() { name = "U13", ages = "11-12 ans", goalie = 3.8f, shotTime = 1.2f, holeTime = 0.6f, aimSlow = 0.42f, shotMax = 28, size = 1.06f, target = 44, exact = 0.95f, scatter = 0.18f, bite = 0.25f, hands = 0.2f },
     };
 
     public const int Tries = 5;
@@ -49,13 +49,15 @@ public class Game : MonoBehaviour
     readonly bool[] open = new bool[5];
     readonly float[] age = new float[5];
     int shotHole = -1;
+    readonly float[] room = new float[5]; // place réelle pour le palet dans chaque trou (0 : fermé, 1 : grand)
     bool shotOpen, saved, caught, rang, carrying = true, struck;
+    float flight, lag; // temps depuis le tir ; retard du gardien à contre-pied
     float shotPower = 1, shotZ, near; // départ du tir ; avancée de la caméra derrière lui (0..1)
     int cut; // dernier côté pris en patinant (-1 gauche, 1 droite)
     float cutT, beat; // moment de ce crochet ; temps pendant lequel le gardien reste à contre-pied
     bool deked;
     int tricks; // feintes déjà tentées pendant cette montée : il se méfie
-    Vector3 shotAt, stopAt; // point visé dans la cage ; point où le gardien doit l'arrêter
+    Vector3 shotAt, stopAt; // point visé dans la cage ; point où le palet croise le gardien
     public Fingers Fingers => fingers;
 
     void Start()
@@ -169,7 +171,7 @@ public class Game : MonoBehaviour
         camPos = Vector3.zero; // la vue se place d'un coup (voir View)
     }
 
-    void Place(Vector3 p, float angle)
+    public void Place(Vector3 p, float angle)
     {
         pos = p;
         yaw = angle * Mathf.Deg2Rad;
@@ -191,6 +193,7 @@ public class Game : MonoBehaviour
         puck.rot = Quaternion.identity;
         puck.spin = Vector3.zero;
         puck.hit = null;
+        puck.body = Touched;
         Rink.goal.Reset();
         for (int i = 0; i < 5; i++) { open[i] = false; age[i] = 0; keeper.cover[i] = 1; }
         OpenOne(-1);
@@ -273,8 +276,32 @@ public class Game : MonoBehaviour
         }
     }
 
-    public float Openness(int i) => 1 - keeper.cover[i];
-    public bool Closing(int i) => !open[i] && Openness(i) > 0.25f;
+    public float Openness(int i) => room[i];
+
+    /// Un palet passerait-il ? On suit sa trajectoire vers chaque trou et on mesure la place qu'il reste jusqu'au corps du gardien.
+    void Measure(int i)
+    {
+        var ghost = new Puck { pos = new Vector3(puck.pos.x, 0.05f, puck.pos.z), vel = Launch(puck.pos, i == 4 ? FiveHole : HoleAt(i)) };
+        float gap = 1;
+        for (int n = 0; n < 250 && ghost.pos.z < Rink.GoalZ - 0.05f; n++)
+        {
+            float far = (ghost.pos - keep).magnitude;
+            if (far < 1.9f) gap = Mathf.Min(gap, keeper.Near(ghost.pos, out _));
+            ghost.Step((far > 2.3f ? 0.25f : 0.03f) / ghost.vel.magnitude);
+        }
+        room[i] = Mathf.Clamp01((gap - Contact) / 0.1f);
+    }
+    int look; // une cible mesurée par image : chacune est à jour douze fois par seconde
+    const float Contact = 0.035f;
+    Vector3 FiveHole => new(keep.x * 0.6f, 0.13f, Rink.GoalZ);
+    Vector3 Launch(Vector3 from, Vector3 to)
+    {
+        from.y = 0.05f;
+        var v = Puck.Aim(from, to, level.shotMax * Mathf.Lerp(0.8f, 1, shotPower));
+        if (to.y < 0.4f) v.y = Mathf.Min(v.y, 2.4f);
+        return v;
+    }
+    public bool Closing(int i) => room[i] > 0 && room[i] < 0.55f; // le trou se referme (ou il est tout petit)
     public Vector3 HoleAt(int i) => i == 4 ? Vector3.Lerp(new Vector3(0, 0.2f, Rink.GoalZ), new Vector3(keep.x, 0.2f, keep.z), 0.6f) : Holes[i] + new Vector3(0, 0, Rink.GoalZ);
 
     /// Un doigt se pose : pendant la visée, on tire là où il touche la cage.
@@ -323,6 +350,7 @@ public class Game : MonoBehaviour
         shotPower = power;
         aimLeft = 1;
         sfx?.Tap();
+        for (int i = 0; i < 5; i++) Measure(i);
         Go(State.Aim);
     }
     const float Range = 18;
@@ -332,8 +360,10 @@ public class Game : MonoBehaviour
     {
         if (state != State.Aim) return;
         shotHole = i;
-        shotOpen = Openness(i) > 0.45f;
-        var hole = i == 4 ? new Vector3(keep.x * 0.6f, 0.13f, Rink.GoalZ) : HoleAt(i);
+        Measure(i);
+        shotOpen = room[i] > 0;
+        lag = beat > 0 ? 0.2f : 0;
+        var hole = i == 4 ? FiveHole : HoleAt(i);
         float n = level.scatter;
         shotAt = hole + new Vector3(off.x + ((float)rand.NextDouble() - 0.5f) * n, off.y + ((float)rand.NextDouble() - 0.5f) * n, 0);
         shotAt.x = Mathf.Clamp(shotAt.x, -1.02f, 1.02f);
@@ -354,8 +384,8 @@ public class Game : MonoBehaviour
         near = 0;
         puck.pos.y = 0.05f;
         puck.hit = null;
-        puck.vel = Puck.Aim(puck.pos, shotAt, level.shotMax * Mathf.Lerp(0.8f, 1, shotPower));
-        if (shotAt.y < 0.4f) puck.vel.y = Mathf.Min(puck.vel.y, 2.4f);
+        puck.vel = Launch(puck.pos, shotAt);
+        flight = 0;
         puck.spin = new Vector3(0, 1400, 0);
         sfx?.Shot();
         // où le palet croisera-t-il le gardien ? c'est là qu'il envoie son gant, son bouclier ou sa jambière
@@ -363,7 +393,6 @@ public class Game : MonoBehaviour
         var ghost = new Puck { pos = puck.pos, vel = puck.vel };
         for (int i = 0; i < 400 && Vector3.Dot(ghost.pos - keep, fwd) > 0.33f; i++) ghost.Step(0.005f);
         stopAt = ghost.pos;
-        if (!shotOpen) { keeper.savePoint = keeper.root.InverseTransformPoint(stopAt); keeper.saveHole = shotHole; }
     }
 
     string why = "";
@@ -373,7 +402,7 @@ public class Game : MonoBehaviour
         if (goal) { goals++; lamp = 2.6f; sfx?.Horn(); Rink.crowd.Cheer(2.6f); }
         marks += (goal ? 1 : 0) + (deked ? 2 : 0);
         Go(State.Result);
-        hud?.Say(goal ? deked ? "BUT ! ⭐" : "BUT !" : shotHole < 0 ? why : rang ? "POTEAU !" : shotOpen ? "Raté de peu !" : caught ? "Attrapé ! Ce trou était fermé" : "Arrêt ! Ce trou était fermé", goal);
+        hud?.Say(goal ? deked ? "BUT ! ⭐" : "BUT !" : shotHole < 0 ? why : rang ? "POTEAU !" : !saved ? "Raté de peu !" : (caught ? "Attrapé ! " : "Arrêt ! ") + (shotOpen ? "Tire de plus près" : "Ce trou était fermé"), goal);
     }
 
     // ---------- à chaque image ----------
@@ -444,7 +473,8 @@ public class Game : MonoBehaviour
         Rink.crowd.Step(real);
         me.Pose(dt);
         keeper.Pose(dt);
-        if (caught) puck.pos = keeper.Pocket;
+        if (caught) puck.pos = Vector3.Lerp(puck.pos, keeper.Pocket, 1 - Mathf.Exp(-30 * dt)); // il glisse au fond du panier
+        if (state == State.Aim) Measure(look = (look + 1) % 5);
         puckT.SetPositionAndRotation(puck.pos, puck.rot);
         trail.emitting = state == State.Shot && struck;
         ring.position = new Vector3(pos.x, 0.012f, pos.z);
@@ -511,23 +541,39 @@ public class Game : MonoBehaviour
             }
             puck.hit = null;
         }
-        if (!shotOpen && !saved && shotHole >= 0 && Vector3.Dot(puck.pos - stopAt, keeper.root.forward) < 0.03f) Save();
+        // il lui faut le temps de lire le tir, puis sa main ou sa jambe part vers le palet : de près, elle arrive trop tard
+        flight += dt;
+        if (flight > level.hands + lag && !saved && !puck.inNet && keeper.saveHole < 0 && shotHole >= 0)
+        {
+            var p = keeper.savePoint = keeper.root.InverseTransformPoint(stopAt);
+            keeper.saveHole = p.y > 0.38f ? p.x > 0 ? 0 : 1 : Mathf.Abs(p.x) < 0.2f ? 4 : p.x > 0 ? 2 : 3;
+        }
         if (puck.inNet) Finish(true);
         else if (puck.pos.z > Rink.GoalZ + 1.2f && state == State.Shot) Finish(false);
         else if (rang && state == State.Shot && puck.vel.z < 0 && puck.pos.z < Rink.GoalZ - 0.6f) Finish(false);
     }
 
+    /// À chaque petit pas du palet : touche-t-il le corps du gardien qu'on voit ?
+    bool Touched()
+    {
+        if (saved || shotHole < 0 || puck.inNet || !struck || puck.vel.z <= 0 || (puck.pos - keep).magnitude > 1.9f) return false;
+        if (keeper.Near(puck.pos, out var part) > Contact) return false;
+        stopAt = puck.pos;
+        Save(part);
+        return true;
+    }
+
     /// Le palet arrive sur l'équipement : chaque pièce le renvoie à sa façon.
-    void Save()
+    void Save(string part)
     {
         saved = true;
         Vector3 f = keeper.root.forward, r = keeper.root.right;
         float v = puck.vel.magnitude, side = Mathf.Sign(Vector3.Dot(stopAt - keep, r)), any = (float)rand.NextDouble();
-        switch (shotHole)
+        switch (part)
         {
-            case 1: caught = true; puck.vel = puck.spin = Vector3.zero; break; // mitaine : il le garde
-            case 0: puck.vel = r * (v * (0.35f + 0.2f * any)) + f * (v * 0.22f) + Vector3.up * (1.2f + any); break; // bouclier : dévié vers le coin
-            case 4: puck.vel = r * ((any - 0.5f) * v * 0.5f) + f * (v * 0.3f); break; // palette et jambières fermées
+            case "glove": caught = true; puck.vel = puck.spin = Vector3.zero; break; // mitaine : il le garde
+            case "blocker": puck.vel = r * (v * (0.35f + 0.2f * any)) + f * (v * 0.22f) + Vector3.up * (1.2f + any); break; // bouclier : dévié vers le coin
+            case "body": puck.vel = r * (any - 0.5f) + f * 1.6f; break; // plastron : il tombe devant lui
             default: puck.vel = r * (side * v * (0.28f + 0.15f * any)) + f * (v * 0.3f) + Vector3.up * 0.7f; break; // jambière : rebond franc
         }
         puck.spin = new Vector3(any * 700, 600, 300);
@@ -553,18 +599,13 @@ public class Game : MonoBehaviour
         for (int i = 0; i < 5; i++)
         {
             float to = open[i] ? 0 : 1;
-            if (frozen) to = i == shotHole ? (shotOpen ? 0 : 1) : keeper.cover[i];
+            if (frozen) to = keeper.cover[i];
             keeper.cover[i] = Mathf.MoveTowards(keeper.cover[i], to, dt / (level.holeTime * 0.3f));
         }
-        // jambes : il descend au tir. Trou ouvert en bas : la jambe de ce côté reste debout trop longtemps
-        float down = 0;
-        if (frozen && struck) down = 1;
-        bool past = puck.inNet || Vector3.Dot(puck.pos - keep, keeper.root.forward) < 0;
-        float lateR = shotOpen && !past && (shotHole == 2 || shotHole == 4) ? 0.12f : 1, lateL = shotOpen && !past && (shotHole == 3 || shotHole == 4) ? 0.12f : 1;
-        if (shotHole is 0 or 1 && !shotOpen) down *= 0.45f; // tir haut arrêté : il ne descend qu'à moitié
-        keeper.wantR = down * lateR;
-        keeper.wantL = down * lateL;
-        if (dt > 0 && state == State.Skate) keeper.saveHole = -1;
+        // jambes : tir bas, il descend en papillon quand il a lu le tir ; tir haut, à moitié
+        float down = keeper.saveHole >= 2 ? 1 : keeper.saveHole >= 0 ? 0.45f : 0;
+        keeper.wantR = down;
+        keeper.wantL = down;
         var see = keeper.root.InverseTransformPoint(puck.pos);
         keeper.look = Mathf.Atan2(see.x, Mathf.Max(0.3f, see.z));
         MoveKeeper(frozen ? dt * 0.15f : dt);

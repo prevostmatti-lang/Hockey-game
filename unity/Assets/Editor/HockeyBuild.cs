@@ -232,6 +232,9 @@ public static class HockeyBuild
             Close("g7-bouclier", "Gardien", new Vector3(0, 1.1f, 3.6f), 0.68f);
             Hold(0, new float[] { 0, 1, 1, 0, 0 });
             Close("g8-trous", "Gardien", new Vector3(0, 1.1f, 3.6f), 0.68f);
+            Hold(1, new float[] { 0, 1, 1, 1, 0 });
+            Close("g11-papillon-trous", "Gardien", new Vector3(0, 1.1f, 3.6f), 0.55f);
+            Hold(0, new float[] { 0, 1, 1, 0, 0 });
             Close("g10-mitaine", "Gardien", new Vector3(-0.5f, 1.05f, 1.7f), 0.85f, 24);
             Close("g9-masque", "Gardien", new Vector3(0.35f, 1.35f, 1.5f), 1.15f, 26);
         }
@@ -308,6 +311,76 @@ public static class HockeyBuild
                 }
                 Debug.Log($"HOCKEY: tir trou {hole} : {g.state}, buts {g.goals}, {t:0.0} s");
             }
+        if (what.Contains("arrets"))
+            for (int lv = 0; lv < 3; lv++)
+            {
+                // tirs dans un trou ouvert, de 5 à 15 m : combien de buts, et combien de palets passés à travers le gardien qu'on voit
+                float[] fars = { 5, 8, 10, 13, 15 };
+                int shots = 0, ins = 0, through = 0, closed = 0;
+                var by = new int[5];
+                var tried = new int[5];
+                for (int n = 0; n < 100; n++)
+                {
+                    float far = fars[n % 5] + 1, a = (n * 0.37f % 1 - 0.5f) * 1.6f;
+                    g.Play(lv);
+                    g.Place(new Vector3(Mathf.Sin(a) * far, 0, Rink.GoalZ - Mathf.Cos(a) * far), -a * Mathf.Rad2Deg);
+                    Run(20 + n * 7 % 20, Vector2.zero);
+                    g.Swipe(0, 0.8f);
+                    Run(5, Vector2.zero, 1 / 200f);
+                    var free = System.Array.FindAll(new[] { 0, 1, 2, 3, 4 }, h => g.Openness(h) > 0);
+                    if (g.state != Game.State.Aim || free.Length == 0) { closed++; continue; }
+                    g.Shoot(free[n / 5 % free.Length]);
+                    var disc = GameObject.Find("Palet").transform;
+                    var was = disc.position;
+                    bool crossed = false;
+                    for (int i = 0; i < 400 && g.state == Game.State.Shot; i++)
+                    {
+                        g.Tick(1 / 120f, 1 / 120f, Vector2.zero);
+                        if ((disc.position - g.keeper.root.position).magnitude < 1.6f && !crossed) crossed = Crosses(was, disc.position);
+                        was = disc.position;
+                    }
+                    shots++;
+                    tried[n % 5]++;
+                    if (g.goals == 0) continue;
+                    ins++;
+                    by[n % 5]++;
+                    if (crossed) through++;
+                }
+                Debug.Log($"HOCKEY: arrêts {Game.Levels[lv].name} : {ins} buts sur {shots} tirs, {through} à travers le gardien, {closed} fois aucun trou ; " + string.Join(", ", System.Array.ConvertAll(new[] { 0, 1, 2, 3, 4 }, i => $"{fars[i]} m {by[i]}/{tried[i]}")));
+            }
+        // le segment coupe-t-il un triangle du gardien dessiné ?
+        bool Crosses(Vector3 p, Vector3 q)
+        {
+            var d = q - p;
+            bool Any(Mesh m, Matrix4x4 to)
+            {
+                var v = System.Array.ConvertAll(m.vertices, x => to.MultiplyPoint3x4(x));
+                var t = m.triangles;
+                for (int i = 0; i < t.Length; i += 3)
+                {
+                    Vector3 o = v[t[i]], e = v[t[i + 1]] - o, f = v[t[i + 2]] - o, h = Vector3.Cross(d, f);
+                    float det = Vector3.Dot(e, h);
+                    if (Mathf.Abs(det) < 1e-12f) continue;
+                    var s = p - o;
+                    float u = Vector3.Dot(s, h) / det;
+                    if (u < 0 || u > 1) continue;
+                    var c = Vector3.Cross(s, e);
+                    float w = Vector3.Dot(d, c) / det, k = Vector3.Dot(f, c) / det;
+                    if (w >= 0 && u + w <= 1 && k >= 0 && k <= 1) return true;
+                }
+                return false;
+            }
+            foreach (var m in g.keeper.root.GetComponentsInChildren<MeshFilter>()) if (Any(m.sharedMesh, m.transform.localToWorldMatrix)) return true;
+            foreach (var r in g.keeper.root.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                var m = new Mesh();
+                r.BakeMesh(m, true);
+                bool hit = Any(m, r.transform.localToWorldMatrix);
+                Object.DestroyImmediate(m);
+                if (hit) return true;
+            }
+            return false;
+        }
         if (what.Contains("vitesse"))
         {
             // temps d'une image à la taille d'un iPhone, avec puis sans chaque effet

@@ -10,6 +10,7 @@ public class Puck
     public Quaternion rot = Quaternion.identity;
     public Vector3 spin; // degrés par seconde
     public Cage cage; // le but attaqué
+    public System.Func<bool> body; // le palet vient-il de toucher le gardien ? (alors il s'arrête là)
     float quiet; // le filet ne « sonne » qu'une fois par choc
     const float G = 9.81f, R = 0.038f, T = 0.0127f, Post = Cage.Tube;
 
@@ -21,7 +22,7 @@ public class Puck
         int n = Mathf.Max(1, Mathf.CeilToInt(Mathf.Max(vel.magnitude * dt / 0.025f, near ? dt / 0.003f : 0)));
         float h = dt / n;
         quiet -= dt;
-        for (int i = 0; i < n; i++) Small(h);
+        for (int i = 0; i < n; i++) { Small(h); if (body != null && body()) break; }
         // il tourne à plat ; après un choc il voltige, puis se recouche sur la glace
         rot = Quaternion.Euler(spin * dt) * rot;
         spin *= Mathf.Exp(-0.9f * dt);

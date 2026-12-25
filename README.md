@@ -215,6 +215,7 @@ Version en cours d'essai, à part du jeu actuel : [essai-unity/](https://prevost
 Le joueur patine vers la cage, swipe vers le haut pour tirer, puis touche un trou ouvert.
 Un changement de côté rapide devant la cage est une feinte. Elle ne marche pas à tous les coups (une feinte vive passe environ 1 fois sur 2 en U9, 1 fois sur 3 en U11, 1 fois sur 4 en U13, moins si on répète ; un petit virage ne compte pas) : quand le gardien mord, un trou s'ouvre et l'essai rapporte une ⭐ de plus.
 À la fin de la 4e partie, puis des 9e, 13e, 18e…, un message rappelle que rien ne remplace le vrai entraînement (même règle dans le jeu complet : `trainReminder`).
+Le gardien est solide, comme dans le jeu complet : le palet rebondit sur le corps qu'on voit (`Near` dans `Goalie.cs`), les cibles montrent la place réelle (`Measure` dans `Game.cs`) et sa main ou sa jambe part après un temps de réaction (`hands` : 0,6 s en U9, 0,42 s en U11, 0,2 s en U13). `HockeyBuild.Shots -quoi arrets` mesure la part de buts et les palets passés à travers.
 Pendant le tir, le temps ralentit et la caméra suit le palet jusqu'au filet (`shotSlow` et `shotSide` dans `src/main.js`, `Slow` et `View` dans `Game.cs`).
 Dans un virage appuyé, les joueurs font des pas croisés, d'après la fiche « Entraîneur 1 » de Hockey Canada (trajet des patins : `src/gait.js`, recopié dans `Skater.cs`).
 

@@ -113,7 +113,7 @@ public class Hud : MonoBehaviour
             target[i].gameObject.SetActive(aim);
             if (!aim) continue;
             float o = g.Openness(i), k = Mathf.Lerp(0.4f, 0.92f, o);
-            bool closing = g.Closing(i), open = o > 0.45f && !closing;
+            bool closing = g.Closing(i), open = o > 0 && !closing;
             var col = closing ? Orange : open ? Green : Red;
             target[i].anchoredPosition = ToCanvas(g.cam.WorldToScreenPoint(g.HoleAt(i)));
             target[i].sizeDelta = Vector2.one * g.level.target * k * (open ? 1 + 0.05f * Mathf.Sin(Time.unscaledTime * 9 + i) : 1);
