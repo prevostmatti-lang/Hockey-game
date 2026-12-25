@@ -3,7 +3,7 @@ Art/joueur*.png (planche + relief) et Art/maillot-joueur*.png."""
 import json, pickle, struct, numpy as np
 from PIL import Image
 from export import ecris, image, OUT, RES
-from pieces import S; from pose import J; import voir
+from planche import S; from pose import J; import voir
 P = voir.pieces(); R = pickle.load(open(f'{OUT}/sculptes.pkl', 'rb')); C = np.full((2048, 2048, 4), .5); Z = np.full((2048, 2048, 3), .5); Z[..., 2] = 1; pris = np.zeros((2048, 2048), bool)
 for n, (q, (c, g, z)) in R.items():
     (w, h), (x, y) = S[n][6:8]; assert not pris[y:y + h, x:x + w].any() and x + w <= 2048 and y + h <= 2048, n; pris[y:y + h, x:x + w] = True

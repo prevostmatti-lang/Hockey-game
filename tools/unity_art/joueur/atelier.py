@@ -1,10 +1,11 @@
 """Fabrique les pièces du joueur et la planche (couleur + brillance, relief). python3 atelier.py [noms…] : ne refait que celles-là."""
 import os, sys, time, pickle, numpy as np
 from concurrent.futures import ProcessPoolExecutor
-from pieces import S, culotte_poids, OUT
+from planche import S, culotte_poids, maillot_poids, OUT
 def fait(n):
     t = time.time(); f, lo, hi, pas, tris, col, taille, place, *rep = S[n]; from sculpte import sculpte; q, im, plein = sculpte(f, lo, hi, pas, tris, col, taille, repere=rep[0] if rep else np.eye(3))
     if n == 'culotte': q.update(w=culotte_poids(q['v']), os=['pelvis', 'thighL', 'thighR'])
+    if n == 'maillot': q.update(w=maillot_poids(q['v']), os=['pelvis', 'chest', 'upL', 'foreL', 'upR', 'foreR'])
     return n, q, im, f'{n}: {len(q["v"])} points, {len(q["t"])} triangles, planche {plein} %, {time.time() - t:.0f} s'
 def grille():
     """Grille complète (obligatoire chez les jeunes), d'après photo : grands carreaux, bombée, large jusqu'à la mâchoire ; les tiges verticales s'arrêtent sur le cadre."""

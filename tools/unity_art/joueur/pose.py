@@ -14,7 +14,7 @@ for n, s in (('L', -1), ('R', 1)):
 MAIN = A(-.20, .92, .42); U = norm(A(.722, 0, .692)); TALON = A(MAIN[0], 0, MAIN[2]) + U * .83
 clamp = lambda x, a=0, b=1: min(b, max(a, x))
 
-def pose(speed=0, phase=0, swing=0, lift=0, twist=0, lean=0, load=0):
+def pose(speed=0, phase=0, swing=0, lift=0, twist=0, lean=0, load=0, haut=0, ecart=0):
     """Renvoie {nom: (R, t)} dans le repère du joueur ; os et pièces portent les noms de Skater.cs."""
     out = {}; go = clamp(speed / 5)
     def pousse(s):
@@ -23,8 +23,8 @@ def pose(speed=0, phase=0, swing=0, lift=0, twist=0, lean=0, load=0):
         if u < .8: return 1 - ease((u - .45) / .35), np.sin((u - .45) / .35 * np.pi) * .08
         return 0, 0
     P = {s: pousse(s) for s in (-1, 1)}; push = {s: P[s][0] * go for s in P}
-    pied = lambda s: A(s * (.17 + .33 * push[s] - .1 * push[-s]), P[s][1] * go, .03 - .45 * push[s])
-    sway = (push[-1] - push[1]) * .08; hips = J['waist'] + A(sway, -(.23 + .03 * go + .04 * load), -.13); tilt = 42 + 6 * go
+    pied = lambda s: A(s * (.17 + ecart + .33 * push[s] - .1 * push[-s]), P[s][1] * go, .03 - .45 * push[s])
+    sway = (push[-1] - push[1]) * .08; hips = J['waist'] + A(sway, -(.23 - haut + .03 * go + .04 * load), -.13); tilt = 42 + 6 * go
     pelvis = euler(tilt * .5, twist * 15, -sway * 60); chest = euler(tilt, -18 + twist * 57, -6 + sway * 40)
     out['pelvis'] = (pelvis, hips); out['chest'] = (chest, hips); out['head'] = (euler(8, twist * 8, 0), hips + chest @ (J['neck'] - J['waist']))
     def reach(names, js, o, target, pole):
@@ -46,4 +46,14 @@ def pose(speed=0, phase=0, swing=0, lift=0, twist=0, lean=0, load=0):
         d = turn @ dos; x = s * norm(d - axis * (d @ axis)); y = np.cross(axis, x); k = np.clip(np.arctan2(bras @ axis, bras @ y), -.6, .6)  # le manche passe en biais dans la paume
         y = y * np.cos(k) + axis * np.sin(k); R = np.stack([x, y, np.cross(x, y)], 1); out['palm' + n] = (R, end)
         x = norm(x - bras * (x @ bras)); out['cuff' + n] = (np.stack([x, bras, np.cross(x, bras)], 1), end + R @ A(s * .012, .074, 0))  # la manchette suit l'avant-bras
+    return out
+
+DEBOUT = dict(waist=A(0, 1.05, 0), neck=A(0, 1.706, -.034), sh=A(.215, 1.49, -.035), el=A(.335, 1.225, -.06), ha=A(.44, .985, .01), hip=A(.1, 1.0, 0), kn=A(.176, .60, -.012), an=A(.226, .185, -.06))
+def tour():
+    """Debout, bras écartés, articulations relevées sur la planche planches/tour.png : posture dans laquelle la tenue est modelée puis attachée aux os."""
+    I = np.eye(3); D = DEBOUT; out = dict(pelvis=(I, D['waist']), chest=(I, D['waist']), head=(I, D['neck']), stick=(I, A(0, 0, 0)))
+    for n, s in (('L', -1), ('R', 1)):
+        p = {k: v * A(s, 1, 1) for k, v in D.items()}
+        for nom, a, b in (('thigh', 'hip', 'kn'), ('shin', 'kn', 'an'), ('up', 'sh', 'el'), ('fore', 'el', 'ha')): out[nom + n] = (from_to(J[b + n] - J[a + n], p[b] - p[a]) if nom != 'shin' else from_to(A(0, -1, 0), p[b] - p[a]), p[a])
+        out['foot' + n] = (euler(0, s * 5, 0), p['an']); y = norm(p['el'] - p['ha']); dos = A(s, 0, .35); x = s * norm(dos - y * (dos @ y)); R = np.stack([x, y, np.cross(x, y)], 1); out['palm' + n] = (R, p['ha']); out['cuff' + n] = (R, p['ha'] + R @ A(s * .012, .074, 0))
     return out
