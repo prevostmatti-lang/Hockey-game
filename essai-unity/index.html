@@ -112,7 +112,7 @@ h1{margin:0;font-size:clamp(36px,9vmin,64px);letter-spacing:.5px;text-shadow:0 4
 try { delete WebAssembly.promising; delete WebAssembly.Suspending; } catch (e) {}
 if (WebAssembly.promising) { WebAssembly.promising = undefined; WebAssembly.Suspending = undefined; }
 </script>
-<script src="Build/03dc57d12e38e312198a4c0110377c32.loader.js"></script>
+<script src="Build/f6d8872e271491a01db1dfe0f791029e.loader.js"></script>
 <script>
 const $ = (id) => document.getElementById(id), t0 = performance.now();
 const store = { get: (k, d) => { try { return localStorage.getItem('essai.' + k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('essai.' + k, v); } catch {} } };
@@ -184,9 +184,9 @@ addEventListener('pointerup', (e) => {
   if (speed >= 0.9) call('Flicked', `${Math.max(-1.3, Math.min(1.3, Math.atan2(dx, up))).toFixed(3)} ${Math.min(1, (speed - 0.9) / 4.5).toFixed(3)}`);
 }, true);
 createUnityInstance($('unity-canvas'), {
-  dataUrl: 'Build/86e4b61d7db445a7e63157639d2ba3fb.data.unityweb',
+  dataUrl: 'Build/2682e41d82a7bd8a56a396eba65ae388.data.unityweb',
   frameworkUrl: 'Build/25797199921e5db50b65bd7b9f9e02ca.framework.js.unityweb',
-  codeUrl: 'Build/628807f74c956c680aaed549dd34f2ec.wasm.unityweb',
+  codeUrl: 'Build/a3bda4840631cec7614e691f000a07cc.wasm.unityweb',
   companyName: "Tete Haute",
   productName: "Tête Haute - essai Unity",
   productVersion: "0.1.0",
