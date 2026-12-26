@@ -8,8 +8,9 @@ public class Skater : Rig
     readonly Quaternion upright; // redresse le buste d'origine, un peu penché
 
     // état des gestes
+    public bool brake; // arrêt de hockey : patins en travers, neige devant
     public float speed, turn, load; // vitesse (m/s), virage (-1..1), armé du tir (0..1)
-    float go, pace, shift, phase, swing, lift, twist, bend, reach, leanSide, strikeT = 9, strikeAim, dribble;
+    float halt, stopT, go, pace, shift, phase, swing, lift, twist, bend, reach, leanSide, strikeT = 9, strikeAim, dribble;
     bool strikeHigh;
     float crossT, until; // 0 : foulée droite, 1 : pas croisés ; moment du cycle où le croisé en cours est fini
     int inside; // côté intérieur du virage
@@ -80,6 +81,8 @@ public class Skater : Rig
         // rien ne change d'un coup : ni la cadence, ni le poids qui passe d'un côté à l'autre
         pace = Follow(pace, speed, 6, dt);
         go = Mathf.Clamp01(pace / 3.6f);
+        stopT = Mathf.MoveTowards(stopT, brake ? 1 : 0, dt * (brake ? 5 : 3));
+        halt = Ease(stopT);
         phase += dt * (0.6f + 0.09f * pace) * (1 - 0.25f * crossT) * go; // de longues poussées, pas des petits pas
         dribble += dt * (3 + pace * 0.5f);
         strikeT += dt;
@@ -129,13 +132,13 @@ public class Skater : Rig
         var tip = Quaternion.Euler(0, 0, -leanSide * (20 + 6 * cross));
         body.localRotation = tip;
         float sway = -Mathf.Cos((phase - 0.12f) * Mathf.PI * 2) * go * (1 - cross);
-        float drop = 0.03f + 0.035f * go + 0.09f * load + 0.04f * Mathf.Abs(leanSide) + 0.05f * cross;
+        float drop = 0.03f + 0.035f * go + 0.09f * load + 0.04f * Mathf.Abs(leanSide) + 0.05f * cross + 0.1f * halt;
         const float R = Mathf.Rad2Deg, Tilt = 0.64f;
         float fold = Tilt + bend + 0.15f * go, spin = twist - 0.12f + 0.1f * sway + 0.17f * look, side = 0.1f * load - 0.06f - 0.06f * sway;
-        var waistAt = new Vector3(0.05f * sway, 0.9f - drop, -0.1f);
+        var waistAt = new Vector3(0.05f * sway, 0.9f - drop, -0.1f - 0.1f * halt); // il s'assoit en arrière pour freiner
         var torso = Quaternion.Euler(fold * R, spin * R, side * R);
         pelvis.position = body.TransformPoint(waistAt);
-        Rot(pelvis, Quaternion.Euler(fold * 0.4f * R, twist * 0.3f * R, 0));
+        Rot(pelvis, Quaternion.Euler(fold * 0.4f * R, twist * 0.3f * R - 42 * halt, 0));
         Rot(chest, torso * upright);
         Rot(head, torso * Quaternion.Euler((0.06f - Tilt - 0.8f * (fold - Tilt)) * R, -spin * 0.85f * R + look * 20, -side * 0.85f * R)); // la tête reste levée : on regarde le jeu
 
@@ -154,15 +157,23 @@ public class Skater : Rig
                 toe = Mathf.Lerp(toe, inside * (s == inside ? 8 : 40 * cx), cross);
                 roll = Mathf.Lerp(roll, -inside * ext * 14, cross);
             }
+            var across = Quaternion.Euler(0, -58 * halt, 0); // le bassin se met en travers, le buste regarde toujours devant
+            if (halt > 0)
+            {
+                x = Mathf.Lerp(x, s * 0.1f, halt);
+                z = Mathf.Lerp(z, 0.02f + s * 0.25f, halt);
+                (up, p, roll) = (up * (1 - halt), p * (1 - halt), roll * (1 - halt));
+                toe = Mathf.Lerp(toe, -70, halt);
+            }
             // talon levé en fin de poussée : la pointe reste sur la glace
             float th = p * 14 * Mathf.Deg2Rad, y = up + Ankle * Mathf.Cos(th) + 0.2f * Mathf.Sin(th);
-            var hip = new Vector3(s * 0.092f + waistAt.x, waistAt.y - 0.03f, waistAt.z);
+            var hip = waistAt + Vector3.down * 0.03f + across * new Vector3(s * 0.092f, 0, 0);
             l.a.position = body.TransformPoint(hip);
             Vector3 leg = Quaternion.Inverse(tip) * new Vector3(x, 0, z) + Vector3.up * y - hip; // le corps penche, les lames restent sur la glace
             // presque tendue, la jambe approche de sa longueur en douceur : en butée, le genou claquerait
             float full = l.la + l.lb, over = leg.magnitude / full - 0.94f;
             if (over > 0) leg = leg.normalized * (full * (0.94f + 0.05f * (1 - Mathf.Exp(-over / 0.05f))));
-            Reach(l, hip + leg, new Vector3(s * 0.3f * (1 - cross), 0, 1));
+            Reach(l, hip + leg, across * new Vector3(s * 0.3f * (1 - cross), 0, 1));
             Rot(l.c, Quaternion.Euler(-up * 160 + p * 14, toe, roll));
         }
         Leg(legL, -1);

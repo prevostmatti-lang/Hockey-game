@@ -48,8 +48,8 @@ public class Hud : MonoBehaviour
             Pic("Bord", box, 1, hoop, Color.white);
             Pic("Centre", box, 0.26f, disc, Color.white);
         }
-        stickBase = Pic("Pouce", canvas, 0, hoop, new Color(1, 1, 1, 0.5f));
-        stickKnob = Pic("Pouce centre", canvas, 0, disc, new Color(1, 1, 1, 0.65f));
+        stickBase = Pic("Pouce", canvas, 0, hoop, new Color(1, 1, 1, 0.26f));
+        stickKnob = Pic("Pouce centre", canvas, 0, disc, new Color(1, 1, 1, 0.38f));
         stickBase.rectTransform.sizeDelta = Vector2.one * 124;
         stickKnob.rectTransform.sizeDelta = Vector2.one * 54;
     }

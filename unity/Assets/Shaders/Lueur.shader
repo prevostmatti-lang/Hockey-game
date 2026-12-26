@@ -34,7 +34,7 @@ Shader "Hockey/Lueur"
             }
             half4 frag(Varyings i) : SV_Target
             {
-                half4 c = i.color;
+                half4 c = half4(i.color.rgb * (_Shape > 1.5 ? 1 : 1.7), i.color.a); // plus blanc que la glace, sinon la neige ne s'y voit pas
                 half2 k = i.uv * 2 - 1;
                 if (_Shape > 1.5) { half e = saturate(1 - k.x * k.x); c.a *= e * e * i.uv.y * i.uv.y; } // net en haut, éteint en bas et sur les côtés
                 else if (_Shape > 0.5) { half e = saturate(1 - dot(k, k)); c.a *= e * e; }

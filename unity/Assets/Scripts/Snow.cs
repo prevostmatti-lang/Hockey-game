@@ -15,7 +15,7 @@ public class Snow
         dust.Stop();
         var main = dust.main;
         main.simulationSpace = ParticleSystemSimulationSpace.World;
-        main.maxParticles = 220;
+        main.maxParticles = 260;
         main.gravityModifier = 0.75f;
         main.startSpeed = 0;
         var auto = dust.emission;
@@ -61,18 +61,18 @@ public class Snow
         cuts[1].transform.position = new Vector3(r.x, 0.006f, r.z);
 
         float hard = Mathf.Min(1, Mathf.Abs(scrape));
-        due = Mathf.Min(due + (hard * 150 + vel.magnitude * 1.2f) * dt, 12);
+        due = Mathf.Min(due + (hard * 240 + vel.magnitude * 1.2f) * dt, 16);
         for (; due >= 1; due--)
         {
             var from = Random.value < 0.5f ? l : r;
-            var away = brake ? vel * 0.55f + side * Random.Range(-1.2f, 1.2f) : vel * 0.45f - side * (Mathf.Sign(scrape) * Random.Range(0.4f, 2.2f) * hard);
+            var away = brake ? vel * Random.Range(0.7f, 1.25f) + side * Random.Range(-1.1f, 1.1f) : vel * 0.45f - side * (Mathf.Sign(scrape) * Random.Range(0.4f, 2.2f) * hard);
             dust.Emit(new ParticleSystem.EmitParams
             {
                 position = new Vector3(from.x, 0.03f, from.z) + Random.insideUnitSphere * 0.06f,
-                velocity = away + Vector3.up * Random.Range(0.3f, 0.7f + 1.5f * hard),
-                startSize = Random.Range(0.05f, 0.09f + 0.13f * hard),
+                velocity = away + Vector3.up * Random.Range(0.3f, 0.7f + 1.9f * hard),
+                startSize = Random.Range(0.04f, 0.09f + 0.17f * hard),
                 startLifetime = Random.Range(0.25f, 0.4f + 0.35f * hard),
-                startColor = new Color(0.92f, 0.96f, 1, 0.3f + 0.35f * hard),
+                startColor = new Color(0.92f, 0.96f, 1, 0.3f + 0.4f * hard),
             }, 1);
         }
     }

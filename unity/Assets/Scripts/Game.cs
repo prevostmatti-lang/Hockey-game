@@ -637,7 +637,7 @@ public class Game : MonoBehaviour
         float acc = want > v ? Mathf.Lerp(8.5f, 5.5f, bend) * (1 - 0.6f * v / vmax) : stop ? 7 : 0.5f + bend; // les carres mordent un peu, mais il garde sa glisse
         float sp = Mathf.MoveTowards(v, want, acc * dt);
         scrape = stop ? v / 5 : bend > 0.4f ? Mathf.Sign(me.turn) * (bend - 0.4f) * v / 6 : 0;
-        braking = stop;
+        me.brake = braking = stop && v > 1;
         // la vitesse tourne vers l'avant du joueur, dans la limite de l'accroche des lames
         var goal = Forward * sp;
         vel = Vector3.MoveTowards(vel, goal, (9 + 6) * dt);
@@ -832,7 +832,7 @@ public class Game : MonoBehaviour
             float want = Mathf.LerpAngle(yaw * Mathf.Rad2Deg, to * Mathf.Rad2Deg, 0.6f);
             camYaw = Mathf.LerpAngle(camYaw * Mathf.Rad2Deg, want, 1 - Mathf.Exp(-2.5f * dt)) * Mathf.Deg2Rad;
             var d = new Vector3(Mathf.Sin(camYaw), 0, Mathf.Cos(camYaw));
-            at = pos - d * (tall ? 3.2f : 3.7f) + Vector3.up * (tall ? 2.1f : 1.85f);
+            at = pos - d * (tall ? 3.2f : 2.9f) + Vector3.up * (tall ? 2.1f : 1.7f);
             look = pos + d * 5 + Vector3.up * 0.6f;
             f = (tall ? 84 : 68) + Mathf.Clamp01(vel.magnitude / 7) * 12; // grand angle, qui s'élargit encore avec la vitesse
             round = 0.5f;

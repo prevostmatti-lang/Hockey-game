@@ -248,6 +248,11 @@ public static class HockeyBuild
             Close("k2-joueur-dos", "Joueur", new Vector3(-1.2f, 1.7f, -3f), 0.75f, 34, 600, 700);
             Close("k3-mains", "Joueur", new Vector3(-0.6f, 1.2f, 2f), 0.85f, 26, 600, 600);
             Close("k4-tete", "Joueur", new Vector3(0.5f, 1.4f, 1.6f), 1.3f, 24, 600, 600);
+            g.Play(0);
+            Run(100, new Vector2(0, 1));
+            Run(16, new Vector2(0, -1));
+            Close("k5-freine-dos", "Joueur", new Vector3(-1.2f, 1.7f, -3f), 0.75f, 34, 600, 700);
+            Close("k6-freine-face", "Joueur", new Vector3(1.6f, 1.2f, 3f), 0.7f, 34, 600, 700);
             Approach(0);
             Snap("j3-vise");
             Snap("j4-paysage", 760, 350);
@@ -274,7 +279,7 @@ public static class HockeyBuild
                 {
                     Run(1, periode > 0 ? new Vector2(i / periode % 2 == 0 ? 0.9f : -0.9f, 0.6f) : new Vector2(0, 1));
                     var c = System.Array.ConvertAll(bones, t => root.InverseTransformPoint(t.position));
-                    if (a != null) for (int j = 0; j < 4; j++) { float acc = (a[j] - 2 * b[j] + c[j]).magnitude * 3600; if (acc > worst) { worst = acc; when = $"image {i}, os {bones[j].name}, z {root.position.z:0.0}"; } sum += acc; count++; }
+                    if (a != null) for (int j = 0; j < 4; j++) { float acc = (a[j] - 2 * b[j] + c[j]).magnitude * 3600; if (acc > worst) { worst = acc; when = $"image {i}, os {bones[j].name}, z {root.position.z:0.0} : {a[j]:0.000} {b[j]:0.000} {c[j]:0.000}"; } sum += acc; count++; }
                     a = b;
                     b = c;
                 }
