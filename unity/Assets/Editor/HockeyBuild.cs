@@ -392,6 +392,7 @@ public static class HockeyBuild
                         if (g.state == Game.State.Loose) t += 1 / 60f;
                         if (before == Game.State.Loose && g.state == Game.State.Skate && !got) { got = true; taken++; wait += t; since = 0; }
                     }
+                    if (was && !got) Debug.Log($"HOCKEY: rebond manqué {Game.Levels[lv].name} {n} après {t:0.0} s : gardien le tient {g.Caught}, palet {disc.position}, joueur {body.position}");
                     shots++;
                     if (g.goals > 0) { if (was) second++; else first++; }
                     else if (g.Caught) covered++;
@@ -487,7 +488,7 @@ public static class HockeyBuild
             foreach (int first in new[] { -1, 1 })
             {
                 g.Play(1);
-                Run(100, new Vector2(0, 1));
+                Run(80, new Vector2(0, 1));
                 Run(32, new Vector2(first, 0.6f));
                 Run(50, new Vector2(-first, 0.6f));
                 Debug.Log($"HOCKEY: feinte {first} -> réussie={g.Deked}, trous {g.Openness(0):0.0} {g.Openness(1):0.0} {g.Openness(2):0.0} {g.Openness(3):0.0}, gardien x={g.keeper.root.position.x:0.00}");
@@ -500,7 +501,7 @@ public static class HockeyBuild
                     for (int n = 0; n < 40; n++)
                     {
                         g.Play(lv);
-                        Run(100, new Vector2(0, 1));
+                        Run(80, new Vector2(0, 1));
                         Run(pas, new Vector2(1, 0.6f));
                         Run(50, new Vector2(-1, 0.6f));
                         if (g.Deked) { ok++; continue; }
