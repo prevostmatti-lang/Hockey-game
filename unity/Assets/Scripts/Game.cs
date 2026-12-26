@@ -823,7 +823,7 @@ public class Game : MonoBehaviour
             float want = Mathf.LerpAngle(yaw * Mathf.Rad2Deg, to * Mathf.Rad2Deg, 0.6f);
             camYaw = Mathf.LerpAngle(camYaw * Mathf.Rad2Deg, want, 1 - Mathf.Exp(-2.5f * dt)) * Mathf.Deg2Rad;
             var d = new Vector3(Mathf.Sin(camYaw), 0, Mathf.Cos(camYaw));
-            at = pos - d * (tall ? 3.9f : 4.1f) + Vector3.up * (tall ? 2.4f : 2);
+            at = pos - d * (tall ? 3.5f : 3.9f) + Vector3.up * (tall ? 2.25f : 1.95f);
             look = pos + d * 5 + Vector3.up * 0.6f;
             f = (tall ? 84 : 68) + Mathf.Clamp01(vel.magnitude / 7) * 12; // grand angle, qui s'élargit encore avec la vitesse
             round = 0.5f;
