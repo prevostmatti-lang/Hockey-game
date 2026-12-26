@@ -44,7 +44,7 @@ public class Game : MonoBehaviour
     Snow snow;
     float scrape; // glace grattée : 0 à 1, signe = côté du virage
     bool braking;
-    readonly Vector4[] under = new Vector4[2];
+    readonly Vector4[] feet = new Vector4[2];
     Hud hud;
     Sfx sfx;
     System.Random rand = new();
@@ -844,9 +844,9 @@ public class Game : MonoBehaviour
         fov = Mathf.Lerp(fov, f, a);
         bool eyes = state == State.Aim || (state is State.Shot or State.Result && shotHole >= 0);
         me.Show(!eyes || state == State.Aim && new Vector2(camPos.x - pos.x, camPos.z - pos.z).magnitude > 2);
-        under[0] = new Vector4(pos.x, pos.z, 0.16f, 0);
-        under[1] = new Vector4(keeper.root.position.x, keeper.root.position.z, 0.3f, 0);
-        Shader.SetGlobalVectorArray("_Under", under);
+        feet[0] = new Vector4(pos.x, pos.z, 0.16f, 0);
+        feet[1] = new Vector4(keeper.root.position.x, keeper.root.position.z, 0.3f, 0);
+        Shader.SetGlobalVectorArray("_Under", feet);
         cam.transform.position = camPos;
         cam.transform.LookAt(camLook);
         cam.fieldOfView = fov;
