@@ -91,7 +91,7 @@ public static class HockeyBuild
             EditorUtility.SetDirty(m);
             return m;
         }
-        Flat("Crowd", true, new Color(0.17f, 0.2f, 0.31f)); // dans la pénombre : la glace et les joueurs ressortent
+        Flat("Crowd", true, new Color(0.25f, 0.27f, 0.36f)); // dans la pénombre : la glace et les joueurs ressortent
         Flat("Sign", false, new Color(1.25f, 1.25f, 1.3f));
         // garde la variante « lumineuse » (lampes, lampe de but) dans la version web
         var glow = Mat("Glow", 0.2f, 0, false, Color.white);
@@ -105,8 +105,8 @@ public static class HockeyBuild
         Fx<Tonemapping>().mode.value = TonemappingMode.Neutral;
         var b = Fx<Bloom>(); b.intensity.value = 0.55f; b.threshold.value = 1.05f; b.scatter.value = 0.68f;
         Fx<Vignette>().intensity.value = 0.3f;
-        var ca = Fx<ColorAdjustments>(); ca.saturation.value = 14; ca.contrast.value = 20; ca.postExposure.value = 0.25f;
-        var tones = Fx<ShadowsMidtonesHighlights>(); tones.shadows.value = new Vector4(0.86f, 0.95f, 1.18f, 0); tones.highlights.value = new Vector4(1.04f, 1, 0.95f, 0); // ombres froides, lumières chaudes
+        var ca = Fx<ColorAdjustments>(); ca.saturation.value = -6; ca.contrast.value = 18; ca.postExposure.value = 0.25f;
+        var tones = Fx<ShadowsMidtonesHighlights>(); tones.shadows.value = new Vector4(0.95f, 0.98f, 1.07f, 0); tones.highlights.value = new Vector4(1.04f, 1, 0.95f, 0); // ombres froides, lumières chaudes
         EditorUtility.SetDirty(look);
 
         var names = QualitySettings.names;
@@ -268,16 +268,17 @@ public static class HockeyBuild
                 var bones = System.Array.ConvertAll(new[] { "footL", "footR", "shinL", "shinR" }, n => System.Array.Find(root.GetComponentsInChildren<Transform>(), t => t.name == n));
                 Vector3[] a = null, b = null;
                 float worst = 0, sum = 0;
+                string when = "";
                 int count = 0;
                 for (int i = 0; i < 150; i++)
                 {
                     Run(1, periode > 0 ? new Vector2(i / periode % 2 == 0 ? 0.9f : -0.9f, 0.6f) : new Vector2(0, 1));
                     var c = System.Array.ConvertAll(bones, t => root.InverseTransformPoint(t.position));
-                    if (a != null) for (int j = 0; j < 4; j++) { float acc = (a[j] - 2 * b[j] + c[j]).magnitude * 3600; worst = Mathf.Max(worst, acc); sum += acc; count++; }
+                    if (a != null) for (int j = 0; j < 4; j++) { float acc = (a[j] - 2 * b[j] + c[j]).magnitude * 3600; if (acc > worst) { worst = acc; when = $"image {i}, os {bones[j].name}, z {root.position.z:0.0}"; } sum += acc; count++; }
                     a = b;
                     b = c;
                 }
-                Debug.Log($"HOCKEY: à-coups {nom} : moyenne {sum / count:0}, max {worst:0} m/s²");
+                Debug.Log($"HOCKEY: à-coups {nom} : moyenne {sum / count:0}, max {worst:0} m/s² ({when})");
             }
             foreach (int k in new[] { 1, -1 })
             {

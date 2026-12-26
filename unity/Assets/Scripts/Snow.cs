@@ -43,7 +43,7 @@ public class Snow
             t.time = 9;
             t.minVertexDistance = 0.12f;
             t.widthMultiplier = 0.028f;
-            t.startColor = new Color(0.93f, 0.97f, 1, 0.75f);
+            t.startColor = new Color(0.93f, 0.97f, 1, 0.5f);
             t.endColor = new Color(0.93f, 0.97f, 1, 0);
             t.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }

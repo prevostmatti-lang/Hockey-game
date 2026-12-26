@@ -73,7 +73,7 @@ Shader "Hockey/Glace fond"
                 float2 l = i.ws.xz + d.xz * up;
                 float2 q = float2(abs(abs(abs(l.x) - 6) - 3), abs(frac((l.y + 28) / 8 + 0.5) - 0.5) * 8);
                 float lamp = (1 - smoothstep(0.8 - b, 0.8 + b, q.x)) * (1 - smoothstep(0.35 - b, 0.35 + b, q.y)) * step(abs(l.y), 32) * step(abs(l.x), 13);
-                c += half3(1, 0.97, 0.92) * (lamp * 5 / (1 + b * b));
+                c += half3(1, 0.97, 0.92) * (lamp * 9 / (1 + b * b));
                 return half4(c, 1);
             }
             ENDHLSL
