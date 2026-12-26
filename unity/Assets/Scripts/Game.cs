@@ -41,6 +41,10 @@ public class Game : MonoBehaviour
     Material lampMat;
     TrailRenderer trail;
     LensDistortion lens;
+    Snow snow;
+    float scrape; // glace grattée : 0 à 1, signe = côté du virage
+    bool braking;
+    readonly Vector4[] under = new Vector4[2];
     Hud hud;
     Sfx sfx;
     System.Random rand = new();
@@ -80,12 +84,12 @@ public class Game : MonoBehaviour
     public void Build()
     {
         RenderSettings.ambientMode = AmbientMode.Trilight;
-        RenderSettings.ambientSkyColor = new Color(0.62f, 0.7f, 0.82f);
-        RenderSettings.ambientEquatorColor = new Color(0.5f, 0.54f, 0.6f);
-        RenderSettings.ambientGroundColor = new Color(0.78f, 0.82f, 0.9f); // la glace renvoie la lumière
+        RenderSettings.ambientSkyColor = new Color(0.4f, 0.48f, 0.64f);
+        RenderSettings.ambientEquatorColor = new Color(0.3f, 0.35f, 0.45f);
+        RenderSettings.ambientGroundColor = new Color(0.5f, 0.57f, 0.7f); // la glace renvoie la lumière
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.Linear;
-        RenderSettings.fogColor = new Color(0.05f, 0.09f, 0.18f);
+        RenderSettings.fogColor = new Color(0.025f, 0.045f, 0.1f);
         RenderSettings.fogStartDistance = 35;
         RenderSettings.fogEndDistance = 110;
 
@@ -94,9 +98,9 @@ public class Game : MonoBehaviour
         var sun = new GameObject("Projecteurs").AddComponent<Light>();
         sun.type = LightType.Directional;
         sun.color = new Color(1, 0.965f, 0.9f);
-        sun.intensity = 1.15f;
+        sun.intensity = 1.65f;
         sun.shadows = LightShadows.Soft;
-        sun.shadowStrength = 0.55f;
+        sun.shadowStrength = 0.75f;
         sun.transform.rotation = Quaternion.Euler(58, 28, 0);
 
         me = new Skater(world);
@@ -120,8 +124,9 @@ public class Game : MonoBehaviour
         {
             float a = i * Mathf.PI / 20, b = (i + 1) * Mathf.PI / 20;
             Vector3 P(float t, float d) => new(Mathf.Sin(t) * d, 0, Mathf.Cos(t) * d);
-            r.Quad(P(a, 0.52f), P(a, 0.6f), P(b, 0.6f), P(b, 0.52f), MeshKit.C.Yellow);
+            r.Quad(P(a, 0.57f), P(a, 0.6f), P(b, 0.6f), P(b, 0.57f), MeshKit.C.Yellow);
         }
+        snow = new Snow(world);
         ring = r.Spawn("Toi", world, Mats.Matte, false).transform;
         arrow = new GameObject("Flèche").transform;
         spot = new GameObject("Anneau").transform;
@@ -201,6 +206,7 @@ public class Game : MonoBehaviour
         camYaw = yaw;
         vel = Forward * 2.5f;
         me.root.SetPositionAndRotation(pos, Quaternion.Euler(0, angle, 0));
+        snow.Clear();
         Own();
         safe = 0;
         grab = Vector3.zero;
@@ -234,7 +240,7 @@ public class Game : MonoBehaviour
 
     Vector3 Forward => new(Mathf.Sin(yaw), 0, Mathf.Cos(yaw));
     void PuckOnStick() => puck.pos = OnStick + grab;
-    Vector3 OnStick => me.root.TransformPoint(Skater.PuckSpot + new Vector3(0, 0.02f, 0));
+    Vector3 OnStick => me.root.TransformPoint(me.PuckSpot + new Vector3(0, 0.02f, 0));
     static float Flat(Vector3 a, Vector3 b) => new Vector2(a.x - b.x, a.z - b.z).magnitude;
 
     // ---------- partie ----------
@@ -559,6 +565,7 @@ public class Game : MonoBehaviour
         Rink.goal.Step(dt);
         Rink.crowd.Step(real);
         me.Pose(dt);
+        snow.Step(dt, me, vel, scrape, braking);
         if (caught) puck.pos = Vector3.Lerp(puck.pos, keeper.Pocket, 1 - Mathf.Exp(-30 * dt)); // il glisse au fond du panier
         if (under) puck.pos = Vector3.Lerp(puck.pos, keep + Vector3.up * 0.02f, 1 - Mathf.Exp(-9 * dt)); // il tombe, et le gardien se couche dessus
         if (state == State.Aim) Measure(look = (look + 1) % 5);
@@ -627,8 +634,10 @@ public class Game : MonoBehaviour
         }
         else { seek = false; me.turn = 0; want = Mathf.Max(0, v - 0.6f); }
         if (stop) want = 0;
-        float acc = want > v ? Mathf.Lerp(8.5f, 5.5f, bend) * (1 - 0.6f * v / vmax) : stop ? 7 : v > Curve ? 5 * bend + 0.5f : 0.5f; // lancé, il ralentit d'abord à la vitesse de virage
+        float acc = want > v ? Mathf.Lerp(8.5f, 5.5f, bend) * (1 - 0.6f * v / vmax) : stop ? 7 : 0.5f + bend; // les carres mordent un peu, mais il garde sa glisse
         float sp = Mathf.MoveTowards(v, want, acc * dt);
+        scrape = stop ? v / 5 : bend > 0.4f ? Mathf.Sign(me.turn) * (bend - 0.4f) * v / 6 : 0;
+        braking = stop;
         // la vitesse tourne vers l'avant du joueur, dans la limite de l'accroche des lames
         var goal = Forward * sp;
         vel = Vector3.MoveTowards(vel, goal, (9 + 6) * dt);
@@ -823,7 +832,7 @@ public class Game : MonoBehaviour
             float want = Mathf.LerpAngle(yaw * Mathf.Rad2Deg, to * Mathf.Rad2Deg, 0.6f);
             camYaw = Mathf.LerpAngle(camYaw * Mathf.Rad2Deg, want, 1 - Mathf.Exp(-2.5f * dt)) * Mathf.Deg2Rad;
             var d = new Vector3(Mathf.Sin(camYaw), 0, Mathf.Cos(camYaw));
-            at = pos - d * (tall ? 3.5f : 3.9f) + Vector3.up * (tall ? 2.25f : 1.95f);
+            at = pos - d * (tall ? 3.2f : 3.7f) + Vector3.up * (tall ? 2.1f : 1.85f);
             look = pos + d * 5 + Vector3.up * 0.6f;
             f = (tall ? 84 : 68) + Mathf.Clamp01(vel.magnitude / 7) * 12; // grand angle, qui s'élargit encore avec la vitesse
             round = 0.5f;
@@ -835,6 +844,9 @@ public class Game : MonoBehaviour
         fov = Mathf.Lerp(fov, f, a);
         bool eyes = state == State.Aim || (state is State.Shot or State.Result && shotHole >= 0);
         me.Show(!eyes || state == State.Aim && new Vector2(camPos.x - pos.x, camPos.z - pos.z).magnitude > 2);
+        under[0] = new Vector4(pos.x, pos.z, 0.16f, 0);
+        under[1] = new Vector4(keeper.root.position.x, keeper.root.position.z, 0.3f, 0);
+        Shader.SetGlobalVectorArray("_Under", under);
         cam.transform.position = camPos;
         cam.transform.LookAt(camLook);
         cam.fieldOfView = fov;

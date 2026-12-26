@@ -54,7 +54,7 @@ public static class HockeyBuild
         Mat("Matte", 0.22f, 0, false, Color.white);
         Mat("Shiny", 0.72f, 0.1f, false, Color.white);
         // nos propres shaders (Assets/Shaders)
-        foreach (var (name, shader) in new[] { ("Relief", "Hockey/Tenue"), ("IceDeep", "Hockey/Glace fond"), ("Mirror", "Hockey/Reflet"), ("Ice", "Hockey/Glace") })
+        foreach (var (name, shader) in new[] { ("Relief", "Hockey/Tenue"), ("IceDeep", "Hockey/Glace fond"), ("Mirror", "Hockey/Reflet"), ("Ice", "Hockey/Glace"), ("Trace", "Hockey/Lueur"), ("Snow", "Hockey/Lueur"), ("Beam", "Hockey/Lueur") })
         {
             var path = $"Assets/Resources/Mats/{name}.mat";
             var m = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -64,6 +64,7 @@ public static class HockeyBuild
             m.shaderKeywords = System.Array.Empty<string>();
             m.renderQueue = -1;
             if (name == "Relief") m.SetFloat("_Cull", 2);
+            if (shader == "Hockey/Lueur") { m.SetFloat("_Shape", name == "Trace" ? 0 : name == "Snow" ? 1 : 2); m.SetFloat("_Add", name == "Beam" ? 1 : 10); }
             EditorUtility.SetDirty(m);
         }
         var glass = Mat("Glass", 0.35f, 0, true, new Color(0.7f, 0.85f, 1, 0.06f), true);
@@ -90,7 +91,7 @@ public static class HockeyBuild
             EditorUtility.SetDirty(m);
             return m;
         }
-        Flat("Crowd", true, new Color(0.5f, 0.53f, 0.62f));
+        Flat("Crowd", true, new Color(0.17f, 0.2f, 0.31f)); // dans la pénombre : la glace et les joueurs ressortent
         Flat("Sign", false, new Color(1.25f, 1.25f, 1.3f));
         // garde la variante « lumineuse » (lampes, lampe de but) dans la version web
         var glow = Mat("Glow", 0.2f, 0, false, Color.white);
@@ -98,19 +99,15 @@ public static class HockeyBuild
         glow.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
         glow.SetColor("_EmissionColor", Color.white);
 
-        var look = AssetDatabase.LoadAssetAtPath<VolumeProfile>("Assets/Resources/Look.asset");
-        if (look && look.TryGet<ColorAdjustments>(out var tone)) { tone.postExposure.value = 0.28f; tone.contrast.value = 12; EditorUtility.SetDirty(tone); }
-        if (!look)
-        {
-            look = ScriptableObject.CreateInstance<VolumeProfile>();
-            AssetDatabase.CreateAsset(look, "Assets/Resources/Look.asset");
-            T Fx<T>() where T : VolumeComponent { var c = look.Add<T>(true); AssetDatabase.AddObjectToAsset(c, look); return c; }
-            Fx<Tonemapping>().mode.value = TonemappingMode.Neutral;
-            var b = Fx<Bloom>(); b.intensity.value = 0.3f; b.threshold.value = 1.1f; b.scatter.value = 0.6f;
-            Fx<Vignette>().intensity.value = 0.22f;
-            var ca = Fx<ColorAdjustments>(); ca.saturation.value = 10; ca.contrast.value = 12; ca.postExposure.value = 0.28f;
-            EditorUtility.SetDirty(look);
-        }
+        var look = ScriptableObject.CreateInstance<VolumeProfile>();
+        AssetDatabase.CreateAsset(look, "Assets/Resources/Look.asset");
+        T Fx<T>() where T : VolumeComponent { var c = look.Add<T>(true); AssetDatabase.AddObjectToAsset(c, look); return c; }
+        Fx<Tonemapping>().mode.value = TonemappingMode.Neutral;
+        var b = Fx<Bloom>(); b.intensity.value = 0.55f; b.threshold.value = 1.05f; b.scatter.value = 0.68f;
+        Fx<Vignette>().intensity.value = 0.3f;
+        var ca = Fx<ColorAdjustments>(); ca.saturation.value = 14; ca.contrast.value = 20; ca.postExposure.value = 0.25f;
+        var tones = Fx<ShadowsMidtonesHighlights>(); tones.shadows.value = new Vector4(0.86f, 0.95f, 1.18f, 0); tones.highlights.value = new Vector4(1.04f, 1, 0.95f, 0); // ombres froides, lumières chaudes
+        EditorUtility.SetDirty(look);
 
         var names = QualitySettings.names;
         int was = QualitySettings.GetQualityLevel();

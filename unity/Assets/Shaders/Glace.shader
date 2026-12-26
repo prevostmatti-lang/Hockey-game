@@ -23,6 +23,7 @@ Shader "Hockey/Glace"
             #include "Glace.hlsl"
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             TEXTURE2D(_Logo); SAMPLER(sampler_Logo);
+            float4 _Under[2]; // joueur et gardien (Game.View) : la glace s'assombrit sous eux
 
             half4 frag(Varyings i) : SV_Target
             {
@@ -34,7 +35,7 @@ Shader "Hockey/Glace"
                 float2 l = p / 6.8 + 0.5;
                 half4 logo = SAMPLE_TEXTURE2D(_Logo, sampler_Logo, l);
                 c = lerp(c, logo.rgb, logo.a * all(abs(l - 0.5) < 0.495));
-                c = lerp(c * 0.76, half3(0.93, 0.96, 1), m.z * 0.55); // plus claire, elle frôlerait le blanc pur : ombres et rayures disparaîtraient
+                c = lerp(c * half3(0.6, 0.64, 0.7), half3(0.84, 0.9, 1), m.z * 0.6); // plus claire, elle frôlerait le blanc pur : ombres et rayures disparaîtraient
 
                 Light sun = GetMainLight(TransformWorldToShadowCoord(i.ws));
                 half3 n = normalize(half3(m.x * 0.5, 1, m.y * 0.5));
@@ -42,7 +43,12 @@ Shader "Hockey/Glace"
                 half glint = pow(saturate(dot(n, normalize(sun.direction + view))), 90) * m.z * 1.5; // les rayures accrochent la lumière
                 c = c * lit + sun.color * (glint * sun.shadowAttenuation);
 
-                half f = 0.05 + 0.80 * pow(1 - saturate(view.y), 4);
+                // projecteurs : des flaques de lumière au milieu, plus sombre vers les bandes
+                half pool = exp(-i.ws.x * i.ws.x / 75) * (0.82 + 0.18 * cos(i.ws.z * 0.7));
+                c *= lerp(0.62, 1.12, pool);
+                for (int k = 0; k < 2; k++) { float2 e = i.ws.xz - _Under[k].xy; c *= 1 - 0.5 * exp(-dot(e, e) / _Under[k].z); }
+
+                half f = 0.07 + 0.83 * pow(1 - saturate(view.y), 3.2);
                 return half4(MixFog(c, i.fog), 1 - f * (1 - 0.7 * m.z));
             }
             ENDHLSL

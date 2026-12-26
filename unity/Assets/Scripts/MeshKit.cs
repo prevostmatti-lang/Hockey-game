@@ -211,5 +211,6 @@ public static class Mats
     public static Material Cloth(Texture t) => Get("Matte", t);
     public static Material Gloss(Texture t) => Get("Shiny", t);
     public static Material Crowd(Texture t) => Get("Crowd", t);
+    public static Material Soft(string name) => Get(name); // Trace, Snow ou Beam (Lueur.shader)
     public static Material Sign(Texture t) => Get("Sign", t);
 }

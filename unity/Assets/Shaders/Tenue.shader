@@ -76,6 +76,8 @@ Shader "Hockey/Tenue"
                 s.alpha = 1;
                 half4 c = UniversalFragmentPBR(d, s);
                 c.rgb += tex.rgb * d.bakedGI * (_Sheen * ao * pow(1 - saturate(dot(n, d.viewDirectionWS)), 3));
+                half rim = pow(1 - saturate(dot(n, d.viewDirectionWS)), 3) * saturate(n.y * 0.6 + 0.4);
+                c.rgb += half3(0.5, 0.66, 1) * (rim * ao * 0.45); // projecteurs de derrière : le joueur se détache du fond
                 return half4(MixFog(c.rgb, d.fogCoord), 1);
             }
             ENDHLSL

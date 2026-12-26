@@ -19,13 +19,14 @@ public class Sheet
         t.AddRange(new[] { i, i + 1, i + 2, i, i + 2, i + 3 });
     }
 
-    public Transform Spawn(string name, Transform parent, Material mat)
+    public Transform Spawn(string name, Transform parent, Material mat, Color? tint = null)
     {
         var m = new Mesh { name = name, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
         m.SetVertices(v);
         m.SetNormals(n);
         m.SetUVs(0, uv);
         m.SetTriangles(t, 0);
+        if (tint is { } c) m.SetColors(v.ConvertAll(_ => c));
         m.RecalculateBounds();
         var go = new GameObject(name);
         go.transform.SetParent(parent, false);

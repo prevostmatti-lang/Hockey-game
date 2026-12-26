@@ -101,6 +101,7 @@ public static class Rink
         // Bandes : plinthe jaune, panneau blanc, lisse bleue ; puis la vitre
         var kit = new MeshKit();
         var glass = new MeshKit();
+        var boards = kit;
         var outer = Outline(0.12f);
         for (int i = 0; i < edge.Count; i++)
         {
@@ -134,6 +135,7 @@ public static class Rink
 
         // Gradins : deux étages, escaliers, garde-corps, et le public (des silhouettes dessinées, tournées vers la glace)
         crowd = new Crowd(root);
+        kit = new MeshKit(); // à part des bandes : tout ce qui est hors de la glace reste dans la pénombre
         var led = new Sheet();
         var rand = new System.Random(11);
         for (int row = 0; row < 17; row++)
@@ -216,7 +218,10 @@ public static class Rink
         }
         led.Spawn("Écrans", root, Mats.Sign(signs));
         kit.Box(new Vector3(0, 11.4f, 0), new Vector3(5.15f, 3.3f, 5.15f), C.Dark);
-        kit.Spawn("Aréna", root, Mats.Matte, false);
+        var dim = new Material(Mats.Matte);
+        dim.SetColor("_BaseColor", new Color(0.42f, 0.46f, 0.6f));
+        kit.Spawn("Aréna", root, dim, false);
+        boards.Spawn("Bandes", root, Mats.Matte, false);
         glass.Spawn("Vitres", root, Mats.Glass, false);
         var lamps = new MeshKit();
         for (int z = -28; z <= 28; z += 8) foreach (int x in new[] { -9, -3, 3, 9 }) lamps.Box(new Vector3(x, 13.7f, z), new Vector3(1.6f, 0.14f, 0.7f), C.White);
@@ -224,6 +229,12 @@ public static class Rink
         glow.EnableKeyword("_EMISSION");
         glow.SetColor("_EmissionColor", Color.white * 3f);
         lamps.Spawn("Lampes", root, glow, false);
+
+        // faisceaux des projecteurs dans l'air froid
+        var beams = new Sheet();
+        foreach (int z in new[] { -12, 4, 20 }) foreach (int x in new[] { -9, -3, 3, 9 })
+            beams.Quad(new Vector3(x * 0.8f - 3.4f, 1.5f, z), new Vector3(x - 0.8f, 13.6f, z), new Vector3(x + 0.8f, 13.6f, z), new Vector3(x * 0.8f + 3.4f, 1.5f, z), 0, 1, 0, 1);
+        beams.Spawn("Faisceaux", root, Mats.Soft("Beam"), new Color(0.6f, 0.75f, 1, 0.1f));
 
         var net = NetTexture();
         goal = new Cage(root, net, 1);
