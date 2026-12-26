@@ -752,7 +752,6 @@ function tryFlick(p) {
   }
   const info = G.sim.release(aim, power, { lifted });
   if (!info) return false;
-  sfx.puck();
   if (info.lifted) setBanner('🪂 Passe levée !', 'info');
   return true;
 }
@@ -795,7 +794,6 @@ function aimTimeout(text = '⏱️ Trop tard pour viser : tir au hasard !') {
   if (!G.sim) return;
   const info = G.sim.release(a.aim, a.power);
   if (!info) return;
-  sfx.puck();
   setBanner(text, 'info');
 }
 
@@ -859,9 +857,7 @@ for (const b of document.querySelectorAll('.zone-btn')) {
     if (G.radar == null) G.radar = allSeen();
     const power = G.aiming.power;
     stopAiming();
-    const info = G.sim.release(0, Math.max(0.5, power), { zone: b.dataset.zone });
-    if (!info) return;
-    sfx.puck();
+    G.sim.release(0, Math.max(0.5, power), { zone: b.dataset.zone });
   });
 }
 
@@ -871,7 +867,7 @@ window.addEventListener('keydown', (e) => {
   keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key);
   if (e.key === ' ' && G.sim) {
     if (G.radar == null) G.radar = allSeen();
-    if (G.sim.release(G.sim.state.me.yaw + G.sim.state.me.head, 0.7)) sfx.puck();
+    G.sim.release(G.sim.state.me.yaw + G.sim.state.me.head, 0.7);
   }
 });
 window.addEventListener('keyup', (e) => keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key));
@@ -900,7 +896,7 @@ function handleEvents() {
   while (G.evIdx < st.events.length) {
     const ev = st.events[G.evIdx++];
     if ((ev.type === 'oppPass' || ev.type === 'oppShot') && G.radar == null) G.radar = allSeen();
-    if (ev.type === 'oppPass' || ev.type === 'oppShot') sfx.puck();
+    if (ev.type === 'oppPass' || ev.type === 'oppShot' || 'backhand' in ev) sfx.puck(); // backhand : ma passe ou mon tir, quand le palet quitte ma palette
     else if (ev.type === 'call') sfx.call();
     else if (ev.type === 'pass' && st.passer && ev.from === st.passer.num && !st.received) {
       sfx.puck();
@@ -970,6 +966,7 @@ function onOver(over) {
   if (over.type === 'goal') {
     flash('BUT ! 🚨');
     sfx.horn();
+    world.cheer();
   } else if (over.type === 'recovered') {
     flash('💪 Récupéré !');
     sfx.good();

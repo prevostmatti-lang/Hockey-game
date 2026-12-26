@@ -4,6 +4,16 @@
 // Repère d'Unity : +z vers le tireur, +x à SA droite (bouclier et crosse) ; tout le groupe est en miroir pour three.js.
 import * as THREE from '../vendor/three.module.min.js';
 
+/** Lumière d'aréna sur les tenues : elle tombe du plafond, et les projecteurs de derrière soulignent les bords. Les couleurs vives ne sont jamais brûlées. */
+export function arenaLight(sh) {
+  sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+    float skyward = inverseTransformDirection(normal, viewMatrix).y;
+    outgoingLight *= mix(0.5, 1.0, smoothstep(-0.7, 0.75, skyward));
+    outgoingLight += vec3(0.5, 0.66, 1.0) * 0.3 * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0) * saturate(skyward * 0.6 + 0.4);
+    outgoingLight /= 1.0 + 0.35 * max(0.0, max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)) - 0.6);
+    #include <opaque_fragment>`);
+}
+
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const Q = () => new THREE.Quaternion();
 const cl = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
@@ -80,7 +90,10 @@ export async function loadGoalie() {
   const [normalMap, roughnessMap, red, blue] = await Promise.all([tex('gardien-relief.webp'), tex('gardien-mat.webp'), tex('gardien-red.webp', true), tex('gardien-blue.webp', true)]);
   const gear = (map) => new THREE.MeshStandardMaterial({ map, normalMap, normalScale: new THREE.Vector2(1.4, 1.4), roughnessMap, roughness: 1, vertexColors: true, toneMapped: false });
   const mats = { red: gear(red), blue: gear(blue) };
-  for (const m of Object.values(mats)) m.color.setScalar(0.98);
+  for (const m of Object.values(mats)) {
+    m.color.setScalar(1.05);
+    m.onBeforeCompile = arenaLight;
+  }
   const steel = new THREE.MeshStandardMaterial({ color: 0x8b9098, metalness: 0.4, roughness: 0.35 });
   KIT = { geo, mats, steel, binds: head.binds };
 }

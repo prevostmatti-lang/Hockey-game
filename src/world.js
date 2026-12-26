@@ -1,7 +1,7 @@
 // Monde 3D : patinoire, buts, joueurs, palet, et caméra à hauteur des yeux.
 import * as THREE from '../vendor/three.module.min.js';
 import { GAIT, CROSS, loop } from './gait.js';
-import { loadGoalie, makeGoalie } from './goalie.js';
+import { arenaLight, loadGoalie, makeGoalie } from './goalie.js';
 import { makeCage } from './cage.js';
 import { GOAL_LINE } from './physics.js';
 
@@ -121,21 +121,25 @@ function iceCoat(material) {
         float cut = min(1.0, mk.r);
         float snow = min(1.0, mk.g * 1.3);
         outgoingLight *= mix(vec3(0.86, 0.95, 1.03), vec3(0.3, 0.42, 0.56), cut * 0.7);
+        // sous les rampes de projecteurs la glace est claire, elle s'assombrit vers les bandes
+        float pool = exp(-vIce.x * vIce.x / 130.0) * (0.86 + 0.14 * cos((vIce.z - 4.0) * 0.785));
+        outgoingLight *= mix(vec3(0.6, 0.66, 0.74), vec3(1.1), pool);
         if (uShine > 0.0) {
           vec3 toEye = cameraPosition - vIce;
           float up = toEye.y / length(toEye);
-          float graze = uShine * (0.24 + 0.46 * (1.0 - up)) * (1.0 - 0.8 * snow) * (1.0 - 0.3 * cut);
+          float graze = uShine * (0.2 + 0.58 * (1.0 - up)) * (1.0 - 0.8 * snow) * (1.0 - 0.3 * cut);
           vec4 q = uMirrorM * vec4(vIce, 1.0);
           vec2 at = q.xy / q.w;
           vec3 r = vec3(0.0);
           // la glace est un miroir dépoli : l'image s'étale surtout de haut en bas
           for (int i = 0; i < 6; i++) {
             float k = float(i) - 1.5;
-            r += textureLod(uMirror, at - vec2(0.0, k * 0.010), 2.2).rgb;
+            r += textureLod(uMirror, at - vec2(0.0, k * 0.008), 1.6).rgb;
           }
           r /= 4.2;
           r += r * smoothstep(0.55, 1.0, max(r.r, max(r.g, r.b))) * 0.9; // les projecteurs brillent
           outgoingLight = mix(outgoingLight * 1.2, r, graze);
+          outgoingLight += textureLod(uMirror, at, 4.0).rgb * cut * uShine * 0.45; // les rayures accrochent la lumière
         }
         outgoingLight = mix(outgoingLight, vec3(0.93, 0.97, 1.0), snow * 0.9);
         #include <opaque_fragment>`);
@@ -410,45 +414,53 @@ function iceGlow(outline) {
 
 const DIM = 0.4; // lumière sur les tribunes (la glace est à 1) : les joueurs et le palet ressortent
 
-/** Public peint : une bande de sièges et de spectateurs, posée sur chaque rang éloigné (2 triangles par rang). */
-function crowdMat(seed) {
-  const c = document.createElement('canvas');
-  c.width = 1024;
-  c.height = 128;
-  const g = c.getContext('2d');
-  let r = seed;
-  const rnd = () => ((r = (r * 16807) % 2147483647) & 0xffff) / 65536;
-  const coats = ['#1e55c8', '#24489a', '#12264d', '#2b303b', '#3a3f4a', '#59657a', '#c9ced6', '#7d2f35', '#c79a1c', '#3d5a4a'];
-  const skins = ['#f1cba8', '#e6b98e', '#d0a075', '#a87449', '#7c5234'];
-  const n = 26; // 16 m de large, un siège tous les 62 cm
-  const w = c.width / n;
-  for (let i = 0; i < n; i++) {
-    if (i % 13 === 0) continue; // escalier
-    const x = (i + 0.5) * w;
-    g.fillStyle = '#1b469f';
-    g.fillRect(x - w * 0.4, 64, w * 0.8, 64);
-    if (rnd() < 0.24) continue;
-    const y = 4 + rnd() * 12;
-    g.fillStyle = coats[(rnd() * coats.length) | 0];
-    g.beginPath();
-    g.ellipse(x, y + 74, w * 0.4, 40, 0, Math.PI, 0);
-    g.lineTo(x + w * 0.4, 128);
-    g.lineTo(x - w * 0.4, 128);
-    g.fill();
-    g.fillStyle = skins[(rnd() * skins.length) | 0];
-    g.beginPath();
-    g.ellipse(x, y + 20, w * 0.23, 14, 0, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = rnd() < 0.4 ? coats[(rnd() * coats.length) | 0] : ['#2a1c12', '#5b3a1e', '#c9a25a', '#15151a'][(rnd() * 4) | 0];
-    g.beginPath();
-    g.ellipse(x, y + 14, w * 0.245, 11, 0, Math.PI, 0);
-    g.fill();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.anisotropy = 2;
-  return new THREE.MeshLambertMaterial({ map: tex, color: new THREE.Color().setScalar(DIM), alphaTest: 0.5, side: THREE.DoubleSide });
+/**
+ * Public : 42 personnes différentes et des sièges vides (public.webp : 16 cases de 128 x 170 par rangée ; en bas, les mêmes fêtent un but).
+ * Tout tient en un seul objet. Quatre groupes bougent chacun à leur rythme.
+ */
+const CROWD = { uT: { value: 0 }, uJoy: { value: 0 } };
+function buildCrowd(seats) {
+  const [p, uv, col, beat, index] = [[], [], [], [], []];
+  let last = -1;
+  seats.forEach(({ x, y, z, out, light }, i) => {
+    let k = Math.random() < 0.14 ? 42 + ((Math.random() * 6) | 0) : (Math.random() * 42) | 0;
+    if (k === last) k = (k + 17) % 42; // jamais deux fois la même personne côte à côte
+    last = k;
+    const s = 0.94 + Math.random() * 0.1;
+    const w = 0.42 * s;
+    const back = (i % 2) * 0.07; // un sur deux un peu en retrait : ils ne se coupent pas
+    const near = light * (0.85 + Math.random() * 0.3);
+    const group = (Math.random() * 4) | 0;
+    const [u, v] = [(k % 16) / 16, 1 - ((((k / 16) | 0) + 1) * 170) / 1024];
+    for (const [a, up] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) {
+      const d = back + up * 0.05;
+      p.push(x + out[0] * d + out[1] * a * w, y - 0.06 + up * (0.06 + 1.055 * s), z + out[1] * d - out[0] * a * w);
+      uv.push(u + (a > 0 ? 1 / 16 - 0.0008 : 0.0008), v + (up ? 170 / 1024 - 0.0015 : 0.0015));
+      col.push(near, near, near * 1.08);
+      beat.push(group);
+    }
+    index.push(...[0, 1, 2, 0, 2, 3].map((n) => i * 4 + n));
+  });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setAttribute('beat', new THREE.Float32BufferAttribute(beat, 1));
+  geo.setIndex(index);
+  const map = new THREE.TextureLoader().load(new URL('../assets/models/public.webp', import.meta.url).href);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  const m = new THREE.MeshBasicMaterial({ map, vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide });
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, CROWD);
+    sh.vertexShader = sh.vertexShader
+      .replace('void main() {', 'attribute float beat;\nuniform float uT;\nuniform float uJoy;\nvoid main() {\nfloat party = step(beat * 0.13 + 0.001, uJoy);')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv.y -= 0.5 * party;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += mix(max(0.0, sin(uT * 1.1 + beat * 1.7) - 0.7) * 0.03, abs(sin(uT * 7.5 + beat * 0.8)) * 0.09, party);');
+  };
+  const crowd = new THREE.Mesh(geo, m);
+  crowd.userData.wet = true;
+  return crowd;
 }
 
 /** Panneau lumineux (écran central, bandeaux) : du texte sur fond sombre, qui éclaire tout seul. */
@@ -471,10 +483,50 @@ function screenMat(w, h, draw) {
   return new THREE.MeshBasicMaterial({ map: tex });
 }
 
+/** Joueurs des bancs : une photo du joueur de chaque équipe, prise une fois, posée sur 18 panneaux tournés vers la glace. */
+function buildBench(scene, renderer) {
+  const photo = new THREE.WebGLRenderTarget(512, 256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, samples: 4 });
+  const page = new THREE.Scene();
+  const sun = new THREE.DirectionalLight(0xfffaf0, 1.9);
+  sun.position.set(1, 3, 2);
+  page.add(new THREE.HemisphereLight(0xeaf2ff, 0xb9c6d6, 1.75), sun);
+  for (const team of [true, false]) {
+    const p = makePlayer({ team, num: null });
+    p.position.x = team ? -0.55 : 0.55;
+    page.add(p);
+  }
+  const cam = new THREE.OrthographicCamera(-1.1, 1.1, 1.85, 0.75, 0, 10);
+  cam.position.z = 5;
+  renderer.setClearColor(0, 0);
+  renderer.setRenderTarget(photo);
+  renderer.render(page, cam);
+  renderer.setRenderTarget(null);
+  const [p, uv, index] = [[], [], []];
+  for (let i = 0; i < 18; i++) {
+    const team = i < 9;
+    const z = (team ? -6 : 6) - 3.6 + (i % 9) * 0.9 + Math.random() * 0.16;
+    const x = W / 2 + 1 + Math.random() * 0.12;
+    const s = 0.88 + Math.random() * 0.12;
+    const flip = Math.random() < 0.5 ? -1 : 1;
+    for (const [a, up] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) {
+      p.push(x, 0.9 + 1.1 * s * up, z + a * 0.55 * s);
+      uv.push((team ? 0.25 : 0.75) + a * flip * 0.248, up);
+    }
+    index.push(...[0, 1, 2, 0, 2, 3].map((n) => i * 4 + n));
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(index);
+  const bench = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: photo.texture, alphaTest: 0.5, side: THREE.DoubleSide, toneMapped: false }));
+  bench.userData.wet = true;
+  scene.add(bench);
+}
+
 /**
  * Aréna : deux étages de gradins avec escaliers, sièges et public, bancs des joueurs, bandeaux
- * lumineux, écran central, charpente et projecteurs. Tout le béton est fusionné en un seul objet et le
- * public en trois « instanced meshes » : beaucoup de détails, peu d'objets à dessiner.
+ * lumineux, écran central, charpente et projecteurs. Tout le béton est fusionné en un seul objet, tout le
+ * public aussi : beaucoup de détails, peu d'objets à dessiner.
  */
 function buildArena(scene) {
   const solid = new THREE.Group();
@@ -488,8 +540,6 @@ function buildArena(scene) {
     solid.add(q);
   };
   const seats = [];
-  const crowd = [];
-  const strips = [];
   const TREAD = 0.85;
   const tiers = [
     { rows: 9, y: 1.0, rise: 0.42, inset: 1.5 },
@@ -513,19 +563,13 @@ function buildArena(scene) {
         const thick = t === tiers[0] ? h : t.rise + 0.3;
         if (side.x) box(TREAD, thick, len, at, h - thick / 2, 0, r % 2 ? concrete : step);
         else box(len, thick, TREAD, 0, h - thick / 2, at, r % 2 ? concrete : step);
-        if (t !== tiers[0] || r > 1) {
-          strips.push({ side, at: at + side.dir * 0.05, h, len, k: (r + (side.x ? 1 : 0)) % 3 });
-          continue;
-        }
         const n = Math.floor(len / 0.62);
         for (let i = 0; i < n; i++) {
           const u = -len / 2 + (i + 0.5) * (len / n);
           if (Math.abs(((u + 100) % 8) - 4) > 3.45) continue; // escaliers entre les blocs
-          const back = at + side.dir * 0.16;
-          const yaw = side.x ? (side.dir > 0 ? -Math.PI / 2 : Math.PI / 2) : side.dir > 0 ? Math.PI : 0;
-          const spot = side.x ? [back, h, u] : [u, h, back];
-          seats.push({ spot, yaw });
-          if (Math.random() < 0.72) crowd.push({ spot, yaw, s: 0.88 + Math.random() * 0.22 });
+          // les premiers rangs reçoivent la lumière de la glace, le haut reste dans la pénombre
+          const light = DIM * (t === tiers[0] ? 1 - 0.07 * r : 0.4 - 0.03 * r);
+          seats.push(side.x ? { x: at, y: h, z: u, out: [side.dir, 0], light } : { x: u, y: h, z: at, out: [0, side.dir], light });
         }
       }
       // garde-corps devant le premier rang de chaque étage
@@ -550,75 +594,16 @@ function buildArena(scene) {
     for (let x = -X + 2; x < X; x += 4) box(0.1, 1.0, 0.1, x, 16.2, z, truss);
   }
   // Bancs des joueurs (un par équipe) et table de marque, contre les bandes.
-  const jerseys = [];
-  for (const [z, team] of [[-6, true], [6, false]]) {
+  for (const z of [-6, 6]) {
     box(1.1, 0.35, 8.5, W / 2 + 0.9, 0.2, z, mat('bench', 0x2a3447));
     box(0.35, 0.12, 8, W / 2 + 1.15, 0.72, z, mat('benchTop', 0xb98a55));
-    for (let k = 0; k < 9; k++) jerseys.push({ spot: [W / 2 + 1.05, 0.72, z - 3.6 + k * 0.9], yaw: -Math.PI / 2, s: 1.12, team });
   }
   box(1.1, 1.0, 3.4, -W / 2 - 0.9, 0.5, 0, mat('bench', 0x2a3447));
   mergeStatic(solid, { receive: false });
   scene.add(solid);
 
-  // Rangs peints : une seule géométrie par texture, légèrement inclinée vers la glace.
-  [11, 222, 3333].forEach((seed, k) => {
-    const v = [];
-    const t2 = [];
-    const nn = [];
-    for (const q of strips.filter((x) => x.k === k)) {
-      const a = -q.len / 2;
-      const b = q.len / 2;
-      const o = q.at * 0.37 + k; // décale les gens d'un rang à l'autre
-      const rep = q.len / 16;
-      const low = q.at;
-      const top = q.at + q.side.dir * 0.12;
-      const V = (u, y, d) => (q.side.x ? [d, y, u] : [u, y, d]);
-      const quad = [[a, 0, 0], [b, rep, 0], [b, rep, 1], [a, 0, 0], [b, rep, 1], [a, 0, 1]];
-      for (const [u, tx, ty] of quad) {
-        v.push(...V(u, q.h + ty * 1.0, ty ? top : low));
-        t2.push(tx + o, ty);
-        nn.push(...(q.side.x ? [-q.side.dir * 0.5, 0.86, 0] : [0, 0.86, -q.side.dir * 0.5]));
-      }
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(t2, 2));
-    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3));
-    const rows = new THREE.Mesh(geo, crowdMat(seed));
-    rows.userData.wet = true;
-    scene.add(rows);
-  });
-  // Sièges, bustes et têtes des premiers rangs et des bancs (instances)
+  scene.add(buildCrowd(seats));
   const m4 = new THREE.Matrix4();
-  const q = new THREE.Quaternion();
-  const up = new THREE.Vector3(0, 1, 0);
-  const pos = new THREE.Vector3();
-  const scl = new THREE.Vector3();
-  const col = new THREE.Color();
-  const place = (mesh, i, c, dy, fwd, k = 1) => {
-    q.setFromAxisAngle(up, c.yaw);
-    pos.set(c.spot[0] + Math.sin(c.yaw) * fwd, c.spot[1] + dy, c.spot[2] + Math.cos(c.yaw) * fwd);
-    mesh.setMatrixAt(i, m4.compose(pos, q, scl.set(k, k, k)));
-  };
-  const seatMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.48, 0.42, 0.08), new THREE.MeshLambertMaterial(), seats.length);
-  seats.forEach((c, i) => {
-    place(seatMesh, i, c, 0.42, -0.16);
-    seatMesh.setColorAt(i, col.setHex(i % 23 === 0 ? 0xd8a30f : 0x1c4aa8).multiplyScalar(DIM));
-  });
-  const people = [...crowd, ...jerseys];
-  const bodies = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.17, 0.3, 1, 5), new THREE.MeshLambertMaterial(), people.length);
-  const heads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.115, 5, 4), new THREE.MeshLambertMaterial(), people.length);
-  const coats = [0x1e55c8, 0x24489a, 0x12264d, 0x2b303b, 0x3a3f4a, 0x59657a, 0xc9ced6, 0x7d2f35, 0xc79a1c, 0x3d5a4a];
-  const skins = [0xf1cba8, 0xe6b98e, 0xd0a075, 0xa87449, 0x7c5234];
-  people.forEach((c, i) => {
-    const lit = c.team === undefined ? DIM : 1; // les joueurs du banc restent éclairés
-    place(bodies, i, c, 0.36 * c.s, 0, c.s);
-    place(heads, i, c, 0.79 * c.s, 0.02, c.s);
-    bodies.setColorAt(i, col.setHex(c.team === undefined ? coats[(Math.random() * coats.length) | 0] : c.team ? COLORS.team : COLORS.opp).multiplyScalar(lit));
-    heads.setColorAt(i, col.setHex(c.team === undefined ? skins[(Math.random() * skins.length) | 0] : 0x10151f).multiplyScalar(lit));
-  });
-  scene.add(seatMesh, bodies, heads);
-
   // Bandeau lumineux au bord de l'étage supérieur
   const ribbon = screenMat(2048, 64, (g, w, h) => {
     g.font = '900 44px system-ui, sans-serif';
@@ -1270,7 +1255,7 @@ function backNumber(num, team) {
       map.needsUpdate = true;
     };
     if (team) logoReady() ? crest() : LOGO.wait.push(crest);
-    BACK_TEX.set(key, new THREE.MeshLambertMaterial({ map, color: new THREE.Color().setScalar(1.25), toneMapped: false, transparent: true, depthWrite: false, ...decal(2) }));
+    BACK_TEX.set(key, new THREE.MeshLambertMaterial({ map, color: new THREE.Color().setScalar(1.12), toneMapped: false, transparent: true, depthWrite: false, ...decal(2) }));
   }
   return BACK_TEX.get(key);
 }
@@ -1614,6 +1599,35 @@ function makePlayer({ team, num, hand = 'R', me = false }) {
 }
 
 // ---------- vrais modèles 3D ----------
+/** Plis du maillot : ils tombent des épaules et ondulent quand le joueur va vite (uFold, donné avant chaque dessin). */
+function clothFolds(sh, m) {
+  sh.uniforms.uFold = m.userData.fold = { value: new THREE.Vector2() }; // x : phase, y : vitesse de 0 à 1
+  sh.vertexShader = sh.vertexShader
+    .replace('void main() {', `uniform vec2 uFold;
+float folds(vec3 p) {
+  float low = smoothstep(1.32, 0.9, p.y) * smoothstep(0.34, 0.24, abs(p.x));
+  float drape = sin(atan(p.x, p.z) * 9.0 + 1.4 * sin(p.y * 7.0 + uFold.x) + uFold.y * sin(uFold.x * 1.7));
+  float pull = sin((p.y + abs(p.x) * 0.9) * 40.0 + 1.6 * sin(p.x * 11.0) + 0.6 * uFold.y * sin(uFold.x));
+  return low * drape * (0.0075 + 0.003 * uFold.y) + (1.0 - 0.7 * low) * pull * 0.004;
+}
+void main() {`)
+    .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+bool jersey = uv.x < 0.5 && uv.y < 0.5;
+float fold = 0.0;
+if (jersey) {
+  fold = folds(position);
+  vec3 slope = vec3(folds(position + vec3(0.004, 0.0, 0.0)), folds(position + vec3(0.0, 0.004, 0.0)), folds(position + vec3(0.0, 0.0, 0.004))) - fold;
+  slope /= 0.004;
+  objectNormal = normalize(objectNormal - slope + dot(slope, objectNormal) * objectNormal);
+}`)
+    .replace('#include <begin_vertex>', `#include <begin_vertex>
+if (jersey) {
+  vColor.rgb *= 1.0 + clamp(fold * 85.0, -0.5, 0.16); // le creux des plis est à l'ombre
+  float hem = smoothstep(1.02, 0.86, position.y) * smoothstep(0.34, 0.24, abs(position.x)); // sous le numéro, le bas du maillot flotte
+  transformed += normal * hem * uFold.y * (0.006 + 0.009 * sin(uFold.x * 2.3 + atan(position.x, position.z) * 2.0));
+}`);
+}
+
 // Joueur modelé d'après les planches du projet (tools/unity_art/joueur/web.py) : une peau attachée à des os. Chaque
 // os suit un membre du squelette articulé ci-dessus, donc tous les gestes du jeu s'appliquent au modèle.
 // Tant qu'il n'est pas chargé (ou hors ligne sans cache), on garde les joueurs dessinés par le code.
@@ -1650,9 +1664,13 @@ async function loadModel(name) {
   const mats = {};
   for (const [t, map] of [['blue', blue], ['red', red]]) mats[t] = new THREE.MeshStandardMaterial({ map, normalMap, normalScale: new THREE.Vector2(1.6, 1.6), roughnessMap, roughness: 1, vertexColors: true, side: THREE.DoubleSide, toneMapped: false }); // deux faces : on voit l'intérieur du maillot ; toneMapped : mêmes couleurs que les planches
   for (const m of Object.values(mats)) {
-    m.color.setScalar(1.3);
-    // Un tissu mat ne prend pas de voile gris : seuls le casque, les patins et les gants brillent.
-    m.onBeforeCompile = (sh) => (sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n\tmaterial.specularColor *= 1.0 - 0.9 * smoothstep(0.55, 0.85, roughnessFactor);'));
+    m.color.setScalar(1.18);
+    m.onBeforeCompile = (sh) => {
+      clothFolds(sh, m);
+      // Un tissu mat ne prend pas de voile gris : seuls le casque, les patins et les gants brillent.
+      sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n\tmaterial.specularColor *= 1.0 - 0.9 * smoothstep(0.55, 0.85, roughnessFactor);');
+      arenaLight(sh);
+    };
   }
   const J = {};
   for (const [k, a] of Object.entries(head.joints)) J[k] = V(a);
@@ -1739,7 +1757,15 @@ function dress(g, team) {
   Object.assign(skin.material, { envMap: studio, envMapIntensity: 0.8 });
   skin.castShadow = true;
   skin.userData.far = M.far;
-  skin.onBeforeRender = (r, s, camera) => camera.userData.mirror || (skin.geometry = V1.setFromMatrixPosition(g.matrixWorld).distanceTo(V2.setFromMatrixPosition(camera.matrixWorld)) * camera.projectionMatrix.elements[5] ** -1 > 6.5 ? M.far : M.near); // vaut dès l'image suivante
+  skin.onBeforeRender = (r, s, camera) => {
+    const { fold } = skin.material.userData;
+    if (fold) {
+      const speed = Math.min(1, Math.hypot(an.vx || 0, an.vz || 0) / 7);
+      fold.value.set((an.phase || 0) + performance.now() * 0.004 * (0.2 + speed), speed);
+      skin.material.uniformsNeedUpdate = true;
+    }
+    if (!camera.userData.mirror) skin.geometry = V1.setFromMatrixPosition(g.matrixWorld).distanceTo(V2.setFromMatrixPosition(camera.matrixWorld)) * camera.projectionMatrix.elements[5] ** -1 > 6.5 ? M.far : M.near; // vaut dès l'image suivante
+  };
   const num = new THREE.SkinnedMesh(M.num, backNumber(g.userData.num, team));
   g.add(skin, num);
   g.updateMatrixWorld(true);
@@ -2178,6 +2204,9 @@ export function createWorld(canvas) {
     meGroup.visible = false;
   }
   buildMe();
+  const bench = () => buildBench(scene, renderer);
+  if (MODEL.player) bench();
+  else MODEL.wait.add(bench);
 
   // Fluidité d'abord. En automatique, si l'appareil n'atteint pas ~52 images/s pendant 1 s, on allège :
   // ombres, puis finesse de l'image. Si un palier ne change rien (téléphone bridé à 30 images/s en mode
@@ -2521,8 +2550,15 @@ export function createWorld(canvas) {
       const hit = raycaster.intersectObjects(pickables, false)[0];
       return hit ? hit.object.userData.pick : null;
     },
+    /** But : tout le monde se lève, les bras en l'air. */
+    cheer(seconds = 4) {
+      CROWD.uJoy.value = seconds;
+    },
     render() {
       watchSpeed();
+      const now = performance.now() / 1000;
+      CROWD.uJoy.value = Math.max(0, CROWD.uJoy.value - Math.min(0.1, now - CROWD.uT.value));
+      CROWD.uT.value = now;
       snow.update();
       // Le palet bascule un peu quand il vole.
       const flying = puck.position.y > 0.05 && puck.position.distanceTo(chase.puck) > 0.002; // pas quand la mitaine le tient

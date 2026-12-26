@@ -118,7 +118,7 @@ Les lois du mouvement sont dans `src/physics.js` (sans aucune règle de jeu), te
 - Pas de temps fixe : le résultat est le même sur un téléphone lent ou rapide.
 - **Gestes** : foulée continue (glisse, poussée, retour), pas croisés en virage, bras articulés. La crosse suit réellement le palet (dribble, réception, crosse tendue vers le porteur) ; le tir s'arme, frappe, puis accompagne. Tout passe par des ressorts amortis (`gesture` dans `src/world.js`), sans saut d'une image à l'autre.
 - **Gardien** : il tient sa crosse d'une seule main, en haut de la partie large, lame à plat devant les patins ; bouclier sur cette main, face au tireur ; mitaine ouverte de l'autre côté. Il prend des attitudes entières (`stances` dans `src/sim.js`) : position de base, décalé, papillon, poussée. Il ne tend jamais un bras ou une jambe seul pour fermer un trou. Gestes repris de vidéos d'entraînement de gardiens : haut et détendu quand le palet est loin, bas et large quand un tir menace ; la jambe arrière se tend et pousse ; il se relève un genou après l'autre ; collé au poteau, une jambière au sol et l'autre levée. Sur un tir haut, la bonne main va vers le palet ; sur un tir bas, il tombe en papillon.
-- **Fluidité** : environ 85 000 triangles par image, public peint sauf aux premiers rangs. Réglages → Image : Auto (allège sous ~52 images/s), Fluide ou Belle ; les images par seconde mesurées y sont affichées.
+- **Fluidité** : 110 000 à 180 000 triangles par image, public en un seul objet (public.webp, tiré de unity/Assets/Resources/Art/crowd.png). Réglages → Image : Auto (allège sous ~52 images/s), Fluide ou Belle ; les images par seconde mesurées y sont affichées.
 
 ## Mode Défense
 

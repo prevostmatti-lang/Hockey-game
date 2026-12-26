@@ -1,5 +1,5 @@
 // Service worker : le jeu fonctionne hors ligne (utile à la patinoire).
-const CACHE = 'tetehaute-v79';
+const CACHE = 'tetehaute-v80';
 const FILES = [
   './',
   'index.html',
@@ -31,6 +31,7 @@ const FILES = [
   'assets/models/gardien-red.webp',
   'assets/models/gardien-relief.webp',
   'assets/models/gardien-mat.webp',
+  'assets/models/public.webp',
   'vendor/three.module.min.js',
   'manifest.webmanifest',
   'icons/icon.svg',
