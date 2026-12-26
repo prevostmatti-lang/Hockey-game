@@ -5,6 +5,7 @@ using UnityEngine;
 /// - position de base : patins bien plus larges que les épaules, genoux serrés, jambières couchées à 45° et posées sur la glace,
 ///   bassin bas, bouclier et mitaine devant soi juste au-dessus des genoux ;
 /// - papillon : genoux joints, jambières couchées face au tireur, buste droit, gants devant, palette sur la glace devant l'espace.
+/// Mêmes pièces et mêmes nombres que src/goalie.js : garder les deux pareils.
 /// Repère : +z vers le tireur, +x à sa droite (bouclier et crosse), -x à sa gauche (mitaine).
 public class Goalie : Rig
 {
@@ -20,44 +21,69 @@ public class Goalie : Rig
     /// Direction du palet, pour le regard (radians).
     public float look;
 
-    class Leg { public Transform pad, boot, thigh; public int s; public float b, reach; public Vector3 pos, low; public Quaternion rot = Quaternion.identity; }
+    /// But encaissé : il baisse la tête.
+    public bool beaten;
+
+    class Leg { public Transform pad; public Limb limb; public int s; public float b, reach; public Vector3 pos, low; public Quaternion rot = Quaternion.identity; }
     readonly Leg L = new() { s = -1 }, R = new() { s = 1 };
     readonly Transform blocker, mitt, shaft, blade;
     Vector3 handL = new(-0.42f, 0.78f, 0.34f), handR = new(0.36f, 0.6f, 0.33f), hips = new(0, 0.47f, -0.24f), heel;
     public float ready = 1; // 0 : palet loin, haut et détendu ; 1 : prêt, bas et large
     public int post; // collé au poteau : +1 à sa droite, -1 à sa gauche
-    float lean, pitch = 20, step, breathe, save, twist, low = 1;
+    float lean, pitch = 20, step, breathe, save, twist, sorry, low = 1;
     Leg first; // en se relevant : la jambe qui plante son patin la première
-    readonly bool bound; // maillot et crosse modelés dans la posture de base : ils s'attachent aux os les mains à cet endroit
 
     const float Grip = 0.7f;
-    readonly Vector3[] padShape = Gear.Mesh("jambiere").vertices, bootShape = Gear.Mesh("patin").vertices;
+    static readonly Vector3 Bulk = new(1.2f, 1.02f, 1.35f); // le plastron sous le maillot
+    readonly Vector3[] padShape = Gear.Mesh("jambiere").vertices, bootShape;
 
-    /// Tout l'équipement et le maillot viennent de Blender (Gear) ; ici on ne fait que les placer.
-    public Goalie(Transform parent) : base(parent, "goalie", "Gardien")
+    /// Équipement à lui ; maillot, culotte, cou et patins sont ceux du joueur, élargis par les protections.
+    public Goalie(Transform parent) : base(parent, "Gardien", Bulk)
     {
-        var gear = Mats.Relief("gardien");
-        foreach (var l in new[] { L, R })
-        {
-            l.pad = Piece("jambiere", body, "pad", l.s < 0);
-            l.boot = Piece("patin", body, "pad", l.s < 0);
-            l.thigh = Piece("cuisse", body, "pad", l.s < 0);
-        }
+        head.localPosition += new Vector3(0, 0.01f, 0.05f);
+        (L.limb, R.limb) = (legL, legR);
+        foreach (var l in new[] { L, R }) l.pad = Piece("jambiere", body, "pad", l.s < 0);
         blocker = Piece("bouclier", body, "blocker");
         mitt = Piece("mitaine", body, "glove");
         shaft = Bone("Manche");
         blade = Bone("Palette");
-        Piece("culotte", pelvis, "body");
         Piece("masque", head, "body");
-        foreach (var n in new[] { "visage", "cou" }) Gear.Spawn(n, head, gear);
+        Gear.Spawn("visage", head, Mats.Relief("gardien"));
         Gear.Spawn("grille_acier", head, Mats.Steel, false, false);
+
+        // attache d'un habit à un os : élargi autour du membre, `size.y` dans sa longueur
+        Matrix4x4 Bind(int bone, Vector3 size, Vector3 axis)
+        {
+            var q = Quaternion.FromToRotation(Vector3.up, axis);
+            return Matrix4x4.Rotate(q) * Matrix4x4.Scale(size) * Matrix4x4.Rotate(Quaternion.Inverse(q)) * Matrix4x4.Translate(-rest[bone]);
+        }
+        var wear = Gear.Mesh("joueur/habits");
+        var binds = System.Array.ConvertAll(rest, p => Matrix4x4.Translate(-p));
+        binds[0] = Bind(0, new Vector3(1.04f, 1, 1.25f), Vector3.up);
+        binds[1] = Bind(1, Bulk, Vector3.up);
+        binds[2] = Bind(2, new Vector3(1.05f, 1, 1.05f), Vector3.up);
+        foreach (var (l, k) in new[] { (armL, 3), (armR, 6) })
+        {
+            binds[k] = Bind(k, new Vector3(1.3f, 1, 1.3f), l.dirA);
+            binds[k + 1] = Bind(k + 1, new Vector3(1.25f, 1, 1.25f), l.dirB);
+        }
+        foreach (var (l, k) in new[] { (legL, 9), (legR, 12) })
+        {
+            binds[k] = Bind(k, new Vector3(1.25f, 1, 1.25f), l.dirA);
+            binds[k + 2] = Bind(k + 2, new Vector3(1.05f, 1, 0.85f), Vector3.up); // pied raccourci : il tient derrière la jambière
+        }
+        wear.bindposes = binds;
+        var boot = new List<Vector3>();
+        var (v, w) = (wear.vertices, wear.boneWeights);
+        for (int i = 0; i < v.Length; i++) if (w[i].boneIndex0 == 14) boot.Add(binds[14].MultiplyPoint3x4(v[i]));
+        bootShape = boot.ToArray();
+
+        Skin(wear, Cloth("maillot"), bones);
+        var stick = Gear.Mesh("crosse"); // d'une seule pièce : le talon plie un peu, la palette reste à plat
+        Skin(stick, Mats.Relief("gardien"), new[] { shaft, blade });
+        Solid(wear, "body", bones);
+        Solid(stick, "pad", shaft, blade);
         Pose(0);
-        // maillot et crosse ont été modelés dans cette posture de base : on les attache aux os maintenant
-        Skin("maillot", Cloth("maillot"), pelvis, chest, armL.a, armL.b, armR.a, armR.b);
-        Skin("crosse", gear, shaft, blade); // d'une seule pièce : le talon plie un peu, la palette reste à plat
-        Solid("maillot", "body", pelvis, chest, armL.a, armL.b, armR.a, armR.b);
-        Solid("crosse", "pad", shaft, blade);
-        bound = true;
         Mirror();
     }
 
@@ -73,9 +99,8 @@ public class Goalie : Rig
     }
 
     /// Volumes d'une pièce souple, os par os ; pour les bras, les tranches suivent le membre.
-    void Solid(string name, string part, params Transform[] bones)
+    void Solid(Mesh mesh, string part, params Transform[] bones)
     {
-        var mesh = Gear.Mesh(name);
         var (v, w, bind) = (mesh.vertices, mesh.boneWeights, mesh.bindposes);
         for (int k = 0; k < bones.Length; k++)
         {
@@ -86,7 +111,7 @@ public class Goalie : Rig
             var back = Quaternion.Inverse(t.localRotation);
             var pts = new List<Vector3>();
             for (int i = 0; i < v.Length; i++) if (w[i].boneIndex0 == k) pts.Add(back * bind[k].MultiplyPoint3x4(v[i]));
-            solids.Add(new Volume { t = t, part = part, boxes = Slices(pts) });
+            if (pts.Count > 0) solids.Add(new Volume { t = t, part = bones[k] == legL.c || bones[k] == legR.c ? "pad" : part, boxes = Slices(pts) });
         }
     }
 
@@ -149,42 +174,41 @@ public class Goalie : Rig
 
         // bassin et buste : bas et penché debout, redressé au papillon ; il accompagne le geste vers le palet
         float toward = save * Mathf.Clamp(savePoint.x, -0.8f, 0.8f), idle = Mathf.Sin(breathe * 1.7f) * 0.006f;
-        var wantHips = Vector3.Lerp(bound ? new Vector3(0, Mathf.Lerp(0.76f, 0.68f, low) + idle, Mathf.Lerp(-0.2f, -0.28f, low)) : new Vector3(0, 0.47f, -0.24f), new Vector3(0, 0.43f, -0.15f), down) + new Vector3(toward * 0.22f + (Ease(R.b) - Ease(L.b)) * -0.07f + go * 0.03f, 0, 0);
+        var wantHips = Vector3.Lerp(new Vector3(0, Mathf.Lerp(0.84f, 0.74f, low) + idle, Mathf.Lerp(-0.12f, -0.2f, low)), new Vector3(0, 0.5f, -0.13f), down) + new Vector3(toward * 0.22f + (Ease(R.b) - Ease(L.b)) * -0.07f + go * 0.03f, 0, 0);
         hips = Follow(hips, wantHips, 16, dt);
         lean = Follow(lean, toward * -16 - go * 2.4f, 12, dt);
-        pitch = Follow(pitch, bound ? Mathf.Lerp(Mathf.Lerp(34, 48, low), 12, down) : 20, 12, dt);
+        pitch = Follow(pitch, Mathf.Lerp(Mathf.Lerp(22, 35, low), 14, down), 12, dt);
         twist = Follow(twist, Mathf.Clamp(look * Mathf.Rad2Deg, -25, 25), 8, dt);
         pelvis.position = body.TransformPoint(hips);
-        Rot(pelvis, Quaternion.Euler(Mathf.Lerp(bound ? 26 : 8, -4, down), twist * 0.2f, lean * 0.4f));
+        Rot(pelvis, Quaternion.Euler(Mathf.Lerp(Mathf.Lerp(10, 20, low), 2, down), twist * 0.2f, lean * 0.4f));
         Rot(chest, Quaternion.Euler(pitch, twist * 0.35f, lean));
-        Rot(head, Quaternion.Euler(Mathf.Lerp(Mathf.Lerp(2, -2, low), 8, down) + (saveHole >= 2 ? 10 * save : 0), twist * 1.4f + toward * 26, lean * 0.3f));
+        sorry = Follow(sorry, beaten ? 1 : 0, 3, dt);
+        Rot(head, Quaternion.Euler(sorry * 26 + Mathf.Lerp(Mathf.Lerp(2, -2, low), 8, down) + (saveHole >= 2 ? 10 * save : 0), twist * 1.4f + toward * 26, lean * 0.3f));
 
         foreach (var l in new[] { L, R })
         {
             l.pad.localPosition = l.pos;
             l.pad.localRotation = l.rot;
-            Vector3 knee = l.pos + l.rot * new Vector3(0, 0.47f, -0.09f), hip = At(pelvis) + body.InverseTransformDirection(pelvis.rotation * new Vector3(l.s * 0.095f, -0.05f, 0.01f));
-            l.thigh.localPosition = hip;
-            l.thigh.localRotation = Frame(knee - hip, Vector3.forward);
-            l.thigh.localScale = new Vector3(1, (knee - hip).magnitude, 1);
+            Vector3 knee = l.pos + l.rot * new Vector3(0, 0.45f, -0.09f), hip = At(pelvis) + body.InverseTransformDirection(pelvis.rotation * new Vector3(l.s * 0.1f, -0.05f, 0.01f));
+            l.limb.a.position = body.TransformPoint(hip);
+            Rot(l.limb.a, Quaternion.FromToRotation(l.limb.dirA, knee - hip));
             // patin caché derrière la jambière : debout, lame dans le coin posé sur la glace ; couché, couché avec elle
             float b = Ease(l.b);
             var edge = l.rot * new Vector3(l.s, 1, 0);
             edge = new Vector3(edge.x, edge.y, 0).normalized;
             var turn = Quaternion.Slerp(Frame(edge, Vector3.forward), l.rot * Quaternion.Euler(62, 0, 0), b);
-            var ankle = Vector3.Lerp(l.pos + l.low + edge * 0.115f - Vector3.forward * 0.12f, l.pos + l.rot * new Vector3(-l.s * 0.09f, 0.225f, -0.1f), b);
+            var ankle = Vector3.Lerp(l.pos + l.low + edge * 0.17f - Vector3.forward * 0.235f, l.pos + l.rot * new Vector3(-l.s * 0.09f, 0.225f, -0.16f), b);
             ankle.y = Mathf.Max(ankle.y, -Tip(bootShape, turn, l.s, Vector3.down).y);
-            l.boot.localPosition = ankle;
-            l.boot.localRotation = turn;
+            l.limb.c.position = body.TransformPoint(ankle);
+            Rot(l.limb.c, turn);
         }
 
         // gants : devant soi, à hauteur de hanche ; ils montent pour fermer les lucarnes
         float sway = Mathf.Sin(breathe * 2.3f) * 0.008f;
-        var gl = Vector3.Lerp(new Vector3(-0.35f, 0.6f, 0.4f), new Vector3(-0.41f, 0.72f, 0.4f), gloveHi);
-        var gr = Vector3.Lerp(new Vector3(0.4f, 0.56f, 0.38f), new Vector3(0.44f, 0.69f, 0.38f), blockHi);
+        var gl = Vector3.Lerp(new Vector3(-0.35f, 0.6f, 0.34f), new Vector3(-0.42f, 0.86f, 0.3f), gloveHi);
+        var gr = Vector3.Lerp(new Vector3(0.37f, 0.55f, 0.34f), new Vector3(0.44f, 0.78f, 0.3f), blockHi);
         gl = Vector3.Lerp(gl, new Vector3(Mathf.Lerp(-0.42f, -0.45f, gloveHi), Mathf.Lerp(0.42f, 0.66f, gloveHi), 0.33f), both);
-        gr = Vector3.Lerp(gr, new Vector3(Mathf.Lerp(0.38f, 0.45f, blockHi), Mathf.Lerp(0.4f, 0.62f, blockHi), 0.33f), both);
-        if (!bound) { gl = new Vector3(-0.43f, 0.66f, 0.38f); gr = new Vector3(0.47f, 0.62f, 0.37f); }
+        gr = Vector3.Lerp(gr, new Vector3(Mathf.Lerp(0.42f, 0.5f, blockHi), Mathf.Lerp(0.4f, 0.62f, blockHi), 0.37f), both);
         gl += new Vector3(go * 0.012f, sway, 0);
         gr += new Vector3(go * 0.012f, -sway, 0);
         // mitaine ouverte vers le tireur, doigts vers le haut et l'extérieur, paume devant la main
@@ -194,8 +218,8 @@ public class Goalie : Rig
         if (saveHole == 0) gr = Vector3.Lerp(gr, savePoint + new Vector3(0, -0.03f, -0.07f), save);
         handL = Follow(handL, gl, saveHole == 1 ? 26 : 13, dt);
         handR = Follow(handR, gr, saveHole == 0 ? 26 : 13, dt);
-        Reach(armL, handL, bound ? new Vector3(-0.3f, -1, -0.3f) : new Vector3(-0.75f, -0.85f, -0.35f)); // coudes près du corps
-        Reach(armR, handR, bound ? new Vector3(0.3f, -1, -0.3f) : new Vector3(0.75f, -0.85f, -0.35f));
+        Reach(armL, handL, new Vector3(-0.5f, -1, -0.4f)); // coudes près du corps
+        Reach(armR, handR, new Vector3(0.5f, -1, -0.4f));
         handL = At(armL.c);
         handR = At(armR.c);
 
@@ -203,7 +227,7 @@ public class Goalie : Rig
         mitt.localPosition = handL + palm;
 
         // crosse : la main la tient en haut de la partie large ; le talon se pose sur la glace, jamais dessous
-        var aim = new Vector3(Mathf.Lerp(0.24f, 0.18f, five) + (saveHole == 4 ? save * (savePoint.x + 0.1f) : toward * 0.35f), Mathf.Lerp(0.16f, 0.03f, five), Mathf.Lerp(0.52f, 0.6f, down)); // il pousse : sa crosse décolle de la glace, le palet passe dessous
+        var aim = new Vector3(Mathf.Lerp(Mathf.Lerp(0.24f, 0.18f, five), 0.04f, down) + (saveHole == 4 ? save * (savePoint.x + 0.1f) : toward * 0.35f), Mathf.Lerp(0.16f, 0.03f, five), Mathf.Lerp(0.52f, 0.6f, down)); // il pousse : sa crosse décolle de la glace, le palet passe dessous
         float drop = handR.y - aim.y;
         Vector3 flat = new Vector3(aim.x - handR.x, 0, aim.z - handR.z).normalized, spot;
         float grip = Mathf.Clamp(drop / 0.87f, Grip, 0.95f); // main plus haute : le manche coulisse, la palette reste sur la glace
@@ -234,8 +258,8 @@ public class Goalie : Rig
         // déplacement : la jambe arrière se tend et pousse, puis se ramène ; l'autre porte le poids
         float u = Mathf.Repeat(step, 1) * Mathf.PI * 2, amp = Mathf.Clamp01(Mathf.Abs(go) / 0.9f), push = amp * (0.5f - 0.5f * Mathf.Cos(u));
         float hop = l.s * push * (trail ? 0.28f : -0.08f), up = amp * Mathf.Max(0, Mathf.Sin(u + (trail ? 2.8f : 0))) * 0.015f;
-        var foot = new Vector3(l.s * Mathf.Lerp(0.33f, 0.47f, low) + hop, 0.1f, -0.02f); // toujours d'aplomb : pour fermer un côté, il s'y décale en entier
-        var top = new Vector3(l.s * Mathf.Lerp(0.1f, 0.05f, five) + hop * 0.35f, Mathf.Lerp(0.68f, 0.62f, low), Mathf.Lerp(0.12f, 0.2f, low)); // tibias presque droits
+        var foot = new Vector3(l.s * Mathf.Lerp(0.34f, 0.46f, low) + hop, 0.1f, -0.02f); // toujours d'aplomb : pour fermer un côté, il s'y décale en entier
+        var top = new Vector3(l.s * Mathf.Lerp(0.22f, 0.15f, five) + hop * 0.35f, Mathf.Lerp(0.75f, 0.71f, low), Mathf.Lerp(0.1f, 0.17f, low)); // tibias presque droits, genoux proches
         var stand = Frame(top - foot, new Vector3(l.s * 0.16f, 0, 1));
         // papillon : jambière couchée, face au tireur ; la droite passe un peu devant la gauche au milieu
         float far = Mathf.Lerp(0.72f, 0.8f, side) + l.reach * Mathf.Clamp(Mathf.Abs(savePoint.x) - 0.6f, 0, 0.18f), gap = Mathf.Lerp(0.12f, -0.02f, five);

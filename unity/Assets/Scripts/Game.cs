@@ -203,6 +203,7 @@ public class Game : MonoBehaviour
         safe = 0;
         grab = Vector3.zero;
         keeper.wantL = keeper.wantR = 0;
+        keeper.beaten = false;
         deked = false;
         tricks = 0;
         beat = 0;
@@ -441,6 +442,7 @@ public class Game : MonoBehaviour
     void Finish(bool goal)
     {
         if (state == State.Result) return;
+        keeper.beaten = goal;
         if (goal) { goals++; lamp = 2.6f; sfx?.Horn(); Rink.crowd.Cheer(2.6f); }
         marks += (goal ? 1 : 0) + (deked ? 2 : 0);
         Go(State.Result);

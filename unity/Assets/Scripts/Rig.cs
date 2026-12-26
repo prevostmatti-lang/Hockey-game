@@ -7,18 +7,22 @@ public class Rig
     [Serializable] class Joints { public float[] shR, elR, haR, shL, elL, haL, hipR, knR, anR, hipL, knL, anL, waist, neck; }
     [Serializable] class Head { public Joints joints; }
 
-    protected class Limb { public Transform a, b, c; public Vector3 dirA, dirB; public float la, lb; }
+    protected class Limb { public Transform a, b, c; public Vector3 dirA, dirB, pole; public float la, lb; }
 
     public readonly Transform root, body;
     protected readonly Transform pelvis, chest, head;
     protected readonly Vector3 waist;
     protected readonly Limb armL, armR, legL, legR;
+    /// Os de la peau du joueur, dans l'ordre du fichier (OS dans tools/unity_art/joueur/web.py), et leur place dans la pose d'origine.
+    protected readonly Transform[] bones;
+    protected readonly Vector3[] rest;
 
     static Vector3 V(float[] p) => new(-p[0], p[1], p[2]); // la version web a +x à gauche, Unity +x à droite
 
-    protected Rig(Transform parent, string kind, string label)
+    /// `bulk` : épaisseur du buste, plus grande sous le plastron du gardien.
+    protected Rig(Transform parent, string label, Vector3 bulk)
     {
-        var data = Resources.Load<TextAsset>("Models/" + kind).bytes;
+        var data = Resources.Load<TextAsset>("Models/joueur").bytes;
         var J = JsonUtility.FromJson<Head>(System.Text.Encoding.UTF8.GetString(data, 4, BitConverter.ToInt32(data, 0))).joints;
 
         root = new GameObject(label).transform;
@@ -37,29 +41,31 @@ public class Rig
         }
         pelvis = Joint("pelvis", body, waist);
         chest = Joint("chest", pelvis, waist);
-        head = Joint("head", chest, V(J.neck));
+        Vector3 Wide(float[] p) => waist + Vector3.Scale(V(p) - waist, bulk);
+        head = Joint("head", chest, Wide(J.neck));
         Limb Make(string A, string B, string D, Transform p, float[] a, float[] b, float[] c)
         {
             var l = new Limb { dirA = V(b) - V(a), dirB = V(c) - V(b) };
             l.la = l.dirA.magnitude;
             l.lb = l.dirB.magnitude;
-            l.a = Joint(A, p, V(a));
-            l.b = Joint(B, l.a, V(b));
-            l.c = Joint(D, l.b, V(c));
+            var o = p == chest ? Wide(a) : V(a);
+            l.a = Joint(A, p, o);
+            l.b = Joint(B, l.a, o + l.dirA);
+            l.c = Joint(D, l.b, o + l.dirA + l.dirB);
             return l;
         }
         armL = Make("upL", "foreL", "palmL", chest, J.shL, J.elL, J.haL);
         armR = Make("upR", "foreR", "palmR", chest, J.shR, J.elR, J.haR);
         legL = Make("thighL", "shinL", "footL", pelvis, J.hipL, J.knL, J.anL);
         legR = Make("thighR", "shinR", "footR", pelvis, J.hipR, J.knR, J.anR);
+        bones = new[] { pelvis, chest, head, armL.a, armL.b, armL.c, armR.a, armR.b, armR.c, legL.a, legL.b, legL.c, legR.a, legR.b, legR.c };
+        rest = Array.ConvertAll(new[] { J.waist, J.waist, J.neck, J.shL, J.elL, J.haL, J.shR, J.elR, J.haR, J.hipL, J.knL, J.anL, J.hipR, J.knR, J.anR }, V);
     }
 
-    /// Pièce souple, modelée dans la posture de base (celle du moment) : elle suit ces os.
-    protected void Skin(string name, Material mat, params Transform[] bones)
+    /// Pièce souple portée par ces os.
+    protected void Skin(Mesh mesh, Material mat, Transform[] bones)
     {
-        var mesh = Gear.Mesh(name);
-        mesh.bindposes = Array.ConvertAll(bones, b => b.worldToLocalMatrix * body.localToWorldMatrix);
-        var r = new GameObject(name).AddComponent<SkinnedMeshRenderer>();
+        var r = new GameObject(mesh.name).AddComponent<SkinnedMeshRenderer>();
         r.transform.SetParent(body, false);
         r.sharedMesh = mesh;
         r.bones = bones;
@@ -75,9 +81,11 @@ public class Rig
         return t;
     }
 
+    /// Habits du joueur : « joueur » (bleu) ou « maillot » (rouge, le gardien), même relief.
     protected static Material Cloth(string name)
     {
         var m = Mats.Relief(name);
+        m.SetTexture("_BumpMap", Resources.Load<Texture2D>("Art/joueur-relief"));
         m.SetFloat("_Cull", 0); // on voit l'intérieur du col et des manches
         m.SetFloat("_Sheen", 0.5f);
         return m;

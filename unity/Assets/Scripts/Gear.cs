@@ -2,12 +2,12 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-/// Pièces fabriquées sous Blender (tools/unity_art/gardien et joueur, format décrit dans gardien/export.py).
-/// Nom d'une pièce : « jambiere » (gardien) ou « joueur/casque ».
+/// Pièces fabriquées sous Blender, les mêmes que dans le jeu complet (conversion et format : tools/unity_art/unity.py).
+/// Nom d'une pièce : « jambiere » (gardien) ou « joueur/corps ».
 public static class Gear
 {
     [Serializable] class Part { public string name; public int nv, nt, at; public bool skin; }
-    [Serializable] class Head { public Part[] parts; }
+    [Serializable] class Head { public Part[] parts; public float[] binds; }
 
     class File { public byte[] data; public int start; public Head head; }
     static readonly Dictionary<string, File> files = new();
@@ -42,20 +42,19 @@ public static class Gear
         if (p.skin)
         {
             bw = new BoneWeight[p.nv];
-            var order = new int[6];
-            var w = new float[6];
-            for (int i = 0; i < p.nv; i++, at += 6)
-            {
-                for (int k = 0; k < 6; k++) { order[k] = data[at + k] > 0 ? k : 0; w[k] = -data[at + k]; }
-                Array.Sort(w, order); // les quatre os les plus forts
-                float sum = -(w[0] + w[1] + w[2] + w[3]);
-                bw[i] = new BoneWeight { boneIndex0 = order[0], boneIndex1 = order[1], boneIndex2 = order[2], boneIndex3 = order[3], weight0 = -w[0] / sum, weight1 = -w[1] / sum, weight2 = -w[2] / sum, weight3 = -w[3] / sum };
-            }
+            for (int i = 0; i < p.nv; i++, at += 8)
+                bw[i] = new BoneWeight { boneIndex0 = data[at], boneIndex1 = data[at + 1], boneIndex2 = data[at + 2], boneIndex3 = data[at + 3], weight0 = data[at + 4] / 255f, weight1 = data[at + 5] / 255f, weight2 = data[at + 6] / 255f, weight3 = data[at + 7] / 255f };
         }
         var t = new int[p.nt * 3];
         for (int i = 0; i < t.Length; i++, at += 2) t[i] = BitConverter.ToUInt16(data, at);
         m = new Mesh { name = name, vertices = v, normals = nn, uv = uv, colors32 = shade, triangles = t };
-        if (bw != null) m.boneWeights = bw;
+        if (bw != null)
+        {
+            m.boneWeights = bw;
+            var binds = new Matrix4x4[(f.head.binds?.Length ?? 0) / 16]; // attaches écrites dans le fichier (crosse du gardien)
+            for (int i = 0; i < binds.Length * 16; i++) binds[i / 16][i % 16] = f.head.binds[i];
+            m.bindposes = binds;
+        }
         m.RecalculateTangents();
         m.RecalculateBounds();
         return made[name] = m;

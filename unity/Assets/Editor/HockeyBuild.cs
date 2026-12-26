@@ -19,7 +19,7 @@ public static class HockeyBuild
         {
             var path = AssetDatabase.GUIDToAssetPath(guid);
             var ti = (TextureImporter)AssetImporter.GetAtPath(path);
-            bool alpha = path.Contains("logo") || path.Contains("crowd"), bump = path.Contains("relief"), fine = path.Contains("/gardien") || path.Contains("/maillot.") || path.Contains("/joueur.") || path.Contains("/maillot-joueur."), big = path.Contains("crowd") || path.Contains("signs") || fine;
+            bool alpha = path.Contains("logo") || path.Contains("crowd"), bump = path.Contains("relief"), fine = path.Contains("/gardien") || path.Contains("/maillot.") || path.Contains("/joueur."), big = path.Contains("crowd") || path.Contains("signs") || fine;
             ti.textureType = bump ? TextureImporterType.NormalMap : TextureImporterType.Default;
             ti.maxTextureSize = big ? 2048 : 1024;
             ti.anisoLevel = 8;
