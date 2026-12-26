@@ -588,10 +588,10 @@ public class Game : MonoBehaviour
 
     void Skate(float dt, Vector2 move)
     {
-        float v = vel.magnitude, vmax = 6.2f, want;
+        float v = vel.magnitude, vmax = 7.4f, want;
         bool stop = state is State.Shot or State.Result; // après le tir on freine : on ne finit pas dans le gardien
         bool soft = cam.aspect < 1 && state != State.Menu; // en portrait l'image est étroite : un virage y paraît bien plus violent
-        float sharp = soft ? 1.8f : 2.6f;
+        float sharp = soft ? 2 : 2.8f;
         if (move.magnitude > 0.12f)
         {
             float to = Mathf.Atan2(move.x, Mathf.Max(move.y, -0.2f) + 0.35f); // par rapport à la caméra
@@ -618,15 +618,15 @@ public class Game : MonoBehaviour
             float rate = Mathf.Clamp(delta * (soft ? 3 : 4), -sharp, sharp); // des carres, pas un pivot sur place
             yaw += rate * dt;
             me.turn = Mathf.Clamp(rate * v / 9, -1, 1);
-            want = vmax * Mathf.Clamp01(0.45f + move.magnitude * 0.6f) * (soft ? 1 - 0.3f * Mathf.Abs(rate) / sharp : 1);
+            want = vmax * Mathf.Clamp01(0.45f + move.magnitude * 0.6f) * (soft ? 1 - 0.18f * Mathf.Abs(rate) / sharp : 1);
         }
         else { seek = false; me.turn = 0; want = Mathf.Max(0, v - 0.6f); }
         if (stop) want = 0;
-        float acc = want > v ? 5.5f * (1 - 0.6f * v / vmax) : stop ? 7 : 0.5f;
+        float acc = want > v ? 8.5f * (1 - 0.6f * v / vmax) : stop ? 7 : 0.5f;
         float sp = Mathf.MoveTowards(v, want, acc * dt);
         // la vitesse tourne vers l'avant du joueur, dans la limite de l'accroche des lames
         var goal = Forward * sp;
-        vel = Vector3.MoveTowards(vel, goal, (9 + 6) * dt);
+        vel = Vector3.MoveTowards(vel, goal, 19 * dt);
         pos += vel * dt;
         float gap = Rink.Edge(pos, out var o);
         if (gap < 0.6f)
@@ -820,7 +820,7 @@ public class Game : MonoBehaviour
             var d = new Vector3(Mathf.Sin(camYaw), 0, Mathf.Cos(camYaw));
             at = pos - d * (tall ? 4.4f : 4.9f) + Vector3.up * (tall ? 2.6f : 2.1f);
             look = pos + d * 5 + Vector3.up * 0.6f;
-            f += Mathf.Clamp01(vel.magnitude / 6) * 9; // la vue s'élargit avec la vitesse
+            f += Mathf.Clamp01(vel.magnitude / 7) * 12; // la vue s'élargit avec la vitesse
             k = 9;
         }
         float a = dt <= 0 ? 1 : 1 - Mathf.Exp(-k * dt);

@@ -75,7 +75,7 @@ public class Skater : Rig
     public void Pose(float dt)
     {
         float go = Mathf.Clamp01(speed / 3.6f);
-        phase += dt * (0.35f + 0.13f * speed) * (1 - 0.2f * crossT) * (speed > 0.4f ? 1 : 0);
+        phase += dt * (0.75f + 0.11f * speed) * (1 - 0.25f * crossT) * (speed > 0.4f ? 1 : 0); // même cadence que le jeu complet
         dribble += dt * (3 + speed * 0.5f);
         strikeT += dt;
 
