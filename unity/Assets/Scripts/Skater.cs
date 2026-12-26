@@ -10,7 +10,8 @@ public class Skater : Rig
     // état des gestes
     public bool brake; // arrêt de hockey : patins en travers, neige devant
     public float speed, turn, load; // vitesse (m/s), virage (-1..1), armé du tir (0..1)
-    float halt, stopT, go, pace, shift, phase, swing, lift, twist, bend, reach, leanSide, strikeT = 9, strikeAim, dribble;
+    float halt, stopT, go, pace, shift, phase, swing, lift, twist, bend, leanSide, strikeT = 9, strikeAim, dribble, weight;
+    Vector3 reach;
     bool strikeHigh;
     float crossT, crossS, until; // 0 : foulée droite, 1 : pas croisés ; moment du cycle où le croisé en cours est fini
     int inside; // côté intérieur du virage
@@ -67,13 +68,32 @@ public class Skater : Rig
 
     const float Ankle = 0.17f; // hauteur de la cheville au-dessus de la glace, lame comprise
 
-    /// Frappe : `aim` est l'angle vers la cible, dans le repère du joueur (radians, + à droite).
-    public void Strike(float aim, bool high)
+    // Tir : la crosse ramène le palet, puis le pousse jusqu'à la vitesse voulue ; il ne la quitte qu'à la fin. Copié de sweep et stepStroke (src/sim.js).
+    Vector3 start, cocked, away; // le palet au début du geste, ramené en arrière, à son départ
+    float strokeT = -1, windT, pushT;
+    public bool Winding => strokeT >= 0;
+
+    /// Trajet du palet : à portée de crosse, et jamais dans les patins. `aim` : angle vers la cible, dans le repère du joueur (radians, + à droite).
+    static (Vector3 cocked, Vector3 away) Sweep(float aim)
     {
-        strikeT = 0;
-        strikeAim = aim;
-        strikeHigh = high;
-        load = 0;
+        Vector3 d = new(Mathf.Sin(aim), 0, Mathf.Cos(aim)), hand = new(TopHand.x, 0, TopHand.z);
+        Vector3 Near(Vector3 p)
+        {
+            float x = p.x > 0.15f && p.z < 0.6f ? Mathf.Max(0.75f, p.x) : p.x;
+            return hand + Vector3.ClampMagnitude(new Vector3(x, 0, Mathf.Clamp(p.z, x > 0.15f ? 0.15f : 0.6f, 1.1f)) - hand, 1.12f);
+        }
+        var end = Near(new Vector3(0.45f, 0, 0.85f) + d * 0.35f);
+        return (Near(end - d * 0.95f), end);
+    }
+    /// D'où part un tir dans cette direction : c'est de là que les trous sont ouverts ou non.
+    public static Vector3 ShotSpot(float aim) => Sweep(aim).away;
+
+    public void Strike(float aim, bool high, float v)
+    {
+        (strikeAim, strikeHigh, strokeT, start) = (aim, high, 0, PuckSpot);
+        (cocked, away) = Sweep(aim);
+        windT = Mathf.Min(0.2f, 0.2f * (start - cocked).magnitude);
+        pushT = Mathf.Clamp(2 * (away - cocked).magnitude / v, 0.05f, 0.14f); // en accélérant régulièrement, il finit à la vitesse du tir
     }
 
     public void Pose(float dt)
@@ -89,15 +109,31 @@ public class Skater : Rig
 
         // crosse : dribble, armé, frappe puis accompagnement
         float wide = Mathf.Lerp(0.27f, 0.15f, pace / 8) * (1 - 0.5f * Mathf.Abs(leanSide)); // lancé ou dans un virage, il garde le palet plus près
-        float wSwing = 0, wLift = 0, wTwist = 0, wBend = 0.12f * load, wReach = 0, w = 14;
-        if (strikeT < 0.62f)
+        float wSwing = 0, wLift = 0, wTwist = 0, wBend = 0.12f * load, wWeight = -0.8f * load, w = 14, wrist = 14;
+        var wReach = Vector3.zero;
+        bool wind = Winding;
+        if (wind)
+        {
+            strokeT += dt;
+            float u = strokeT < windT ? Ease(strokeT / windT) : Mathf.Pow(Mathf.Clamp01((strokeT - windT) / pushT), 2), coil = strokeT < windT ? u : 1 - u; // coil : 1 ramené en arrière, 0 il part
+            PuckSpot = strokeT < windT ? Vector3.Lerp(start, cocked, u) : Vector3.Lerp(cocked, away, u);
+            Vector3 way = new(PuckSpot.x - TopHand.x, 0, PuckSpot.z - TopHand.z), home = Heel + U * 0.14f + Face - new Vector3(TopHand.x, 0, TopHand.z);
+            wSwing = Vector3.SignedAngle(home, way, Vector3.up) * Mathf.Deg2Rad;
+            wReach = way.normalized * Mathf.Clamp(way.magnitude - home.magnitude, -0.28f, 0.42f);
+            wTwist = -0.3f + 0.75f * coil; // les épaules s'éloignent de la cible, puis tournent vers elle
+            wWeight = 1 - 1.8f * coil;
+            (w, wrist) = (300, 45); // pendant le geste, la palette ne quitte pas le palet
+            if (strokeT >= windT + pushT) (strokeT, strikeT, load) = (-1, 0, 0);
+        }
+        else if (strikeT < 0.62f)
         {
             float u = strikeT / 0.62f, o = u < 0.5f ? 1 : 1 - (u - 0.5f) * 2;
             wSwing = Mathf.Clamp(strikeAim - 0.86f, -1.9f, 1.1f) * o;
             wLift = (strikeHigh ? 0.75f : 0.32f) * o * Mathf.Min(1, u * 3);
             wTwist = Mathf.Clamp(strikeAim * 0.5f - 0.28f, -0.7f, 0.7f) * o;
             wBend = 0.16f * o;
-            wReach = 0.16f * o;
+            wReach = Vector3.forward * (0.16f * o);
+            wWeight = o;
             w = strikeT < 0.1f ? 42 : 17;
         }
         else
@@ -108,11 +144,12 @@ public class Skater : Rig
         swing = Follow(swing, wSwing, w, dt);
         lift = Follow(lift, wLift, w, dt);
         reach = Follow(reach, wReach, w, dt);
+        weight = Follow(weight, wWeight, 14, dt);
         // côté de la palette où est le palet : -1 revers, 1 coup droit ; entre les deux elle se lève et passe par-dessus
-        float hand = Mathf.Lerp(Mathf.Clamp(swing / wide, -1, 1), 1, Mathf.Max(load, strikeT < 0.62f ? 1 : 0)), hop = 0.07f * (1 - hand * hand);
-        PuckSpot = TopHand + Quaternion.Euler(0, swing * Mathf.Rad2Deg, 0) * (Heel + U * 0.14f + Face * hand - TopHand);
+        float hand = Mathf.Lerp(Mathf.Clamp(swing / wide, -1, 1), 1, Mathf.Max(load, wind || strikeT < 0.62f ? 1 : 0)), hop = 0.07f * (1 - hand * hand);
+        if (!wind) PuckSpot = TopHand + Quaternion.Euler(0, swing * Mathf.Rad2Deg, 0) * (Heel + U * 0.14f + Face * hand - TopHand);
         PuckSpot = new Vector3(PuckSpot.x, 0, PuckSpot.z);
-        twist = Follow(twist, wTwist, 14, dt);
+        twist = Follow(twist, wTwist, wrist, dt);
         bend = Follow(bend, wBend, 12, dt);
         shift = Follow(shift, turn, 9, dt);
         leanSide = Follow(leanSide, shift, 9, dt);
@@ -136,7 +173,7 @@ public class Skater : Rig
         float drop = 0.03f + 0.035f * go + 0.09f * load + 0.04f * Mathf.Abs(leanSide) + 0.05f * cross + 0.1f * halt;
         const float R = Mathf.Rad2Deg, Tilt = 0.64f;
         float fold = Tilt + bend + 0.15f * go, spin = twist - 0.12f + 0.1f * sway + 0.17f * look, side = 0.1f * load - 0.06f - 0.06f * sway;
-        var waistAt = new Vector3(0.05f * sway, 0.9f - drop, -0.1f - 0.1f * halt); // il s'assoit en arrière pour freiner
+        var waistAt = new Vector3(0.05f * sway - 0.05f * weight, 0.9f - drop, -0.1f - 0.1f * halt + 0.07f * weight); // il s'assoit en arrière pour freiner
         var torso = Quaternion.Euler(fold * R, spin * R, side * R);
         pelvis.position = body.TransformPoint(waistAt);
         Rot(pelvis, Quaternion.Euler(fold * 0.4f * R, twist * 0.3f * R - 42 * halt, 0));
@@ -158,6 +195,10 @@ public class Skater : Rig
                 toe = Mathf.Lerp(toe, inside * (s == inside ? 8 : 40 * cx), cross);
                 roll = Mathf.Lerp(roll, -inside * ext * 14, cross);
             }
+            // tir : l'appui passe de la jambe arrière (côté palette) à la jambe avant ; l'arrière s'allonge et la lame se lève
+            float W = weight * (1 - cross) * (1 - halt), kick = s > 0 ? Mathf.Max(0, W) : 0;
+            z += s > 0 ? -0.3f * kick : 0.14f * Mathf.Abs(W);
+            up += 0.07f * kick * kick;
             var across = Quaternion.Euler(0, -58 * halt, 0); // le bassin se met en travers, le buste regarde toujours devant
             if (halt > 0)
             {
@@ -182,7 +223,7 @@ public class Skater : Rig
 
         // crosse, sur la glace : on tourne autour de la main du haut ; quand le corps penche, le talon ne bouge pas, avec le palet
         var hold = Quaternion.Euler(0, swing * R, 0) * Quaternion.AngleAxis(-(lift + hop) * R, Vector3.Cross(Vector3.up, U));
-        Vector3 shaft = hold * (TopHand - Heel), top = TopHand + Vector3.forward * reach, heel = top - shaft, blade = hold * (Heel + U * 0.14f - TopHand), aim = top + blade;
+        Vector3 shaft = hold * (TopHand - Heel), top = TopHand + reach, heel = top - shaft, blade = hold * (Heel + U * 0.14f - TopHand), aim = top + blade;
         float slide = Grab(ref top, ref heel, shaft.magnitude, tip * torso, tip * waistAt);
         var flat = Quaternion.Inverse(tip); // la crosse est rangée dans le corps, qui penche
         // la main a bougé : le manche pivote un peu autour d'elle, pour garder la palette contre le palet

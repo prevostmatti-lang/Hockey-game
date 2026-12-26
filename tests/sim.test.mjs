@@ -410,3 +410,28 @@ test('Tir bloqué par un adversaire : le palet reste en jeu et on peut le repren
   assert.ok(blocked >= 10, `tirs bloqués : ${blocked}/20`);
   assert.ok(again >= blocked * 0.6, `repris : ${again}/${blocked}`);
 });
+
+test('passe et tir : la crosse emmène le palet jusqu’à sa vitesse, sans saut, et le tir part de la palette', () => {
+  for (const [id, opts] of [['pass', {}], ['shot', { zone: 'HG' }]]) for (const hand of ['R', 'L']) for (const off of [-1, 0, 1]) {
+    const sim = createSim(scn('u9-3'), U9, hand, () => 0.5);
+    waitPuck(sim);
+    const { me, puck } = sim.state;
+    const n = sim.state.events.length;
+    const info = sim.release(me.yaw + off, 0.6, opts);
+    assert.ok(info && puck.owner === me && sim.state.events.length === n, 'le palet ne part pas avant la fin du geste');
+    let last = { x: puck.x, z: puck.z };
+    let v = 0;
+    let steps = 0;
+    while (puck.owner === me) {
+      sim.step(DT);
+      steps++;
+      const d = Math.hypot(puck.x - last.x, puck.z - last.z);
+      assert.ok(d < 0.35, `${id} ${hand} ${off} : le palet saute de ${d.toFixed(2)} m`);
+      if (puck.owner === me) v = d / DT;
+      last = { x: puck.x, z: puck.z };
+    }
+    assert.ok(steps <= 22, `geste trop long : ${steps} images`);
+    assert.ok(v > 0.45 * info.speed, `${id} ${hand} ${off} : la crosse ne pousse le palet qu'à ${v.toFixed(1)} m/s pour un lancer à ${info.speed.toFixed(1)}`);
+    assert.equal(sim.state.events.slice(n).filter((e) => e.type === (info.isShot ? 'shot' : 'pass')).length, 1);
+  }
+});

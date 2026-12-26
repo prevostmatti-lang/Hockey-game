@@ -1248,7 +1248,13 @@ function flash(text) {
 function motionOf(a, st, yaw) {
   const p = st.puck;
   const side = (a.isMe ? G.hand : a.hand) === 'L' ? -1 : 1;
-  const m = { vx: a.vx, vz: a.vz, t: st.t + st.overT, stun: a.stunT || 0, load: a.load || 0, carry: p.owner === a, puck: null, strike: null };
+  const m = { vx: a.vx, vz: a.vz, t: st.t + st.overT, stun: a.stunT || 0, load: a.load || 0, carry: p.owner === a, puck: null, strike: null, stroke: null, back: 0 };
+  const k = a.stroke;
+  if (k) {
+    const u = Math.min(1, k.t / (k.t1 || 1e-3));
+    m.stroke = { shot: k.shot, wind: u < 1 ? u : 1 - Math.min(1, (k.t - k.t1) / k.t2) };
+    m.back = +k.back;
+  } else if (m.carry) m.back = (1 - m.load) * (0.5 + 0.5 * Math.cos(p.dribT || 0)); // le palet part vers sa palette : c'est le revers qui le pousse
   if (a.strike) {
     const t = m.t - a.strike.t;
     if (t < 0.7) m.strike = { ...a.strike, t, aim: a.strike.aim * side };

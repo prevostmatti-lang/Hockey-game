@@ -262,6 +262,25 @@ public static class HockeyBuild
             g.cam.fieldOfView = 60;
             Save("j5-arena", 760, 430);
         }
+        if (what.Contains("tir"))
+        {
+            // le geste du tir, vu de face et de côté ; le palet reste-t-il sur la palette jusqu'au bout ?
+            Approach(0);
+            var disc = GameObject.Find("Palet").transform;
+            var stick = GameObject.Find("Joueur").transform.Find("crosse") ?? System.Array.Find(GameObject.Find("Joueur").GetComponentsInChildren<Transform>(), t => t.name.Contains("crosse"));
+            var speeds = "";
+            for (int i = -2, k = 0; i < 44; i++)
+            {
+                if (i == 0) g.Shoot(0);
+                var was = disc.position;
+                Run(1, Vector2.zero);
+                if (i < 20) speeds += $" {(disc.position - was).magnitude * 60:0}";
+                if (System.Array.IndexOf(new[] { -2, 3, 6, 9, 11, 13, 16, 22, 30, 40 }, i) < 0) continue;
+                Close($"t-face{k}", "Joueur", new Vector3(1.4f, 1.2f, 3.4f), 0.7f, 36, 300, 340);
+                Close($"t-cote{k++}", "Joueur", new Vector3(3.6f, 1.2f, 0.4f), 0.7f, 36, 300, 340);
+            }
+            Debug.Log($"HOCKEY: tir, vitesse du palet image par image (m/s) :{speeds}");
+        }
         if (what.Contains("croise"))
         {
             // à-coups des chevilles et des genoux, dans le repère du joueur : tout droit, puis au menu (il tourne en rond), puis des virages courts

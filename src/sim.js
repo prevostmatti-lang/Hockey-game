@@ -429,10 +429,11 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
   };
 
   // ---------- positions de la palette ----------
+  const sideOf = (p) => ((p.isMe ? hand : p.hand) === 'L' ? -1 : 1);
   function blade(p) {
     const yaw = p.isMe ? p.yaw : p.face;
     const f = fwd(yaw);
-    const side = p.isMe ? (hand === 'R' ? 1 : -1) : p.hand === 'L' ? -1 : 1;
+    const side = sideOf(p);
     const r = rightOf(yaw);
     // Côté coup droit, à l'extérieur du patin : vu de dos, le corps ne cache pas le palet. La crosse dessinée le suit.
     return { x: p.x + f.x * 0.85 + r.x * 0.55 * side, z: p.z + f.z * 0.85 + r.z * 0.55 * side };
@@ -452,28 +453,98 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
   /** De combien le joueur devrait tourner la tête pour voir ce coéquipier (radians). */
   const outOfSight = (a) => Math.abs(wrap(angleTo(me, a) - me.yaw - me.head));
 
-  function launch(from, aim, speed, by, shot, vy = 0) {
+  /** Trajet du palet poussé par la crosse, de `a` à `b`, dans le repère du joueur (r : côté de la palette, f : devant) : à portée de crosse, jamais dans les patins. */
+  function sweep(from, aim, shot) {
+    const rel = wrap(aim - (from.isMe ? from.yaw : from.face));
+    const sd = sideOf(from);
+    const d = { r: -Math.sin(rel) * sd, f: Math.cos(rel) };
+    // Les bras ont une longueur : à côté du corps le palet passe au large des patins, devant il reste à portée.
+    const near = (r, f) => {
+      const x = r > 0.15 && f < 0.6 ? Math.max(0.75, r) : r;
+      const y = clamp(f, x > 0.15 ? 0.15 : 0.6, 1.1) - 0.2;
+      const k = Math.min(1, 1.12 / Math.hypot(x + 0.12, y));
+      return { r: -0.12 + (x + 0.12) * k, f: 0.2 + y * k };
+    };
+    const b = near(0.55 + d.r * 0.35, 0.85 + d.f * 0.35);
+    const L = shot ? 0.95 : 0.7;
+    return { a: near(b.r - d.r * L, b.f - d.f * L), b, d, sd };
+  }
+  /** D'où partira mon tir : le bout du geste, un instant plus tard (c'est de là que les cibles sont ouvertes ou non). */
+  function shotFrom() {
+    const { b, sd } = sweep(me, angleTo(blade(me), NET), true);
+    const [r, f] = [rightOf(me.yaw), fwd(me.yaw)];
+    return { x: me.x + r.x * b.r * sd + f.x * b.f + me.vx * 0.15, z: me.z + r.z * b.r * sd + f.z * b.f + me.vz * 0.15 };
+  }
+
+  /**
+   * Lancer : la crosse ramène le palet, puis le pousse vers la cible jusqu'à la vitesse voulue ; il ne la quitte qu'à la fin (fire).
+   *   o.mate : passe dans la course de ce joueur ; o.to : point de la cage visé { x, y, z } (tir) ; o.err : erreur de visée (rad) ;
+   *   o.vy : passe levée ; o.ev : événement à annoncer quand le palet part, [type, données].
+   */
+  function launch(from, aim, speed, shot, o = {}) {
+    if (from.stroke) return;
+    const { a, b, d, sd } = sweep(from, aim, shot);
     const p = s.puck;
-    const b = blade(from);
+    const yaw = from.isMe ? from.yaw : from.face;
+    const [r, f] = [rightOf(yaw), fwd(yaw)];
+    const x = p.x - from.x;
+    const z = p.z - from.z;
+    const at = { r: (x * r.x + z * r.z) * sd, f: x * f.x + z * f.z };
+    from.stroke = {
+      ...o, aim, speed, shot, at, a, b, t: 0,
+      back: d.r > 0.35, // en revers
+      t1: Math.min(0.2, 0.2 * Math.hypot(at.r - a.r, at.f - a.f)),
+      t2: clamp((2 * Math.hypot(b.r - a.r, b.f - a.f)) / speed, 0.05, 0.14), // en accélérant régulièrement, il finit à la vitesse du lancer
+    };
+  }
+
+  /** La crosse pousse le palet ; à la fin du geste il part. */
+  function stepStroke(o, dt) {
+    const k = o.stroke;
+    const p = s.puck;
+    k.t += dt;
+    const u = k.t < k.t1 ? Math.sin((k.t / k.t1) * Math.PI / 2) ** 2 : clamp((k.t - k.t1) / k.t2, 0, 1) ** 2;
+    const [a, b] = k.t < k.t1 ? [k.at, k.a] : [k.a, k.b];
+    const lr = (a.r + (b.r - a.r) * u) * sideOf(o);
+    const lf = a.f + (b.f - a.f) * u;
+    const yaw = o.isMe ? o.yaw : o.face;
+    const [r, f] = [rightOf(yaw), fwd(yaw)];
+    p.x = o.x + r.x * lr + f.x * lf;
+    p.z = o.z + r.z * lr + f.z * lf;
+    p.y = 0.02;
+    const blocked = [goalie, ourGoalie].some((g) => g && dist(g, p) < 0.85); // collé au gardien : le palet part tout de suite
+    if (k.t >= k.t1 + k.t2 || (blocked && k.t >= k.t1)) fire(o);
+  }
+
+  function fire(from) {
+    const { shot, mate, to, err = 0, ev, back, ...k } = from.stroke;
+    from.stroke = null;
+    const p = s.puck;
+    let { aim, vy = 0 } = k;
+    // Tout a un peu bougé pendant le geste : on vise d'après la place réelle du palet.
+    if (mate) aim = angleTo(p, lead(p, mate.isMe ? { ...blade(me), vx: me.vx, vz: me.vz } : mate, k.speed)) + err;
+    if (to) {
+      aim = angleTo(p, to) + err;
+      vy = liftFor(dist(p, to), k.speed, to.y);
+    }
     const f = fwd(aim);
     p.owner = null;
-    p.x = b.x;
-    p.z = b.z;
     p.y = 0.03;
     p.vy = vy;
-    p.vx = f.x * speed;
-    p.vz = f.z * speed;
-    p.releasedBy = by;
+    p.vx = f.x * k.speed;
+    p.vz = f.z * k.speed;
+    p.releasedBy = from;
     p.releaseT = s.t;
     p.shot = shot;
-    p.team = by.team;
-    p.speed0 = speed;
+    p.team = from.team;
+    p.speed0 = k.speed;
     p.inNet = 0;
     p.rung = false;
     p.off = null;
-    // Geste : frappe puis accompagnement (dessinés par world.js).
-    from.strike = { t: s.t, aim: wrap(aim - (from.isMe ? from.yaw : from.face)), shot, power: Math.min(1, speed / 26), high: vy > 1 };
+    // Accompagnement du geste (dessiné par world.js).
+    from.strike = { t: s.t, aim: wrap(aim - (from.isMe ? from.yaw : from.face)), shot, back, power: Math.min(1, k.speed / 26), high: vy > 1 };
     from.load = 0;
+    if (ev) emit(...ev);
   }
 
   /** Armé du tir : il ramène le palet derrière lui en ~0,2 s avant de frapper. Renvoie true quand il est prêt. */
@@ -485,9 +556,10 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
 
   function gain(a) {
     const p = s.puck;
-    // Le palet ne se téléporte pas sur la palette : il la rejoint en un instant (amorti de la réception).
+    // Le palet ne se téléporte pas sur la palette : elle recule un peu avec lui, puis le ramène (amorti de la réception).
     const b = a.goalie ? a : blade(a);
-    p.off = { x: p.x - b.x, z: p.z - b.z };
+    const soft = Math.min(0.6, 5 / (Math.hypot(p.vx - a.vx, p.vz - a.vz) || 1));
+    p.off = { x: p.x - b.x, z: p.z - b.z, vx: (p.vx - a.vx) * soft, vz: (p.vz - a.vz) * soft }; // la palette recule avec le palet
     p.inNet = 0;
     p.vy = 0;
     p.owner = a;
@@ -772,6 +844,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     }
     if (p.owner === a) {
       a.hasT += dt;
+      if (a.stroke) return; // il glisse en finissant son geste
       if (a.role === 'passer' && !s.received) {
         // Le passeur envoie le palet au joueur après le délai prévu.
         // Il la donne plus tôt si le joueur part et va le perdre de vue ; déjà dépassé, il le rattrape d'abord.
@@ -784,8 +857,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
           s.passDone = true;
           const speed = 12;
           const target = lead(blade(a), { ...blade(me), vx: me.vx, vz: me.vz }, speed);
-          launch(a, angleTo(blade(a), target), speed, a, false);
-          emit('pass', { from: a.num });
+          launch(a, angleTo(blade(a), target), speed, false, { mate: me, ev: ['pass', { from: a.num }] });
         }
         a.face = angleTo(a, me);
         return;
@@ -799,7 +871,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
         const err = 0.03 * dist(b, NET);
         const tx = (z.aimX ?? z.x) + (rand() - 0.5) * 2 * err;
         const ty = clamp(z.y + (rand() - 0.5) * 2 * err * 0.6, 0.05, 1.4);
-        launch(a, angleTo(b, { x: tx, z: GOAL_Z }), v, a, true, liftFor(dist(b, { x: tx, z: GOAL_Z }), v, ty));
+        launch(a, angleTo(b, { x: tx, z: GOAL_Z }), v, true, { to: { x: tx, y: ty, z: GOAL_Z }, ev: ['mateShot', { num: a.num }] });
       };
       // Une-deux (dans certains exercices) : si le joueur s'est bien démarqué — personne à moins de
       // 3 m, ligne de passe libre, et mieux placé que le porteur pour aller au but — le coéquipier
@@ -811,9 +883,8 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
         const target = lead(blade(a), { ...blade(me), vx: me.vx, vz: me.vz }, 13);
         const stillOpen = !actors.some((o) => !o.team && !o.goalie && dist(o, target) < 2.2);
         if (a.hasT > 0.45 && meOpen && stillOpen && better && outOfSight(a) < SEEN_LATE && laneClear(blade(a), target, 1.3, true, 13)) {
-          launch(a, angleTo(blade(a), target), 13, a, false);
+          launch(a, angleTo(blade(a), target), 13, false, { mate: me, ev: ['pass', { from: a.num, giveGo: true }] });
           s.returned = true;
-          emit('pass', { from: a.num, giveGo: true });
           return;
         }
         if (a.hasT < 2.5 && !actors.some((o) => !o.team && !o.goalie && dist(o, a) < 3.6)) {
@@ -826,7 +897,6 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
         a.face = angleTo(a, NET);
         if (!windup(a, dt)) return;
         shoot(21);
-        emit('mateShot', { num: a.num });
         return;
       }
       if (a.hasT > 1.1) {
@@ -835,15 +905,13 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
         const pressed = actors.some((o) => !o.team && !o.goalie && dist(o, a) < 3.6);
         if (meOpen && outOfSight(a) < SEEN_LATE && dist(me, NET) < toNet + (pressed ? 4 : -1) && laneClear(blade(a), me, 1.4, true, 13)) {
           const target = lead(blade(a), { ...blade(me), vx: me.vx, vz: me.vz }, 13);
-          launch(a, angleTo(blade(a), target), 13, a, false);
-          emit('pass', { from: a.num });
+          launch(a, angleTo(blade(a), target), 13, false, { mate: me, ev: ['pass', { from: a.num }] });
           return;
         }
         if (a.hasT > 2.2 && toNet < 15 && laneClear(a, NET, 0.9)) {
           a.face = angleTo(a, NET);
           if (!windup(a, dt)) return;
           shoot(19);
-          emit('mateShot', { num: a.num });
           return;
         }
       }
@@ -863,8 +931,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
           if (!pick || v > pick.v) pick = { t, to, v };
         }
         if (pick) {
-          launch(a, angleTo(from, pick.to), 13, a, false);
-          emit('pass', { from: a.num, giveGo: pick.t.isMe });
+          launch(a, angleTo(from, pick.to), 13, false, { mate: pick.t, ev: ['pass', { from: a.num, giveGo: pick.t.isMe }] });
           return;
         }
       }
@@ -971,7 +1038,8 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     const reaction = (level.goalieReaction ?? 0.2) + (a.team ? 0.12 : 0);
     // Suivre un tir demande de le lire puis de pousser d'une jambe : plus lent que de se replacer.
     const speed = level.goalie * (a.team ? 0.6 : 1) * (p.shot && !p.owner ? (a.team ? 0.28 : 0.2) : 1);
-    const reacting = p.shot && s.t - p.releaseT < reaction;
+    const flying = (p.shot && !p.owner) || !!(p.owner && p.owner.stroke && p.owner.stroke.shot); // le tir est parti, ou la crosse est déjà en train de le pousser
+    const reacting = flying && (!!p.owner || s.t - p.releaseT < reaction);
     if (reacting) tx = a.x;
     else if (!p.owner && p.vz * sign > 2 && (planeZ - p.z) * sign > 0) {
       const tt = (planeZ - p.z) / p.vz;
@@ -1006,15 +1074,15 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     // Posture : en papillon quand le palet est tout près ; elle ne change pas pendant un tir.
     // Nouvelle possession : le gardien se replace, avec un style tiré au hasard.
     const fresh = !!p.owner && p.owner !== a.lastOwner;
-    if (!a.team && !(p.shot && !p.owner)) {
+    if (!a.team && !flying) {
       if (fresh) a.lastOwner = p.owner;
       liveKeeper(a, dt, fresh);
-    } else if (fresh) {
+    } else if (fresh && !flying) {
       a.lastOwner = p.owner;
       a.style = rollGoalieStyle(rand);
       a.style.glove = a.team ? 1 : -1; // il attrape toujours de la main gauche, comme on le voit à l'écran
     }
-    if (!(p.shot && !p.owner)) {
+    if (!flying) {
       const close = Math.hypot(p.x, netZ - p.z);
       a.butterfly = close < (a.team ? 8.5 : 5) || !!(a.style && a.style.live && a.style.now.down);
       // Palet sur le côté, tout près (angle fermé) : il colle le poteau proche.
@@ -1091,6 +1159,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     }
     if (p.owner === a) {
       a.hasT += dt;
+      if (a.stroke) return; // il glisse en finissant son geste
       const toNet = dist(a, OWN_NET);
       const shoot = (speed, forced = false) => {
         const v = Math.min(speed, level.shotMax ?? 22);
@@ -1104,21 +1173,20 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
         const err = 0.05 * dist(b, OWN_NET) * (forced ? 2.5 : 1) * (pressed ? 1.8 : 1);
         const tx = z.x + (rand() - 0.5) * 2 * err;
         const ty = clamp(z.y + (rand() - 0.5) * 2 * err * 0.6, 0.05, 1.4);
-        launch(a, angleTo(b, { x: tx, z: -GOAL_Z }), v, a, true, liftFor(dist(b, { x: tx, z: -GOAL_Z }), v, ty));
+        launch(a, angleTo(b, { x: tx, z: -GOAL_Z }), v, true, { to: { x: tx, y: ty, z: -GOAL_Z }, ev: ['oppShot', { num: a.num }] });
       };
       if (a.hasT > 0.35 && toNet < 11 && facing(a, OWN_NET) && laneClear(blade(a), OWN_NET, 1.1, false)) {
         a.face = angleTo(a, OWN_NET);
         if (!windup(a, dt)) return;
         keyMoment();
         shoot(19);
-        emit('oppShot', { num: a.num });
         return;
       }
       // Pressé par le joueur (à moins de 3,5 m) ou collé par un coéquipier.
-      // Il voit aussi venir un joueur qui lui fonce droit dessus : il compte la distance qui restera dans 0,6 s.
+      // Il voit aussi venir un joueur qui lui fonce droit dessus : il compte la distance qui restera dans 0,8 s, le temps de son geste.
       const toward = ((a.x - me.x) * me.vx + (a.z - me.z) * me.vz) / (dist(me, a) || 1);
       const closing = toward > 0.97 * Math.hypot(me.vx, me.vz) ? toward : 0;
-      const pressured = dist(me, a) - 0.6 * closing < 3.5 || defenders().some((d) => dist(d, a) < 1.5);
+      const pressured = dist(me, a) - 0.8 * closing < 3.5 || defenders().some((d) => dist(d, a) < 1.5);
       // Pressé, près du but, ou après ~2 s de possession : il cherche un coéquipier libre.
       if (a.hasT > level.passReact && (pressured || toNet < 9 || a.hasT > 2 + level.passReact)) {
         let best = null;
@@ -1134,9 +1202,8 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
         if (best) {
           keyMoment();
           const target = lead(blade(a), best.m, 15);
-          launch(a, angleTo(blade(a), target), 15, a, false);
+          launch(a, angleTo(blade(a), target), 15, false, { mate: best.m, ev: ['oppPass', { from: a.num, to: best.m.num }] });
           a.gone = true;
-          emit('oppPass', { from: a.num, to: best.m.num });
           return;
         }
       }
@@ -1145,7 +1212,6 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
         if (!windup(a, dt)) return;
         keyMoment();
         shoot(17, true);
-        emit('oppShot', { num: a.num });
         return;
       }
       // Fonce vers l'enclave en contournant le défenseur qui se trouve devant.
@@ -1316,15 +1382,21 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
 
   function stepPuck(dt) {
     const p = s.puck;
+    for (const a of [me, ...actors]) if (a.stroke && (a !== p.owner || s.over)) a.stroke = null; // palet perdu pendant le geste
     if (p.owner) {
       const o = p.owner;
       const b = o.goalie ? o : blade(o);
-      p.off = p.off || { x: 0, z: 0 };
+      if (o.stroke) return stepStroke(o, dt);
+      p.off = p.off || { x: 0, z: 0, vx: 0, vz: 0 };
       if (!o.goalie) {
-        // Réception : la palette amortit et ramène le palet (≈ 0,15 s).
-        const k = Math.exp(-dt / 0.05);
-        p.off.x *= k;
-        p.off.z *= k;
+        // Réception : la palette cède dans le sens du palet, puis le ramène sans rebond (≈ 0,25 s).
+        const W = 18;
+        const e = Math.exp(-W * dt);
+        for (const c of ['x', 'z']) {
+          const j = (p.off[`v${c}`] + W * p.off[c]) * dt;
+          p.off[c] = (p.off[c] + j) * e;
+          p.off[`v${c}`] = (p.off[`v${c}`] - W * j) * e;
+        }
         p.y = 0.02;
       }
       // Dribble : le palet passe d'un côté à l'autre de la palette, plus large en patinant tranquillement,
@@ -1333,7 +1405,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
       const yaw = o.isMe ? o.yaw : o.face;
       const r = rightOf(yaw);
       const f = fwd(yaw);
-      const sd = (o.isMe ? hand : o.hand) === 'L' ? -1 : 1;
+      const sd = sideOf(o);
       const load = o.goalie ? 0 : o.load || 0;
       p.dribT = (p.dribT || 0) + dt * (5.5 + 0.7 * v);
       const amp = o.goalie ? 0 : (0.05 + 0.1 * Math.min(1, v / 2) - 0.05 * clamp((v - 3) / 2, 0, 1)) * (1 - load);
@@ -1657,7 +1729,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     }
     const c = p.owner;
     const thief = actors.find((o) => !o.team && !o.goalie && !(o.beat > 0) && dist(o, c) < 1.0);
-    if (thief) {
+    if (thief && !c.stroke) {
       s.stealT += dt;
       if (s.stealT >= level.steal) {
         gain(thief);
@@ -1666,7 +1738,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     } else s.stealT = Math.max(0, s.stealT - dt);
     // Palet promené sous le nez du gardien : il le harponne (sauf s'il vient de mordre à une feinte).
     // Après un rebond, il doit d'abord se relever.
-    if (!s.over && goalie && !(goalie.beat > 0) && s.t - (s.reboundT ?? -9) > 1.5 && dist(p, goalie) < 0.95 && p.z < GOAL_Z) {
+    if (!s.over && goalie && !c.stroke && !(goalie.beat > 0) && s.t - (s.reboundT ?? -9) > 1.5 && dist(p, goalie) < 0.95 && p.z < GOAL_Z) {
       s.harpoon = (s.harpoon || 0) + dt;
       if (s.harpoon >= level.steal * 0.5) {
         gain(goalie);
@@ -1738,7 +1810,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
         }
       }
     }
-    if (!s.over && s.t >= Math.max(level.time, (s.reboundT ?? -9) + 4)) end('time'); // un rebond à la dernière seconde se joue
+    if (!s.over && !(s.puck.owner && s.puck.owner.stroke) && s.t >= Math.max(level.time, (s.reboundT ?? -9) + 4)) end('time'); // un rebond à la dernière seconde se joue
     s.trailT += dt;
     if (s.trailT >= 0.1) {
       s.trailT = 0;
@@ -1781,7 +1853,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
   }
 
   function release(aim, power, opts = {}) {
-    if (s.over || s.puck.owner !== me) return null;
+    if (s.over || s.puck.owner !== me || me.stroke) return null;
     const from = blade(me);
     const assist = level.assist;
     const shotMax = level.shotMax ?? 22;
@@ -1789,9 +1861,11 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     let target = null;
     let zone = null;
     let shotPoint = null;
+    let led = false; // passe dans la course du coéquipier
+    let err = 0;
 
     if (opts.zone && goalie) {
-      zone = zoneStatus(goalie, from, 0, actors.filter((a) => !a.team && !a.goalie), level.goalieSize ?? 1, zoneSpeed, body).find((z) => z.id === opts.zone);
+      zone = zoneStatus(goalie, shotFrom(), 0, actors.filter((a) => !a.team && !a.goalie), level.goalieSize ?? 1, zoneSpeed, body).find((z) => z.id === opts.zone);
     } else {
       // Vers le but ? Petite assistance : on ramène le tir vers la cible ouverte la plus proche.
       const f = fwd(aim);
@@ -1803,7 +1877,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
         if (Math.abs(xCross) < tol && !mateCloser) {
           isShot = true;
           const snap = 0.35 + assist * 2; // rayon de l'aide : grand en U9, petit en U13
-          const open = goalie ? zoneStatus(goalie, from, 0, actors.filter((a) => !a.team && !a.goalie), level.goalieSize ?? 1, zoneSpeed, body).filter((z) => z.open) : [];
+          const open = goalie ? zoneStatus(goalie, shotFrom(), 0, actors.filter((a) => !a.team && !a.goalie), level.goalieSize ?? 1, zoneSpeed, body).filter((z) => z.open) : [];
           const near = open.sort((a, b) => Math.abs(a.x - xCross) - Math.abs(b.x - xCross))[0];
           if (near && Math.abs(near.x - xCross) < snap) zone = near;
           else shotPoint = { x: clamp(xCross, -0.75, 0.75), y: 0.15 };
@@ -1837,7 +1911,8 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
         const speedGuess = 8 + clamp(power, 0, 1) * (PASS_MAX - 8);
         // Aide à la passe : on corrige la visée vers le coéquipier (en anticipant sa course)
         // si le swipe est assez proche de lui : ≈ 34° en U9, 22° en U11, 14° en U13.
-        if (best.diff < assist * 2 + 0.12) aim = angleTo(from, lead(from, best.a, speedGuess));
+        led = best.diff < assist * 2 + 0.12;
+        if (led) aim = angleTo(from, lead(from, best.a, speedGuess));
       }
     }
 
@@ -1851,15 +1926,15 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     if (!isShot && target) speed = Math.min(speed, 9 + 0.7 * dist(from, target));
     if (backhand) {
       speed *= 0.7;
-      aim += (rand() - 0.5) * 0.14;
+      err = (rand() - 0.5) * 0.14;
+      aim += err;
     }
     // L'élan du patineur s'ajoute au palet : un tir en pleine course part plus vite.
     const run = fwd(aim);
     speed += 0.5 * Math.max(0, me.vx * run.x + me.vz * run.z);
     let vy = 0;
     const lifted = !isShot && !!opts.lifted;
-    if (isShot && shotPoint) vy = liftFor(dist(from, { x: shotPoint.x, z: GOAL_Z }), speed, shotPoint.y);
-    else if (lifted) {
+    if (lifted) {
       speed *= 0.85;
       vy = 3; // passe levée : le palet monte d'environ 45 cm puis retombe
     }
@@ -1899,8 +1974,7 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     };
     s.releases.push(info);
     if (!isShot && target) s.lastPassFromMe = target.num;
-    launch(me, aim, speed, me, isShot, vy);
-    emit(isShot ? 'shot' : 'pass', { backhand, lifted });
+    launch(me, aim, speed, isShot, { mate: led ? target : null, to: shotPoint ? { ...shotPoint, z: GOAL_Z } : null, err, vy, ev: [isShot ? 'shot' : 'pass', { backhand, lifted }] });
     return info;
   }
 
@@ -1918,5 +1992,5 @@ export function createSim(scn, level, hand = 'R', rand = Math.random) {
     gain(me);
   }
 
-  return { state: s, setBody: (f) => (body = f), step, release, stickLift, blade, wouldShoot, canAim, stickOffset, resetMe, zones: () => (goalie ? zoneStatus(goalie, blade(me), 0, actors.filter((a) => !a.team && !a.goalie), level.goalieSize ?? 1, zoneSpeed, body) : []) };
+  return { state: s, setBody: (f) => (body = f), step, release, stickLift, blade, wouldShoot, canAim, stickOffset, resetMe, zones: () => (goalie ? zoneStatus(goalie, shotFrom(), 0, actors.filter((a) => !a.team && !a.goalie), level.goalieSize ?? 1, zoneSpeed, body) : []) };
 }

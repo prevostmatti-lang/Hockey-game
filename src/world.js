@@ -970,7 +970,7 @@ const REST = { a: Math.atan2(STICK_PUCK.x - STICK_HANDS.x, STICK_PUCK.z - STICK_
 
 /** Valeurs animées : chacune rejoint sa cible par un ressort amorti, donc jamais d'à-coup. */
 function newPose() {
-  return { swing: 0, dx: 0, dz: 0, lift: 0, twist: 0, bend: 0, side: 0, knees: 0, v: {} };
+  return { swing: 0, dx: 0, dz: 0, lift: 0, twist: 0, bend: 0, side: 0, knees: 0, weight: 0, v: {} };
 }
 function spring(P, key, target, w, dt) {
   // ressort critique, résolu exactement : stable même si une image dure longtemps
@@ -986,7 +986,8 @@ function spring(P, key, target, w, dt) {
  * Geste de la crosse et du buste. `m` vient de la simulation, dans le repère du joueur (droitier) :
  *   puck  : { x, z } position du palet s'il est à portée (porté, ou qui arrive) ;
  *   load  : 0..1, armé du tir ;
- *   strike: { t, aim, shot, power, high } geste en cours (t = secondes depuis la frappe).
+ *   stroke: { shot, wind } la crosse emmène le palet (wind : 1 ramené en arrière, 0 il part) ; back : 1 si le revers le pousse ;
+ *   strike: { t, aim, shot, back, power, high } accompagnement (t = secondes depuis le départ du palet).
  */
 function gesture(P, m, dt) {
   let swing = 0;
@@ -997,6 +998,7 @@ function gesture(P, m, dt) {
   let bend = 0;
   let sideLean = 0;
   let knees = 0;
+  let weight = 0; // -1 : sur la jambe arrière, 1 : sur la jambe avant
   let w = 16;
   const k = m && m.strike;
   if (k && k.t < (k.shot ? 0.62 : 0.42)) {
@@ -1010,9 +1012,10 @@ function gesture(P, m, dt) {
     swing = reach * amp * out;
     dz = 0.16 * out;
     lift = (k.shot ? (k.high ? 0.75 : 0.32) : 0.14) * out * Math.min(1, u * 3);
-    twist = Math.max(-0.7, Math.min(0.7, k.aim * 0.5 + 0.28)) * out;
-    bend = (k.shot ? 0.16 : 0.06) * out;
+    twist = Math.max(-0.7, Math.min(0.7, k.aim * 0.5 + (k.back ? -0.2 : 0.28))) * out;
+    bend = (k.shot ? 0.16 : 0.08) * out;
     knees = 0.05 * out;
+    weight = (k.shot ? 1 : 0.55) * out;
     w = k.t < 0.1 ? 42 : 17;
   } else if (m && m.puck) {
     // La palette va là où est le palet : dribble, armé, bras tendus vers une passe qui arrive.
@@ -1020,14 +1023,19 @@ function gesture(P, m, dt) {
     const pz = m.puck.z - STICK_HANDS.z;
     const d = Math.hypot(px, pz) || 1;
     swing = Math.max(-1.5, Math.min(1.6, Math.atan2(px, pz) - REST.a));
+    const go = m.stroke;
+    const load = Math.max(m.load, go ? go.wind * (go.shot ? 1 : 0.55) : 0);
+    swing += 0.16 * (m.back || 0); // en revers, la palette passe de l'autre côté du palet
+    lift = go ? 0 : 0.28 * (m.back || 0) * (1 - (m.back || 0)); // en dribblant, elle passe par-dessus
     const slide = Math.max(-0.28, Math.min(0.42, d - REST.r));
     dx = (px / d) * slide;
     dz = (pz / d) * slide;
-    twist = swing * 0.3 - 0.45 * m.load;
-    bend = 0.1 * Math.max(0, slide) + 0.12 * m.load;
-    sideLean = -0.1 * m.load;
-    knees = 0.09 * m.load;
-    w = m.carry ? 38 : 15;
+    twist = go ? (m.back ? -0.3 + 0.6 * go.wind : 0.3 - 0.75 * go.wind) : swing * 0.3 - 0.45 * load; // les épaules s'éloignent de la cible, puis tournent vers elle
+    bend = 0.1 * Math.max(0, slide) + 0.12 * load;
+    sideLean = -0.1 * load;
+    knees = 0.09 * load;
+    weight = go ? 1 - 1.8 * go.wind : -0.8 * load;
+    w = go ? 150 : m.carry ? (m.load > 0 ? 90 : 38) : 15; // pendant le geste, la palette ne quitte pas le palet
   }
   const from = P.swing;
   spring(P, 'swing', swing, w, dt);
@@ -1035,7 +1043,8 @@ function gesture(P, m, dt) {
   spring(P, 'dx', dx, w, dt);
   spring(P, 'dz', dz, w, dt);
   spring(P, 'lift', lift, w, dt);
-  spring(P, 'twist', twist, Math.min(w, 20), dt);
+  spring(P, 'twist', twist, w > 99 ? 45 : Math.min(w, 20), dt);
+  spring(P, 'weight', weight, 14, dt);
   spring(P, 'bend', bend, 12, dt);
   spring(P, 'side', sideLean, 12, dt);
   spring(P, 'knees', knees, 12, dt);
@@ -1804,12 +1813,17 @@ function animateTo(mesh, x, z, motion = null) {
       const pz0 = 0.03 + leg.side * 0.05 * (1 - k);
       const zf = loop(GAIT.z, u);
       const tz = zf + (0.06 + 0.1 * Math.sin(2 * Math.PI * u) - zf) * an.backw;
-      leg.hip.position.set(leg.side * (an.hipX || 0.13) + 0.05 * sway, (an.hipY || LEG.hipY) - drop, -0.1);
+      leg.hip.position.set(leg.side * (an.hipX || 0.13) + 0.05 * sway + 0.05 * an.pose.weight * an.side, (an.hipY || LEG.hipY) - drop, -0.1 + 0.07 * an.pose.weight);
       const C = leg.side === an.inside ? CROSS.in : CROSS.out;
       const mix = (a, b) => a + (b - a) * cross;
+      // Tir ou passe : l'appui passe de la jambe arrière (côté palette) à la jambe avant ; l'arrière s'allonge et la lame se lève.
+      const W = an.pose.weight * (1 - cross);
+      const rear = leg.side === -an.side;
+      const kz = rear ? -0.3 * Math.max(0, W) : 0.14 * Math.abs(W);
+      const ky = rear ? 0.07 * Math.max(0, W) ** 2 : 0;
       const fx = mix(px0 + (leg.side * loop(GAIT.x, u) - px0) * amp, an.inside * loop(C.x, u));
-      const fy = mix(Math.max(0, loop(GAIT.y, u)) * amp, Math.max(0, loop(C.y, u)));
-      const fz = mix(pz0 + (tz - pz0) * amp, loop(C.z, u));
+      const fy = mix(Math.max(0, loop(GAIT.y, u)) * amp, Math.max(0, loop(C.y, u))) + ky;
+      const fz = mix(pz0 + (tz - pz0) * amp, loop(C.z, u)) + kz;
       poseLeg(leg, fx * Math.cos(tip) + fy * Math.sin(tip), fy * Math.cos(tip) - fx * Math.sin(tip), fz);
       const mx = x + fx * Math.cos(yaw) + fz * Math.sin(yaw);
       const mz = z - fx * Math.sin(yaw) + fz * Math.cos(yaw);
@@ -1828,7 +1842,8 @@ function animateTo(mesh, x, z, motion = null) {
     an.body.rotation.z = -lean + 0.16 * an.stun * Math.sin(now * 0.01);
     an.body.position.set(0, 0, 0);
     // Le buste accompagne la foulée : il passe au-dessus de la jambe d'appui et tourne un peu.
-    an.upper.position.set((0.05 * sway) * an.side, (an.hipY || LEG.hipY) + 0.03 - drop, -0.1);
+    const lead = an.pose.weight;
+    an.upper.position.set((0.05 * sway) * an.side + 0.05 * lead, (an.hipY || LEG.hipY) + 0.03 - drop, -0.1 + 0.07 * lead);
     const P = an.pose;
     const keep = [P.twist, P.side, P.bend];
     P.twist += 0.1 * sway * an.side;

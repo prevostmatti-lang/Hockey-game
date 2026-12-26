@@ -330,7 +330,9 @@ public class Game : MonoBehaviour
     /// Un palet passerait-il ? On suit sa trajectoire vers chaque trou et on mesure la place qu'il reste jusqu'au corps du gardien.
     void Measure(int i)
     {
-        var ghost = new Puck { pos = new Vector3(puck.pos.x, 0.05f, puck.pos.z), vel = Launch(puck.pos, i == 4 ? FiveHole : HoleAt(i)) };
+        Vector3 to = i == 4 ? FiveHole : HoleAt(i), way = to - pos;
+        var from = me.root.TransformPoint(Skater.ShotSpot(Mathf.DeltaAngle(yaw * Mathf.Rad2Deg, Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg) * Mathf.Deg2Rad)) + vel * 0.15f; // le palet part du bout du geste, un instant plus tard
+        var ghost = new Puck { pos = new Vector3(from.x, 0.05f, from.z), vel = Launch(from, to) };
         float gap = 1;
         for (int n = 0; n < 250 && ghost.pos.z < Rink.GoalZ - 0.05f; n++)
         {
@@ -422,7 +424,7 @@ public class Game : MonoBehaviour
         shotAt.z = Rink.GoalZ;
         var d = shotAt - pos;
         float rel = Mathf.DeltaAngle(yaw * Mathf.Rad2Deg, Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg) * Mathf.Deg2Rad;
-        me.Strike(rel, Holes[i].y > 0.6f);
+        me.Strike(rel, Holes[i].y > 0.6f, Launch(puck.pos, shotAt).magnitude);
         struck = false;
         Go(State.Shot);
     }
@@ -549,7 +551,6 @@ public class Game : MonoBehaviour
         }
         else if (state == State.Shot)
         {
-            if (!struck && stateT > 0.07f) Release();
             if (struck) FlyShot(dt);
             if (stateT > 3.5f) Finish(false);
         }
@@ -561,10 +562,11 @@ public class Game : MonoBehaviour
         }
 
         Feints(dt);
-        if (carrying) PuckOnStick();
         Rink.goal.Step(dt);
         Rink.crowd.Step(real);
         me.Pose(dt);
+        if (carrying) PuckOnStick(); // après la pose : le palet est là où la palette vient d'arriver
+        if (state == State.Shot && !struck && !me.Winding) Release();
         snow.Step(dt, me, vel, scrape, braking, cam.transform);
         if (caught) puck.pos = Vector3.Lerp(puck.pos, keeper.Pocket, 1 - Mathf.Exp(-30 * dt)); // il glisse au fond du panier
         if (under) puck.pos = Vector3.Lerp(puck.pos, keep + Vector3.up * 0.02f, 1 - Mathf.Exp(-9 * dt)); // il tombe, et le gardien se couche dessus
@@ -599,7 +601,7 @@ public class Game : MonoBehaviour
     {
         const float Curve = 6.2f, Straight = 8; // m/s dans un virage appuyé, en ligne droite
         float v = vel.magnitude, vmax = Straight, want;
-        bool stop = state is State.Shot or State.Result; // après le tir on freine : on ne finit pas dans le gardien
+        bool stop = state == State.Result || state == State.Shot && (struck && flight > 0.4f || Flat(pos, keep) < 4.5f); // il finit son geste, puis il freine avant le gardien
         bool soft = cam.aspect < 1 && state != State.Menu; // en portrait l'image est étroite : un virage y paraît bien plus violent
         float sharp = soft ? 1.8f : 2.6f, bend = 0;
         if (move.magnitude > 0.12f)
