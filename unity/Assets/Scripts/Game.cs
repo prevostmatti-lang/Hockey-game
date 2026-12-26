@@ -565,7 +565,7 @@ public class Game : MonoBehaviour
         Rink.goal.Step(dt);
         Rink.crowd.Step(real);
         me.Pose(dt);
-        snow.Step(dt, me, vel, scrape, braking);
+        snow.Step(dt, me, vel, scrape, braking, cam.transform);
         if (caught) puck.pos = Vector3.Lerp(puck.pos, keeper.Pocket, 1 - Mathf.Exp(-30 * dt)); // il glisse au fond du panier
         if (under) puck.pos = Vector3.Lerp(puck.pos, keep + Vector3.up * 0.02f, 1 - Mathf.Exp(-9 * dt)); // il tombe, et le gardien se couche dessus
         if (state == State.Aim) Measure(look = (look + 1) % 5);

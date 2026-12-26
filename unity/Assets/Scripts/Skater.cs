@@ -81,7 +81,7 @@ public class Skater : Rig
         // rien ne change d'un coup : ni la cadence, ni le poids qui passe d'un côté à l'autre
         pace = Follow(pace, speed, 6, dt);
         go = Mathf.Clamp01(pace / 3.6f);
-        stopT = Mathf.MoveTowards(stopT, brake ? 1 : 0, dt * (brake ? 5 : 3));
+        stopT = Mathf.MoveTowards(stopT, brake ? 1 : 0, dt * (brake ? 4 : 3));
         halt = Ease(stopT);
         phase += dt * (0.6f + 0.09f * pace) * (1 - 0.25f * crossT) * go; // de longues poussées, pas des petits pas
         dribble += dt * (3 + pace * 0.5f);
