@@ -40,6 +40,7 @@ public class Game : MonoBehaviour
     Transform puckT, ring, lampT, arrow, spot; // arrow : flèche au sol vers le palet libre ; spot : anneau autour de lui
     Material lampMat;
     TrailRenderer trail;
+    LensDistortion lens;
     Hud hud;
     Sfx sfx;
     System.Random rand = new();
@@ -167,6 +168,7 @@ public class Game : MonoBehaviour
         vol.isGlobal = true;
         vol.priority = 10;
         vol.sharedProfile = Resources.Load<VolumeProfile>("Look");
+        lens = vol.profile.Add<LensDistortion>(true);
 
         // reflets de l'aréna dans l'acier et les casques : calculés une seule fois
         var probe = new GameObject("Reflets").AddComponent<ReflectionProbe>();
@@ -588,10 +590,11 @@ public class Game : MonoBehaviour
 
     void Skate(float dt, Vector2 move)
     {
-        float v = vel.magnitude, vmax = 7.4f, want;
+        const float Curve = 6.2f, Straight = 8; // m/s dans un virage appuyé, en ligne droite
+        float v = vel.magnitude, vmax = Straight, want;
         bool stop = state is State.Shot or State.Result; // après le tir on freine : on ne finit pas dans le gardien
         bool soft = cam.aspect < 1 && state != State.Menu; // en portrait l'image est étroite : un virage y paraît bien plus violent
-        float sharp = soft ? 2 : 2.8f;
+        float sharp = soft ? 1.8f : 2.6f, bend = 0;
         if (move.magnitude > 0.12f)
         {
             float to = Mathf.Atan2(move.x, Mathf.Max(move.y, -0.2f) + 0.35f); // par rapport à la caméra
@@ -618,15 +621,17 @@ public class Game : MonoBehaviour
             float rate = Mathf.Clamp(delta * (soft ? 3 : 4), -sharp, sharp); // des carres, pas un pivot sur place
             yaw += rate * dt;
             me.turn = Mathf.Clamp(rate * v / 9, -1, 1);
-            want = vmax * Mathf.Clamp01(0.45f + move.magnitude * 0.6f) * (soft ? 1 - 0.18f * Mathf.Abs(rate) / sharp : 1);
+            bend = Mathf.Abs(rate) / sharp;
+            vmax = Mathf.Lerp(Straight, Curve, bend);
+            want = vmax * Mathf.Clamp01(0.45f + move.magnitude * 0.6f) * (soft ? 1 - 0.3f * bend : 1);
         }
         else { seek = false; me.turn = 0; want = Mathf.Max(0, v - 0.6f); }
         if (stop) want = 0;
-        float acc = want > v ? 8.5f * (1 - 0.6f * v / vmax) : stop ? 7 : 0.5f;
+        float acc = want > v ? Mathf.Lerp(8.5f, 5.5f, bend) * (1 - 0.6f * v / vmax) : stop ? 7 : v > Curve ? 5 * bend + 0.5f : 0.5f; // lancé, il ralentit d'abord à la vitesse de virage
         float sp = Mathf.MoveTowards(v, want, acc * dt);
         // la vitesse tourne vers l'avant du joueur, dans la limite de l'accroche des lames
         var goal = Forward * sp;
-        vel = Vector3.MoveTowards(vel, goal, 19 * dt);
+        vel = Vector3.MoveTowards(vel, goal, (9 + 6) * dt);
         pos += vel * dt;
         float gap = Rink.Edge(pos, out var o);
         if (gap < 0.6f)
@@ -656,7 +661,7 @@ public class Game : MonoBehaviour
         }
         me.speed = Mathf.Max(want > v - 0.05f ? vel.magnitude : vel.magnitude * 0.35f, 0);
         me.root.SetPositionAndRotation(pos, Quaternion.Euler(0, yaw * Mathf.Rad2Deg, 0));
-        sfx?.Glide(state == State.Menu ? 0 : vel.magnitude / vmax);
+        sfx?.Glide(state == State.Menu ? 0 : vel.magnitude / Straight);
     }
 
     void FlyShot(float dt)
@@ -778,7 +783,7 @@ public class Game : MonoBehaviour
         bool tall = cam.aspect < 1;
         var goal = new Vector3(0, 0.75f, Rink.GoalZ);
         Vector3 at = camPos, look = camLook;
-        float f = tall ? 64 : 46, k = 5;
+        float f = tall ? 64 : 46, k = 5, round = 0;
         if (state is State.Menu or State.End)
         {
             // toute la patinoire, qui balance doucement : le logo et le titre tombent sur le plafond sombre
@@ -818,9 +823,10 @@ public class Game : MonoBehaviour
             float want = Mathf.LerpAngle(yaw * Mathf.Rad2Deg, to * Mathf.Rad2Deg, 0.6f);
             camYaw = Mathf.LerpAngle(camYaw * Mathf.Rad2Deg, want, 1 - Mathf.Exp(-2.5f * dt)) * Mathf.Deg2Rad;
             var d = new Vector3(Mathf.Sin(camYaw), 0, Mathf.Cos(camYaw));
-            at = pos - d * (tall ? 4.4f : 4.9f) + Vector3.up * (tall ? 2.6f : 2.1f);
+            at = pos - d * (tall ? 3.9f : 4.1f) + Vector3.up * (tall ? 2.4f : 2);
             look = pos + d * 5 + Vector3.up * 0.6f;
-            f += Mathf.Clamp01(vel.magnitude / 7) * 12; // la vue s'élargit avec la vitesse
+            f = (tall ? 84 : 68) + Mathf.Clamp01(vel.magnitude / 7) * 12; // grand angle, qui s'élargit encore avec la vitesse
+            round = 0.5f;
             k = 9;
         }
         float a = dt <= 0 ? 1 : 1 - Mathf.Exp(-k * dt);
@@ -832,5 +838,9 @@ public class Game : MonoBehaviour
         cam.transform.position = camPos;
         cam.transform.LookAt(camLook);
         cam.fieldOfView = fov;
+        // effet fish-eye, seulement quand on patine : il s'efface vite pour viser, les cibles sont posées sur l'image droite
+        lens.intensity.value = Mathf.Lerp(lens.intensity.value, round, dt <= 0 ? 1 : 1 - Mathf.Exp(-(round > 0 ? 6 : 16) * dt));
+        float bulge = Mathf.Max(0.01f, lens.intensity.value) * 160 * Mathf.Deg2Rad;
+        lens.scale.value = 0.7071f * bulge / Mathf.Atan(1.4142f * Mathf.Tan(bulge / 2)); // juste assez de zoom pour que les coins restent dans l'image (formule de Lens Distortion, URP)
     }
 }

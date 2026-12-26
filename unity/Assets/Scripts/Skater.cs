@@ -9,7 +9,7 @@ public class Skater : Rig
 
     // état des gestes
     public float speed, turn, load; // vitesse (m/s), virage (-1..1), armé du tir (0..1)
-    float phase, swing, lift, twist, bend, reach, leanSide, strikeT = 9, strikeAim, dribble;
+    float go, phase, swing, lift, twist, bend, reach, leanSide, strikeT = 9, strikeAim, dribble;
     bool strikeHigh;
     float crossT, until; // 0 : foulée droite, 1 : pas croisés ; moment du cycle où le croisé en cours est fini
     int inside; // côté intérieur du virage
@@ -74,8 +74,8 @@ public class Skater : Rig
 
     public void Pose(float dt)
     {
-        float go = Mathf.Clamp01(speed / 3.6f);
-        phase += dt * (0.75f + 0.11f * speed) * (1 - 0.25f * crossT) * (speed > 0.4f ? 1 : 0); // même cadence que le jeu complet
+        go = Follow(go, Mathf.Clamp01(speed / 3.6f), 8, dt); // il s'arrête de pousser sans que les pieds sautent
+        phase += dt * (0.75f + 0.11f * speed) * (1 - 0.25f * crossT) * go; // même cadence que le jeu complet
         dribble += dt * (3 + speed * 0.5f);
         strikeT += dt;
 
