@@ -53,7 +53,7 @@ self.addEventListener('activate', (e) => {
 
 // Réseau d'abord (pour recevoir les mises à jour), cache si hors ligne.
 self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET' || e.request.url.includes('/essai-unity/')) return; // l'essai Unity (13 Mo) ne va pas dans ce cache
+  if (e.request.method !== 'GET' || e.request.url.includes('/essai-unity')) return; // l'essai Unity (13 Mo) ne va pas dans ce cache
   e.respondWith(
     fetch(e.request, { cache: 'no-cache' }) // revérifie toujours : jamais un nouveau code avec d'anciens modèles
       .then((res) => {
