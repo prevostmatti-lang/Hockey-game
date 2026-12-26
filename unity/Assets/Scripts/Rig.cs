@@ -86,6 +86,7 @@ public class Rig
     {
         var m = Mats.Relief(name);
         m.SetTexture("_BumpMap", Resources.Load<Texture2D>("Art/joueur-relief"));
+        m.SetColor("_BaseColor", Color.white * 1.3f); // comme dans le jeu complet
         m.SetFloat("_Cull", 0); // on voit l'intérieur du col et des manches
         m.SetFloat("_Sheen", 0.5f);
         return m;

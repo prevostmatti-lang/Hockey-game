@@ -93,7 +93,7 @@ public class Skater : Rig
         }
         else
         {
-            wSwing = Mathf.Sin(dribble) * 0.16f * (1 - load) + 0.4f * load;
+            wSwing = Mathf.Sin(dribble) * 0.06f * (1 - load) + 0.4f * load;
             wTwist = 0.45f * load;
         }
         swing = Follow(swing, wSwing, w, dt);
