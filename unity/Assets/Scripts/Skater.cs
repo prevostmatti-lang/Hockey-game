@@ -9,7 +9,7 @@ public class Skater : Rig
 
     // état des gestes
     public float speed, turn, load; // vitesse (m/s), virage (-1..1), armé du tir (0..1)
-    float go, phase, swing, lift, twist, bend, reach, leanSide, strikeT = 9, strikeAim, dribble;
+    float go, pace, shift, phase, swing, lift, twist, bend, reach, leanSide, strikeT = 9, strikeAim, dribble;
     bool strikeHigh;
     float crossT, until; // 0 : foulée droite, 1 : pas croisés ; moment du cycle où le croisé en cours est fini
     int inside; // côté intérieur du virage
@@ -77,13 +77,15 @@ public class Skater : Rig
 
     public void Pose(float dt)
     {
-        go = Follow(go, Mathf.Clamp01(speed / 3.6f), 8, dt); // il s'arrête de pousser sans que les pieds sautent
-        phase += dt * (0.6f + 0.09f * speed) * (1 - 0.25f * crossT) * go; // de longues poussées, pas des petits pas
-        dribble += dt * (3 + speed * 0.5f);
+        // rien ne change d'un coup : ni la cadence, ni le poids qui passe d'un côté à l'autre
+        pace = Follow(pace, speed, 6, dt);
+        go = Mathf.Clamp01(pace / 3.6f);
+        phase += dt * (0.6f + 0.09f * pace) * (1 - 0.25f * crossT) * go; // de longues poussées, pas des petits pas
+        dribble += dt * (3 + pace * 0.5f);
         strikeT += dt;
 
         // crosse : dribble, armé, frappe puis accompagnement
-        float wide = Mathf.Lerp(0.27f, 0.15f, speed / 8) * (1 - 0.5f * Mathf.Abs(leanSide)); // lancé ou dans un virage, il garde le palet plus près
+        float wide = Mathf.Lerp(0.27f, 0.15f, pace / 8) * (1 - 0.5f * Mathf.Abs(leanSide)); // lancé ou dans un virage, il garde le palet plus près
         float wSwing = 0, wLift = 0, wTwist = 0, wBend = 0.12f * load, wReach = 0, w = 14;
         if (strikeT < 0.62f)
         {
@@ -109,7 +111,8 @@ public class Skater : Rig
         PuckSpot = new Vector3(PuckSpot.x, 0, PuckSpot.z);
         twist = Follow(twist, wTwist, 14, dt);
         bend = Follow(bend, wBend, 12, dt);
-        leanSide = Follow(leanSide, turn, 5, dt);
+        shift = Follow(shift, turn, 9, dt);
+        leanSide = Follow(leanSide, shift, 9, dt);
 
         // croisés : virage appuyé et lancé ; un croisé commencé va au bout, même si le virage est bref
         if (crossT <= 0)
@@ -117,7 +120,7 @@ public class Skater : Rig
             inside = leanSide < 0 ? -1 : 1;
             until = Mathf.Abs(leanSide) > 0.25f ? phase + 0.9f : 0;
         }
-        bool crossing = speed > 3 && (phase < until ? leanSide * inside > -0.15f : crossT > 0 && leanSide * inside > 0.15f);
+        bool crossing = pace > 3 && (phase < until ? leanSide * inside > -0.15f : crossT > 0 && leanSide * inside > 0.15f);
         crossT = Mathf.MoveTowards(crossT, crossing ? 1 : 0, dt * 2.5f);
         float cross = Ease(crossT) * go; // passage en douceur, sans à-coup
         float look = leanSide * cross; // la tête et les épaules tournent dans le virage
