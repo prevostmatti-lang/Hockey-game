@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CROSS, loop } from '../src/gait.js';
+import { CROSS, GAIT, loop } from '../src/gait.js';
 
 const foot = (leg, u) => ({ x: loop(leg.x, u), y: loop(leg.y, u), z: loop(leg.z, u) });
 
@@ -22,9 +22,9 @@ test('croisé : le patin extérieur passe par-dessus et devant, sans toucher l�
   assert.ok(crossed > 60, `jambes croisées trop peu de temps : ${crossed / 2} %`);
 });
 
-test('croisé : mêmes nombres dans l’essai Unity', () => {
+test('foulée et croisé : mêmes nombres dans l’essai Unity', () => {
   const cs = readFileSync(new URL('../unity/Assets/Scripts/Skater.cs', import.meta.url), 'utf8');
-  for (const [name, leg] of [['Outer', CROSS.out], ['Inner', CROSS.in]]) {
+  for (const [name, leg] of [['Stride', GAIT], ['Outer', CROSS.out], ['Inner', CROSS.in]]) {
     const rows = cs.split(`${name} = {`)[1].split('};')[0].match(/\{[^}]+\}/g).map((r) => r.match(/-?[\d.]+(?=f|,|\s)/g).map(Number));
     assert.deepEqual(rows, [leg.x, leg.z, leg.y]);
   }

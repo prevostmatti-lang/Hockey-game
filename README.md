@@ -209,8 +209,9 @@ calcule les ombres fines, puis écrit `player.bin` et ses images bleue et rouge.
 
 Le gardien suit la planche `gardien.png` : masque, gants, jambières et crosse sont faits sous Blender
 (`python3 atelier.py` puis `python3 web.py` dans `tools/unity_art/gardien/`) ; maillot, culotte et patins sont ceux du joueur,
-élargis par les protections (`src/goalie.js`). L'essai Unity garde l'ancien gardien et l'ancien joueur.
-Le résultat des deux outils est dans `assets/models/`.
+élargis par les protections (`src/goalie.js`).
+Le résultat des deux outils est dans `assets/models/`. `python3 tools/unity_art/unity.py` le convertit ensuite pour l'essai Unity
+(numéros et logo peints sur le tissu) ; les postures y sont recopiées à la main dans `Skater.cs` et `Goalie.cs`.
 
 ## Essai Unity
 
@@ -235,14 +236,9 @@ unity/Assets/Editor/HockeyBuild.cs  Setup (réglages), Shots (captures et test d
 unity/Assets/Scripts/Gear.cs      lecture des pièces fabriquées sous Blender
 unity/Assets/Shaders/             tissu et équipement (Tenue) ; glace en trois couches : décor reflété (GlaceFond), joueurs à l'envers (Reflet), glace peinte et rayée (Glace)
 tools/unity_art/                  dessins : panneaux (signs.html), traces de patins (glace.py), public (public.py : personnes CC0 de mint.gg rendues sous Blender)
-tools/unity_art/gardien/          gardien fabriqué sous Blender (module Python `bpy`), dans l'ordre :
-                                  tenue.py .016 6 .08 maillot (tissu), habit.py (dessin du maillot),
-                                  atelier.py (pièces et planche), voir.py debout (image de contrôle), verif.py (rien ne traverse ni ne dépasse),
-                                  ombre.py (ombres fines), export.py (vers Unity).
+tools/unity_art/unity.py          joueur et gardien du jeu complet (assets/models/) vers Unity
+tools/unity_art/gardien/, joueur/ modèles fabriqués sous Blender (module Python `bpy`), voir « Modèles 3D ».
                                   Visage : corps libre MakeHuman (CC0), dépôt makehumancommunity/mpfb2.
-tools/unity_art/joueur/           joueur, avec les mêmes outils. Depuis ce dossier, `SORTIE=<dossier> PYTHONSAFEPATH=1 PYTHONPATH=.:../gardien` puis :
-                                  atelier.py (pièces), ../gardien/tenue.py .014 4 .03 maillot, ../gardien/habit.py,
-                                  voir.py face (image de contrôle), ../gardien/ombre.py, envoi.py (vers Unity).
 ```
 
 Fabrication avec Unity 6000.7.1f1 : menu « Hockey » dans l'éditeur, ou `unity run <projet> -- -buildTarget WebGL

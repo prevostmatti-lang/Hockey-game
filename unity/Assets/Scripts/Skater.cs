@@ -159,10 +159,13 @@ public class Skater : Rig
 
         // crosse, sur la glace : on tourne autour de la main du haut ; quand le corps penche, le talon ne bouge pas, avec le palet
         var hold = Quaternion.Euler(0, swing * R, 0) * Quaternion.AngleAxis(-lift * R, Vector3.Cross(Vector3.up, U));
-        Vector3 shaft = hold * (TopHand - Heel), top = TopHand + Vector3.forward * reach, heel = top - shaft;
+        Vector3 shaft = hold * (TopHand - Heel), top = TopHand + Vector3.forward * reach, heel = top - shaft, blade = hold * (Heel + U * 0.14f - TopHand), aim = top + blade;
         float slide = Grab(ref top, ref heel, shaft.magnitude, tip * torso, tip * waistAt);
         var flat = Quaternion.Inverse(tip); // la crosse est rangée dans le corps, qui penche
-        stick.localRotation = flat * Quaternion.FromToRotation(shaft, top - heel) * hold;
+        // la main a bougé : le manche pivote un peu autour d'elle, pour garder la palette contre le palet
+        var move = Quaternion.FromToRotation(shaft, top - heel);
+        float back = Vector3.SignedAngle(Vector3.ProjectOnPlane(move * blade, Vector3.up), Vector3.ProjectOnPlane(aim - top, Vector3.up), Vector3.up);
+        stick.localRotation = flat * Quaternion.AngleAxis(Mathf.Clamp(back, -12, 12), Vector3.up) * move * hold;
         stick.localPosition = flat * top;
         Vector3 grip = stick.localRotation * LowHand, a = stick.localPosition;
         float close = Mathf.Max(0, 1 - (At(armL.a) - a).magnitude / Long(armL));
