@@ -719,7 +719,7 @@ public class Game : MonoBehaviour
             case "glove": caught = true; puck.vel = puck.spin = Vector3.zero; break; // mitaine : il le garde
             case "body": case "blocker" when keeper.root.InverseTransformPoint(stopAt).z <= 0.3f: under = true; break; // plastron : il tombe, le gardien se couche dessus
             case var _ when any > 0.8f: under = true; break; // bien maîtrisé
-            default: puck.vel = r * (side * (1.5f + 0.12f * v) * (0.7f + 0.7f * any)) + f * (v * (0.12f + 0.15f * (float)rand.NextDouble())) + Vector3.up * (part == "blocker" ? 0.5f : any); break; // bouclier, jambières, crosse : rebond franc
+            default: puck.vel = r * (side * (1.5f + 0.12f * v) * (0.7f + 0.7f * any)) + f * (v * (0.08f + 0.1f * (float)rand.NextDouble())) + Vector3.up * (part == "blocker" ? 0.5f : any); break; // bouclier, jambières, crosse : rebond franc
         }
         puck.spin = new Vector3(any * 700, 600, 300);
         sfx?.Save();
