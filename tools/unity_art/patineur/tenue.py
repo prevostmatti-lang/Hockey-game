@@ -41,7 +41,7 @@ def maillot_c(X0):
     for n, s in (('L', -1), ('R', 1)): l, d, la, lb = bras(X0, n); m = (manche(X0, n) < buste(X0)) & ((x * s > .185) | (l > .11)); L = np.where(m, l, L); man = np.maximum(man, m)
     # empiècement noir : pan devant, du col vers l'épaule ; bande haute derrière
     dev = np.interp(ax, [.030, .052, .085, .145, .20, .26], [.525, .480, .500, .485, .452, .436]); der = np.interp(ax, [0, .10, .16, .20, .26], [.528, .520, .490, .455, .436]); h = c[:, 1] - np.where(av, dev, der); emp = aa(h, .001) * np.where(av, aa(ax - .030 - .10 * np.maximum(.52 - c[:, 1], 0), .001), 1)
-    y = p[:, 1] - T.BASM; C = peins(C, (emp, NOIR * 1.15), (man * bande(L, .146, .192, .001), BLANC), (man * bande(L, .204, .250, .001), BLANC), ((1 - man) * bande(y, .036, .082, .001), BLANC))
+    y = p[:, 1] - T.BASM; C = peins(C, (emp * (1 - man * sm(L, .125, .135)), NOIR * 1.15), (man * bande(L, .146, .192, .001), BLANC), (man * bande(L, .204, .250, .001), BLANC), ((1 - man) * bande(y, .036, .082, .001), BLANC))
     q_ = police('17'); q = lambda u, v: q_(ENVERS * u, v); H = .250; e = q(x / H / .66, (c[:, 1] - .285) / H); do = (c[:, 2] < -.03) * (1 - man); C = peins(C, (do * aa(.032 - e, .004), NOIR), (do * aa(-e, .004), BLANC))
     for n, s in (('L', -1), ('R', 1)):                                                                # numéro sur le côté de chaque manche
         a = P0['fore' + n] - P0['up' + n]; a /= np.linalg.norm(a); o = B['chest'][0][:, 0] * s; o = o - a * (o @ a); o /= np.linalg.norm(o); t = np.cross(o, -a); r = X0 - P0['up' + n]; e = q((r @ t) / .084 / .72, (.082 - r @ a) / .084); k = man * (x * s > 0) * (r @ o > .015); C = peins(C, (k * aa(.050 - e, .008), NOIR), (k * aa(-e, .008), BLANC))
