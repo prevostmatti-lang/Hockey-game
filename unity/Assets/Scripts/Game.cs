@@ -38,7 +38,7 @@ public class Game : MonoBehaviour
     [NonSerialized] public Goalie keeper;
     readonly Fingers fingers = new();
     readonly Puck puck = new();
-    Transform puckT, ring, lampT, arrow, spot; // arrow : flèche au sol vers le palet libre ; spot : anneau autour de lui
+    Transform puckT, lampT, arrow, spot; // arrow : flèche au sol vers le palet libre ; spot : anneau autour de lui
     Material lampMat;
     TrailRenderer trail;
     LensDistortion lens;
@@ -141,16 +141,8 @@ public class Game : MonoBehaviour
         trail.startWidth = 0.05f;
         trail.endWidth = 0;
         trail.shadowCastingMode = ShadowCastingMode.Off;
-        var r = new MeshKit();
-        for (int i = 0; i < 40; i++)
-        {
-            float a = i * Mathf.PI / 20, b = (i + 1) * Mathf.PI / 20;
-            Vector3 P(float t, float d) => new(Mathf.Sin(t) * d, 0, Mathf.Cos(t) * d);
-            r.Quad(P(a, 0.57f), P(a, 0.6f), P(b, 0.6f), P(b, 0.57f), MeshKit.C.Yellow);
-        }
         snow = new Snow(world);
         replay = new Replay(me, Rink.goal, me.root, keeper.root, puckT, Rink.goal.Bottle);
-        ring = r.Spawn("Toi", world, Mats.Matte, false).transform;
         arrow = new GameObject("Flèche").transform;
         spot = new GameObject("Anneau").transform;
         foreach (var (e, col) in new[] { (0.06f, Color.white), (0, new Color(1, 0.3f, 0)) })
@@ -198,7 +190,7 @@ public class Game : MonoBehaviour
         lens = vol.profile.Add<LensDistortion>(true);
 
         mirror = new Miroir(cam, Ultra ? 1 : 0.5f);
-        foreach (var t in new[] { ring, arrow, spot }) foreach (var q in t.GetComponentsInChildren<Transform>()) q.gameObject.layer = Rink.IceLayer;
+        foreach (var t in new[] { arrow, spot }) foreach (var q in t.GetComponentsInChildren<Transform>()) q.gameObject.layer = Rink.IceLayer;
     }
 
     /// Appelé par la page : son coupé (1) ou non (0).
@@ -628,8 +620,6 @@ public class Game : MonoBehaviour
         if (state == State.Aim) Measure(look = (look + 1) % 5);
         puckT.SetPositionAndRotation(puck.pos, puck.rot);
         trail.emitting = state == State.Shot && struck;
-        ring.position = new Vector3(pos.x, 0.012f, pos.z);
-        ring.gameObject.SetActive(state is State.Skate or State.Loose);
         spot.gameObject.SetActive(state == State.Loose);
         spot.position = new Vector3(puck.pos.x, 0.012f, puck.pos.z);
         arrow.gameObject.SetActive(state == State.Loose && Flat(puck.pos, pos) > 2.2f);

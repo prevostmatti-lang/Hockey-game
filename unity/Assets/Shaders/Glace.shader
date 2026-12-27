@@ -66,7 +66,7 @@ Shader "Hockey/Glace"
                 half2 b1 = g1.xy * 2 - 1, b2 = g2.xy * 2 - 1;
                 b2 = half2(b2.x * 0.819 + b2.y * 0.574, -b2.x * 0.574 + b2.y * 0.819);
                 half2 slope = b1 * lerp(0.35, 1, worn) + b2 * 0.7 * lerp(1, 0.4, worn);
-                half snow = saturate(g1.a * lerp(0.35, 1.15, worn) + g2.a * lerp(0.75, 0.3, worn));
+                half snow = saturate(1.7 * (g1.a * lerp(0.35, 1.15, worn) + g2.a * lerp(0.75, 0.3, worn)));
                 half rough = saturate(lerp(g2.b, g1.b, 0.35 + 0.4 * worn) * lerp(0.75, 1.25, worn));
 
                 // sous la surface : le regard se casse en entrant dans la glace
@@ -79,9 +79,9 @@ Shader "Hockey/Glace"
                 c = lerp(c, logo.rgb, logo.a * 0.94 * all(abs(l - 0.5) < 0.495));
                 half3 core = SAMPLE_TEXTURE2D(_Coeur, sampler_Coeur, (p + deep * 0.012) / 5.3).rgb;
                 half long_ = length(float3(deep.x, 1, deep.y)); // chemin parcouru dans la glace : elle verdit et bleuit à peine
-                c *= exp(-half3(0.075, 0.03, 0.022) * long_) * (0.93 + 0.12 * core.r);
+                c *= exp(-half3(0.15, 0.085, 0.06) * long_) * (0.93 + 0.12 * core.r);
                 c = lerp(c, half3(0.86, 0.9, 0.93), saturate(core.g * 0.35 + core.b * 0.22));
-                c = lerp(c, half3(0.9, 0.93, 0.96), snow * 0.55);
+                c = lerp(c, half3(0.9, 0.93, 0.96), snow * 0.85);
 
                 // lumière : ce que Cycles a mesuré ici, moins ce que les joueurs cachent aux projecteurs
                 half3 e = SAMPLE_TEXTURE2D_LOD(_Lumiere, sampler_Lumiere, (abs(p) / float2(13, 30)) * float2(39.0 / 40, 90.0 / 91) + float2(0.5 / 40, 0.5 / 91), 0).rgb;
@@ -89,7 +89,7 @@ Shader "Hockey/Glace"
                 e *= lerp(1, half3(0.17, 0.18, 0.2), 1 - shade);
                 for (int k = 0; k < 2; k++) { float2 w = p - _Under[k].xy; e *= 1 - 0.3 * exp(-dot(w, w) / _Under[k].z); }
                 half3 n = normalize(half3(slope.x * 0.55, 1, slope.y * 0.55));
-                half3 col = c * e * (1 + 0.35 * dot(slope, normalize(half2(0.6, 0.8)))); // les bords des rayures prennent la lumière
+                half3 col = c * e * (1 + 1.1 * dot(slope, normalize(half2(0.6, 0.8)))); // les bords des rayures prennent la lumière
 
                 // reflet : net au pied des objets, de plus en plus flou et étiré vers le haut avec leur hauteur, comme sur de la vraie glace
                 half nv = saturate(v.y), F = 0.018 + (max(1 - rough, 0.018) - 0.018) * pow(1 - nv, 5);

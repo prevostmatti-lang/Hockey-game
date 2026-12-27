@@ -41,7 +41,7 @@ public static class HockeyBuild
             ti.anisoLevel = 8;
             ti.filterMode = FilterMode.Trilinear;
             ti.alphaIsTransparency = alpha;
-            bool map = path.Contains("/givre") || path.Contains("/coeur") || path.Contains("/usure"); // des mesures, pas des couleurs
+            bool map = path.Contains("/givre") || path.Contains("/coeur") || path.Contains("/usure") || path.Contains("/maille"); // des mesures, pas des couleurs
             ti.sRGBTexture = !map;
             if (path.Contains("/lignes")) { ti.npotScale = TextureImporterNPOTScale.None; ti.wrapMode = TextureWrapMode.Mirror; ti.maxTextureSize = 4096; }
             ti.mipmapEnabled = true;
@@ -99,6 +99,7 @@ public static class HockeyBuild
         var b = Fx<Bloom>(); b.intensity.value = 0.22f; b.threshold.value = 1.4f; b.scatter.value = 0.7f; // halo des projecteurs dans l'objectif
         Fx<Vignette>().intensity.value = 0.22f;
         var ca = Fx<ColorAdjustments>(); ca.postExposure.value = 0.75f; ca.saturation.value = -4;
+        Fx<LiftGammaGain>().gamma.value = new Vector4(1, 1, 1, 0.14f); // les tribunes restent lisibles dans la pénombre
         var grain = Fx<FilmGrain>(); grain.type.value = FilmGrainLookup.Thin1; grain.intensity.value = 0.18f; grain.response.value = 0.8f;
         EditorUtility.SetDirty(look);
 

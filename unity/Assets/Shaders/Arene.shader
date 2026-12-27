@@ -83,7 +83,7 @@ Shader "Hockey/Arene"
                 half nv = saturate(dot(n, v)), f0 = 0.04;
                 half3 spec = lerp(f0.xxx, c, metal), F = spec + (max(1 - rough, spec) - spec) * pow(1 - nv, 5);
                 half open = saturate(dot(e, 0.333) * 2.2); // un coin sombre ne reflète pas la salle éclairée
-                half3 col = c * (1 - metal) * e + Salle(r, i.ws, rough) * F * open;
+                half3 col = c * (1 - 0.6 * metal) * e + Salle(r, i.ws, rough) * F * open;
                 col += c * _Glow;
                 return half4(MixFog(col, i.light.a), Hauteur(i.ws.y));
             }

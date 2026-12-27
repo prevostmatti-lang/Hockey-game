@@ -38,12 +38,12 @@ Shader "Hockey/Vitre"
                 float pane = floor(i.uv.x / 1.6);
                 n = normalize(n + 0.006 * half3(sin(i.uv.x * 2.1 + pane * 5), sin(i.uv.y * 2.7 + pane * 3), sin(i.uv.x * 1.3 + pane))); // jamais parfaitement plate
                 n *= dot(n, v) < 0 ? -1 : 1;
-                half nv = saturate(dot(n, v)), F = saturate(0.08 + 0.92 * pow(1 - nv, 5)); // deux faces
+                half nv = saturate(dot(n, v)), F = saturate(0.06 + 0.94 * pow(1 - nv, 5)); // deux faces
                 half3 u = SAMPLE_TEXTURE2D(_Usure, sampler_Usure, float2(i.uv.x / 2.9 + pane * 0.37, i.uv.y / 1.9)).rgb;
                 half3 e = i.light;
-                half veil = 0.015 + u.g * 0.10 + u.b * 0.05 + 0.05 * saturate(0.35 - i.uv.y); // rayures blanches, plus sale en bas
+                half veil = 0.004 + u.g * 0.09 + u.b * 0.03 + 0.05 * saturate(0.35 - i.uv.y); // rayures blanches, plus sale en bas
                 half3 c = Salle(reflect(-v, n), i.ws, 0.04 + u.g * 0.3) * F + e * veil * 0.8;
-                half a = saturate(0.06 + F + veil + u.r * 0.45);
+                half a = saturate(0.03 + F + veil + u.r * 0.45);
                 return half4(c * (1 - u.r * 0.4), a);
             }
             ENDHLSL
