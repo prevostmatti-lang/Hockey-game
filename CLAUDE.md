@@ -10,17 +10,21 @@
 
 **Deux jeux, un dépôt.** Jeu complet : three.js r160 à la racine (`src/`). Essai Unity : `unity/Assets/`, publié dans `essai-unity/`. Unity 6000.7.1f1, URP 17.7.0, Input System 6.7.0, Blender 5.3.1 (modèles dans `tools/unity_art/`).
 **Cible : navigateur de téléphone (WebGL).** Donc URP ; HDRP, ray tracing et brouillard volumétrique n'y marchent pas. Aucune animation enregistrée, aucun moteur physique Unity : tout est calculé dans les scripts.
+**Rendu.** La vraie lumière de la salle est calculée d'avance par Cycles, rangée par sommet ; un panorama HDR sert aux reflets, 8 sondes aux joueurs. Deux profils (`Game.Ultra`) : « ultra » sur ordinateur, léger sur téléphone ; `?ultra` ou `?leger` dans l'adresse force le choix.
 
 | Script | Rôle |
 |---|---|
 | `Game` | déroulement, patinage (`Skate`), tir, feintes, gardien (`Keep`), caméra (`View`), finesse d'image (`Ease`) |
 | `Rig` / `Skater` / `Goalie` | squelette / gestes du joueur, crosse qui plie (`Bend`) / postures du gardien (mêmes nombres que `src/goalie.js`) |
-| `Puck` / `Cage` / `Rink` | palet par petits pas / filet souple et gourde / patinoire, bandes, public |
+| `Puck` / `Cage` | palet par petits pas / filet souple et gourde |
+| `Rink` / `Miroir` / `Crowd` | patinoire (`arene.bytes`) / 2e caméra pour le reflet dans la glace / public assis |
+| `Shaders/` | `Patinoire.hlsl` (lumière et reflets communs), `Glace`, `Arene`, `Vitre`, `Public`, `Tenue` (tissu, casque, peau), `Lueur` |
 | `Replay` | ralenti télé après un but (os, palet, filet rejoués) |
 | `Sfx` / `Snow` / `Hud` | sons calculés avec écho / neige et traces / affichage |
 | `Editor/HockeyBuild` | `Setup` (matières), `Shots -quoi …` (captures et mesures), `Web` (fabrication) |
 
 **Réglages validés.** Ligne droite 8 m/s, virage appuyé 6,2. Accroche 11,5 m/s² portrait, 13,5 paysage : vitesse de rotation = accroche / vitesse, au plus 1,8 et 2,6 rad/s. Palet : glace 0,7 m/s², air 0,0034 v², rebond de bande 0,65 (lent) à 0,42 (fort), frottement 0,2. Rebond sur le gardien : 4 à 7 m/s, sinon le palet sort de la zone.
-**Mesures à refaire après un changement :** `physique,arrets,rebonds,bandes,croise,ralenti,vitesse`. Attendu : 0 tir à travers le gardien (au plus un palet lent bousculé par une jambière sur 200 tirs), rebonds repris presque tous, buts U9 ≈ 75 %, U11 ≈ 55 %, U13 ≈ 28 %, feintes vives 10 à 30 %, feintes molles 0 %, image ≈ 12 ms sur le Mac.
+**Refaire les images.** `tools/unity_art/arene/` : `arene.py` (Blender : lumière, reflets), puis `sortie.py`, `usure.py`, `glace2.py`. `joueur/plis.py` (Blender : plis du maillot, tissu simulé), puis `unity.py` (joueur, gardien, visages). Dossier de travail : variable `SORTIE`.
+**Mesures à refaire après un changement :** `physique,arrets,rebonds,bandes,croise,ralenti,vitesse`, et `reference` pour les photos (`-telephone` : profil léger). Attendu : 0 tir à travers le gardien (au plus un palet lent bousculé par une jambière sur 200 tirs), rebonds repris presque tous, buts U9 ≈ 75 %, U11 ≈ 55 %, U13 ≈ 28 %, feintes vives 10 à 30 %, feintes molles 0 %, image ≈ 12 ms sur le Mac.
 **Pièges.** Les filtres audio d'Unity ne marchent pas en WebGL (l'écho est dans les sons). Un effet d'image presque nul mais pas nul brouille tout l'écran : le mettre à 0. Resserrer ou élargir les virages change les feintes.
 **Pas encore fait.** Déplacements du gardien au poteau (RVH) et en poussée, contacts entre joueurs, autres types de tirs, usure de la glace entre les essais, essai sur un vrai téléphone.

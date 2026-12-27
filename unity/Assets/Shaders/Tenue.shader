@@ -71,7 +71,7 @@ Shader "Hockey/Tenue"
                     bump.xy += (m.xy * 2 - 1) * 0.55 * cloth;
                     tex.rgb *= lerp(1, m.b * 1.12, cloth);
                     half grey = dot(tex.rgb, half3(0.3, 0.6, 0.1));
-                    tex.rgb = lerp(tex.rgb, grey, 0.16 * cloth); // une teinture n'est jamais une couleur pure
+                    tex.rgb = lerp(tex.rgb, grey, 0.26 * cloth); // une teinture n'est jamais une couleur pure
                 }
                 half3 n = normalize(TransformTangentToWorld(bump, half3x3(i.t.xyz, i.t.w * cross(i.n, i.t.xyz), i.n))) * (front ? 1 : -1);
                 half ao = front ? i.fogAo.y : 0.35 * i.fogAo.y; // l'intérieur du col et des manches est sombre
