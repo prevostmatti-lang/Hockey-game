@@ -13,6 +13,8 @@ public class Rig
     protected readonly Transform pelvis, chest, head;
     protected readonly Vector3 waist;
     protected readonly Limb armL, armR, legL, legR;
+    /// Cheville gauche (0) ou droite (1), dans le monde.
+    public Vector3 Foot(int i) => (i == 0 ? legL : legR).c.position;
     /// Os de la peau du joueur, dans l'ordre du fichier (OS dans tools/unity_art/joueur/web.py), et leur place dans la pose d'origine.
     protected readonly Transform[] bones;
     protected readonly Vector3[] rest;

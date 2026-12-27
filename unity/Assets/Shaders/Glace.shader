@@ -36,7 +36,7 @@ Shader "Hockey/Glace"
             TEXTURE2D(_Lumiere); SAMPLER(sampler_Lumiere);
             TEXTURE2D(_Miroir); SAMPLER(sampler_Miroir);
             float4 _MiroirTaille; // largeur, hauteur, zoom vertical de la caméra, 1 si l'image existe
-            float4 _Under[2];     // joueur et gardien (Game.View) : contact sous les patins
+            float4 _Under[4];     // patins du joueur puis du gardien (Game.View) : place, étendue et force du contact
 
             struct Attributes { float4 pos : POSITION; };
             struct Varyings { float4 pos : SV_POSITION; float3 ws : TEXCOORD0; float4 screen : TEXCOORD1; half fog : TEXCOORD2; };
@@ -88,10 +88,10 @@ Shader "Hockey/Glace"
                 // lumière : ce que Cycles a mesuré ici, moins ce que les joueurs cachent aux projecteurs
                 half3 e = SAMPLE_TEXTURE2D_LOD(_Lumiere, sampler_Lumiere, (abs(p) / float2(13, 30)) * float2(39.0 / 40, 90.0 / 91) + float2(0.5 / 40, 0.5 / 91), 0).rgb;
                 half shade = 1;
-                float2 net = float2(p.x, abs(p.y) - 26.5), w0 = p - _Under[0].xy, w1 = p - _Under[1].xy;
+                float2 net = float2(p.x, abs(p.y) - 26.5), w0 = p - _Under[0].xy, w1 = p - _Under[2].xy;
                 if (min(min(dot(w0, w0), dot(w1, w1)), dot(net, net)) < 10) shade = Projecteurs(i.ws, GetNormalizedScreenSpaceUV(i.pos)); // ailleurs, personne ne fait d'ombre
                 e *= lerp(1, half3(0.17, 0.18, 0.2), 1 - shade);
-                for (int k = 0; k < 2; k++) { float2 w = p - _Under[k].xy; e *= 1 - 0.3 * exp(-dot(w, w) / _Under[k].z); }
+                for (int k = 0; k < 4; k++) { float2 w = p - _Under[k].xy; float w2 = dot(w, w); e *= 1 - _Under[k].w * (0.2 * exp(-w2 / _Under[k].z) + 0.5 * exp(-w2 * 5 / _Under[k].z)); }
                 half3 n = normalize(half3(slope.x * 0.55, 1, slope.y * 0.55));
                 half3 col = c * e * (1 + 1.1 * dot(slope, normalize(half2(0.6, 0.8)))); // les bords des rayures prennent la lumière
 

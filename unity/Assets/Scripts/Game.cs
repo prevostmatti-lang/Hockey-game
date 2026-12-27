@@ -45,7 +45,7 @@ public class Game : MonoBehaviour
     Snow snow;
     float scrape; // glace grattée : 0 à 1, signe = côté du virage
     bool braking;
-    readonly Vector4[] feet = new Vector4[2];
+    readonly Vector4[] feet = new Vector4[4];
     Hud hud;
     Replay replay;
     float steer; // vitesse à laquelle il tourne (rad/s)
@@ -916,8 +916,11 @@ public class Game : MonoBehaviour
         fov = Mathf.Lerp(fov, f, a);
         bool eyes = state == State.Aim || (state is State.Shot or State.Result && shotHole >= 0);
         me.Show(!eyes || state == State.Aim && new Vector2(camPos.x - pos.x, camPos.z - pos.z).magnitude > 2);
-        feet[0] = new Vector4(me.root.position.x, me.root.position.z, 0.16f, 0);
-        feet[1] = new Vector4(keeper.root.position.x, keeper.root.position.z, 0.3f, 0);
+        for (int i = 0; i < 4; i++)
+        {
+            var foot = (i < 2 ? (Rig)me : keeper).Foot(i % 2);
+            feet[i] = new Vector4(foot.x, foot.z, i < 2 ? 0.07f : 0.1f, Mathf.Clamp01(1.4f - foot.y * 4)); // un patin levé n'assombrit plus la glace
+        }
         Shader.SetGlobalVectorArray("_Under", feet);
         cam.transform.position = camPos;
         cam.transform.LookAt(camLook);
