@@ -32,7 +32,7 @@ public static class HockeyBuild
                 ti.mipmapEnabled = true;
                 ti.filterMode = FilterMode.Trilinear;
                 ti.textureCompression = TextureImporterCompression.CompressedHQ;
-                ti.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "WebGL", overridden = true, maxTextureSize = 512, format = TextureImporterFormat.RGB9E5 }); // lisible par tous les téléphones
+                ti.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "WebGL", overridden = true, maxTextureSize = 256, format = TextureImporterFormat.RGB9E5 }); // lisible par tous les téléphones
                 ti.SaveAndReimport();
                 continue;
             }
@@ -44,13 +44,13 @@ public static class HockeyBuild
             ti.alphaIsTransparency = alpha;
             bool map = path.Contains("/givre") || path.Contains("/coeur") || path.Contains("/usure") || path.Contains("/maille"); // des mesures, pas des couleurs
             ti.sRGBTexture = !map;
-            if (path.Contains("/lignes")) { ti.npotScale = TextureImporterNPOTScale.None; ti.wrapMode = TextureWrapMode.Mirror; ti.maxTextureSize = 4096; }
+            if (path.Contains("/lignes")) { ti.wrapMode = TextureWrapMode.Mirror; ti.maxTextureSize = 4096; }
             ti.mipmapEnabled = true;
             ti.mipMapsPreserveCoverage = path.Contains("crowd"); // sinon le public maigrit au loin
             ti.alphaTestReferenceValue = 0.5f;
             ti.textureCompression = TextureImporterCompression.CompressedHQ;
             // ASTC : le format des téléphones et tablettes
-            ti.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "WebGL", overridden = true, maxTextureSize = path.Contains("/lignes") ? 4096 : big ? 2048 : 1024, format = path.Contains("logo") || path.Contains("/givre") ? TextureImporterFormat.ASTC_5x5 : bump ? TextureImporterFormat.ASTC_8x8 : TextureImporterFormat.ASTC_6x6 });
+            ti.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "WebGL", overridden = true, maxTextureSize = path.Contains("/lignes") ? 4096 : big ? 2048 : 1024, format = path.Contains("logo") || path.Contains("/givre") || path.Contains("/lignes") ? TextureImporterFormat.ASTC_5x5 : bump ? TextureImporterFormat.ASTC_8x8 : TextureImporterFormat.ASTC_6x6 });
             ti.SaveAndReimport();
         }
 
