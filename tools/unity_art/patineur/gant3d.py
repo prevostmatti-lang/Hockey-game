@@ -6,7 +6,7 @@ from PIL import Image, ImageFilter
 ga = ici('gants'); E = .238                                                               # taille du gant : 24 cm du bord de la manchette au bout du majeur
 def lit(): d = np.load(f'{ICI}/modeles/gant.npz'); return d['V'].astype(float), d['T'], d['uv'].astype(float)
 LONG, GROS = 1.22, 1.22                                                                   # doigts un peu plus longs et plus épais : la photo les montre de biais
-GRISE = hexa('3f4145')
+GRISE = hexa('4c4e53')
 RM = .0165                                                                                # manche et cuir de la paume
 ROW = [(-.24, -.207, -.40), (-.13, -.289, -.475), (-.025, -.294, -.50), (.10, -.272, -.465)]      # petit doigt, annulaire, majeur, index : place, couture du milieu, bout
 XS = np.linspace(-.40, .40, 65); ZS = np.linspace(-.56, .56, 449); DZ = ZS[1] - ZS[0]
@@ -48,6 +48,14 @@ def normales(V, T):
     f = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]); N = np.zeros_like(V)
     for k in range(3): np.add.at(N, T[:, k], f)
     return N / (np.linalg.norm(N, axis=1, keepdims=True) + 1e-12)
+def detend(V, T, doigts, tours=60):
+    """Facettes retournées par le pli des doigts : leurs points glissent vers leurs voisins jusqu'à ce qu'elles se remettent à l'endroit."""
+    V = V.copy(); E2 = np.unique(np.sort(np.vstack([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), 1), axis=0); i, j = np.r_[E2[:, 0], E2[:, 1]], np.r_[E2[:, 1], E2[:, 0]]; nb = np.bincount(i, minlength=len(V))[:, None]
+    for _ in range(tours):
+        f = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]); mal = (f * normales(V, T)[T].sum(1)).sum(1) < .3 * np.linalg.norm(f, axis=1)
+        if not mal.any(): break
+        k = np.unique(T[mal]); k = k[doigts[k]]; m = np.stack([np.bincount(i, V[j, a], len(V)) for a in range(3)], 1) / nb; V[k] += .4 * (m[k] - V[k])
+    print('facettes retournées', mal.sum()); return V
 # --- pouce et talon de la main : absents de la photo de dos, sculptés d'après les planches (pouce en deux blocs couché le long du manche, bout bleu piqué)
 PQ = [A_(-.004, -.006, .062), A_(.046, -.026, .046), A_(.094, -.031, .010)]
 def pouce_f(q, fin=True):
@@ -68,11 +76,23 @@ if __name__ == '__main__':
     def objet(P, F): reset(); o = mesh('a', P, F); bpy.context.view_layer.objects.active = o; o.select_set(True); return o
     def applique(o, type_, **k): m = o.modifiers.new('m', type_); [setattr(m, a, b) for a, b in k.items()]; bpy.ops.object.modifier_apply(modifier='m')
     def allege(P, F, tris, long=None):  # `long` : arêtes plus longues que ça recoupées, là où le gant se plie
-        import bmesh; o = objet(P, F); applique(o, 'DECIMATE', ratio=tris / len(F), use_collapse_triangulate=True)
-        for _ in range(2 if long else 0):
-            bm = bmesh.new(); bm.from_mesh(o.data); HZ = lambda v: -v.co[1]; Zv = lambda e: (HZ(e.verts[0]) + HZ(e.verts[1])) / 2
-            bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if abs(HZ(e.verts[0]) - HZ(e.verts[1])) > long and (Zv(e) < -.03 or Zv(e) > .10)], cuts=1); bmesh.ops.triangulate(bm, faces=bm.faces); bm.to_mesh(o.data); bm.free()
-        q, f = back(o); return q, np.array(f)
+        o = objet(P, F); applique(o, 'DECIMATE', ratio=tris / len(F), use_collapse_triangulate=True); q, f = back(o); f = [tuple(t) for t in f]
+        for _ in range(2 if long else 0):                                       # chaque triangle est recoupé selon ses arêtes longues : aucune facette plate ou retournée
+            mi, q = {}, list(q); lg = lambda i, j: abs(q[i][2] - q[j][2]) > long and not -.03 <= (q[i][2] + q[j][2]) / 2 <= .10; g = []
+            def milieu(i, j):
+                k = (min(i, j), max(i, j))
+                if k not in mi: mi[k] = len(q); q.append((q[i] + q[j]) / 2)
+                return mi[k]
+            for t in f:
+                k = [lg(t[i], t[(i + 1) % 3]) for i in range(3)]; n_ = sum(k)
+                if n_ == 0: g.append(t); continue
+                i = k.index(True) if n_ == 1 else (k.index(False) + 1) % 3 if n_ == 2 else 0; a, b, c = (t[(i + j) % 3] for j in range(3)); ab = milieu(a, b)
+                if n_ == 1: g += [(a, ab, c), (ab, b, c)]; continue
+                bc = milieu(b, c)
+                if n_ == 2: g += [(ab, b, bc), (a, ab, bc), (a, bc, c)]
+                else: ca = milieu(c, a); g += [(ab, b, bc), (bc, c, ca), (ca, a, ab), (ab, bc, ca)]
+            f = g
+        return np.array(q), np.array(f)
     # peau extérieure seule, fermée : le modèle brut a des parois doubles. L'amorce du pouce, à plat dans le modèle, est coupée : le vrai pouce la remplace
     from scipy.spatial import cKDTree; h_, ep = .0036, .0055; bas = V.min(0) - .02; ax = [np.arange(bas[i], V[:, i].max() + .02, h_) for i in range(3)]; g = np.stack(np.meshgrid(*ax, indexing='ij'), -1)
     D = cKDTree(np.vstack([V, V[T].mean(1)])).query(g.reshape(-1, 3), distance_upper_bound=.03, workers=4)[0].reshape(g.shape[:3]); D = np.minimum(D, .03); L_, _ = nd.label(D > ep); dehors = nd.binary_dilation(L_ == L_[0, 0, 0], iterations=1); D = np.where(dehors, D - ep, -ep)
@@ -104,19 +124,19 @@ if __name__ == '__main__':
     # couleur du corps : celles du modèle, nettoyées ; tissage, piqûres et cuir de la paume ajoutés
     im = np.asarray(Image.open(f'{ICI}/modeles/gant-couleur.png').convert('RGB').filter(ImageFilter.MedianFilter(5)), float) / 255; fo = np.array([brut.find_nearest(x)[2] if m_ else 0 for x, m_ in zip(fl, main)]); pr = np.array([brut.find_nearest(x)[0] if m_ else V0[T0[0, 0]] for x, m_ in zip(fl, main)]); a, b, c = (V0[T0[fo, k]] for k in range(3)); n0 = np.cross(b - a, c - a); aire = (n0**2).sum(1) + 1e-20; w1 = (np.cross(pr - a, c - a) * n0).sum(1) / aire; w2 = (np.cross(b - a, pr - a) * n0).sum(1) / aire; t_ = np.einsum('ij,ijk->ik', np.stack([1 - w1 - w2, w1, w2], 1), uv[fo]); prend = lambda I, x, y: np.stack([nd.map_coordinates(I[..., k], [y, x], order=1, mode='nearest') for k in range(3)], -1)
     base = prend(im, t_[:, 0] * im.shape[1] - .5, (1 - t_[:, 1]) * im.shape[0] - .5); ourlet = .42 - 1.7 * (X - .03)**2; pan = (Z > .23) * (Z < ourlet + .012) * (X > -.205) * (X < np.where(Z > ourlet - .035, .235, .205)) * (Y > -.02)      # panneau de la manchette, sous son ourlet
-    lum = base.mean(1); bleu = aa(base[:, 2] - base[:, 0] - .18, .10) * (1 - pan); base = bleu[:, None] * ga.ROYAL * 1.12 + (1 - bleu[:, None]) * ga.TISSU * 1.05; base = base * np.clip(np.where(bleu > .5, lum / .26, lum / .085), .55, 1.1)[:, None]
+    lum = base.mean(1); bleu = aa(base[:, 2] - base[:, 0] - .18, .10) * (1 - pan); base = bleu[:, None] * ga.ROYAL * 1.12 + (1 - bleu[:, None]) * ga.TISSU * 1.5; base = base * np.clip(np.where(bleu > .5, lum / .26, lum / .085), .55, 1.1)[:, None]
     dos = (no[:, 1] > .3) * (Y > 0); tiret = np.sin(Z * 2 * np.pi / .017) > -.3; k = np.zeros(len(X))
     for x0 in (-.061, .077): k = np.maximum(k, dos * (Z > -.085) * (Z < .195) * bande(abs(X - x0 - .02 * (Z - .05) * (x0 > 0)), .0045, .0085, .001) * tiret)      # deux rangs de fil sur les liserés bleus
     for e in (.018, .032): k = np.maximum(k, dos * pan * bande(ourlet - Z, e - .0022, e + .0022, .001) * (np.sin(X * 2 * np.pi / .017) > -.3))
     c_ = peins(base, (k * .75, ga.FIL))
-    pa = sm(-no[:, 1], .25, .55) * (Y < .004) * (Z < .335) * (X < .150 + .25 * np.maximum(Z, 0)) * (X > -.262); pl = ga.photo(np.interp(X, [-.27, .16], [1046, 838]), np.interp(Z, [-.10, .30], [745, 905])) * .82; ins = (Z > -.10) & (Z < .30); clair = pl.mean(1) > .27; pl = np.where((ins & clair)[:, None], pl, ga.PAUME * .9) * .62; c_ = c_ * (1 - pa[:, None]) + pl * pa[:, None]
+    pa = sm(-no[:, 1], .25, .55) * (Y < .004) * (Z < .335) * (X < .150 + .25 * np.maximum(Z, 0)) * (X > -.262); pl = ga.photo(np.interp(X, [-.27, .16], [1046, 838]), np.interp(Z, [-.10, .30], [745, 905])) * .82; ins = (Z > -.10) & (Z < .30); clair = pl.mean(1) > .27; pl = np.where((ins & clair)[:, None], pl, ga.PAUME * .9) * .28; c_ = c_ * (1 - pa[:, None]) + pl * pa[:, None]
     grain = (1 + .10 * np.clip(bruit3(Q, .02, 63), -1.5, 1.5))[:, None]; col[main] = (c_ * grain)[main]; gl = np.where(main, .20 + .14 * bleu + .04 * pa, gl)
-    q = Q[pou] - A_(.3, 0, 0); _, d1_, d2_, z, p2, ta = pouce_f(q); bout = (d2_ < d1_ + .001) & (d2_ < .0022) & (p2[3] > .002); cp = np.broadcast_to(ga.TISSU * .85, q.shape).copy(); cp = peins(cp, (bout * aa(.74 - z, .05), ga.ROYAL * 1.05)); cp = peins(cp, (bout * np.maximum(bande(z, .60, .655, .02), bande(z, .82, .875, .02)) * (np.sin((p2[1] + p2[2]) * 26) > -.4) * .7, ga.FIL)); cuir_ = (ta < d1_ - .0008) & ~bout; cp = peins(cp, (cuir_ * 1., GRISE)); col[pou] = cp * grain[pou]; gl[pou] = np.where(bout & (z < .74), .34, .20)
-    q = Q[san] + A_(.6, 0, 0); _, bo, do_, co, an, hi = manchette_f(q); dos_ = abs(an) < 1.80; cs = np.broadcast_to(ga.TISSU * .85, q.shape).copy(); do_ = (do_ < bo) & (do_ < co)
+    q = Q[pou] - A_(.3, 0, 0); _, d1_, d2_, z, p2, ta = pouce_f(q); bout = (d2_ < d1_ + .001) & (d2_ < .0022) & (p2[3] > .002); cp = np.broadcast_to(ga.TISSU * 1.35, q.shape).copy(); cp = peins(cp, (bout * aa(.74 - z, .05), ga.ROYAL * 1.05)); cp = peins(cp, (bout * np.maximum(bande(z, .60, .655, .02), bande(z, .82, .875, .02)) * (np.sin((p2[1] + p2[2]) * 26) > -.4) * .7, ga.FIL)); cuir_ = (ta < d1_ - .0008) & ~bout; cp = peins(cp, (cuir_ * 1., GRISE)); col[pou] = cp * grain[pou]; gl[pou] = np.where(bout & (z < .74), .34, .20)
+    q = Q[san] + A_(.6, 0, 0); _, bo, do_, co, an, hi = manchette_f(q); dos_ = abs(an) < 1.80; cs = np.broadcast_to(ga.TISSU * 1.35, q.shape).copy(); do_ = (do_ < bo) & (do_ < co)
     cs = peins(cs, ((co < bo) * (co < do_) * aa(abs(an) - 2.35, .02), GRISE * .85), ((co < bo) * bande(abs((abs(an) - 2.35) * .045 - .0035), 0, .0007, .0005) * (np.sin(q[:, 2] * 1800) > -.4) * .7, ga.FIL), (do_ * (abs(an) < 1.75) * 1., ga.ROYAL * 1.05), ((bo < co) * ~do_ * bande(abs(hi - q[:, 2] - .0075), 0, .0008, .0006) * (np.sin(an * 85) > -.4) * .8, ga.FIL), (~do_ * bande(an, 1.45, 1.72, .02) * (q[:, 2] > .022) * 1., ga.ROYAL * 1.05)); col[san] = cs * grain[san]; gl[san] = .2      # boudin, piqûre, doublure et languette bleues, sangle
     tr = trame(Q, .0024, 1.); col *= (1 + np.where(main, .16, .42) * tr * (pa < .5))[:, None]
     Bt = np.cross(Nn, Tt) * ww[:, None]; nt = np.stack([(no * Tt).sum(1), (no * Bt).sum(1), np.maximum(.15, (no * Nn).sum(1))], -1); nt /= np.linalg.norm(nt, axis=1, keepdims=True)
     C, Gl, Zz = np.full((W, W, 3), .1), np.full((W, W), .2), np.zeros((W, W, 3)); Zz[..., 2] = 1; C[m] = np.clip(col, 0, 1); Gl[m] = gl; Zz[m] = nt; far = nd.distance_transform_edt(~m, return_distances=False, return_indices=True); C, Gl, Zz = C[tuple(far)], Gl[tuple(far)], Zz[tuple(far)]
     for n in 'LR':
-        Mn, on = ga.repere(n); v = np.vstack([plie(A, n), B_, manchette_pose(PS, n)]); N = normales(v, np.vstack([FA, FB + len(A), FS + len(A) + len(B_)]))[idx]; v = v[idx]; f = F if np.linalg.det(Mn) > 0 else F[:, ::-1]
+        Mn, on = ga.repere(n); v = np.vstack([detend(plie(A, n), FA, A[:, 2] < -.05), B_, manchette_pose(PS, n)]); N = normales(v, np.vstack([FA, FB + len(A), FS + len(A) + len(B_)]))[idx]; v = v[idx]; f = F if np.linalg.det(Mn) > 0 else F[:, ::-1]
         os.makedirs(f'{OUT}/sculptes', exist_ok=True); pickle.dump((dict(v=v @ Mn.T + on, uv=UV, t=f, n=N @ Mn.T), (C, Gl, Zz * .5 + .5)), open(f'{OUT}/sculptes/gant{n}.pkl', 'wb')); print('gant' + n, len(v), 'points', len(f), 'triangles')
