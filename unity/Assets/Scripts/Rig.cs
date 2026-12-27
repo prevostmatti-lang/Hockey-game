@@ -21,8 +21,8 @@ public class Rig
 
     static Vector3 V(float[] p) => new(-p[0], p[1], p[2]); // la version web a +x à gauche, Unity +x à droite
 
-    /// `bulk` : épaisseur du buste, plus grande sous le plastron du gardien.
-    protected Rig(Transform parent, string label, Vector3 bulk)
+    /// `bulk` : épaisseur du buste, plus grande sous le plastron du gardien ; `arm` : longueur des bras.
+    protected Rig(Transform parent, string label, Vector3 bulk, float arm = 1)
     {
         var data = Resources.Load<TextAsset>("Models/joueur").bytes;
         var J = JsonUtility.FromJson<Head>(System.Text.Encoding.UTF8.GetString(data, 4, BitConverter.ToInt32(data, 0))).joints;
@@ -47,7 +47,8 @@ public class Rig
         head = Joint("head", chest, Wide(J.neck));
         Limb Make(string A, string B, string D, Transform p, float[] a, float[] b, float[] c)
         {
-            var l = new Limb { dirA = V(b) - V(a), dirB = V(c) - V(b) };
+            float k = p == chest ? arm : 1;
+            var l = new Limb { dirA = (V(b) - V(a)) * k, dirB = (V(c) - V(b)) * k };
             l.la = l.dirA.magnitude;
             l.lb = l.dirB.magnitude;
             var o = p == chest ? Wide(a) : V(a);

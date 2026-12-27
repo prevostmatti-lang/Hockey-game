@@ -46,7 +46,7 @@ public class Skater : Rig
     static readonly Vector3 TopHand = new(-0.12f, 0.9f, 0.2f);
     static readonly Vector3 U = new(0.6f, 0, 0.8f); // direction talon -> pointe
     static readonly Vector3 Heel = new Vector3(TopHand.x, 0, TopHand.z) + U * 0.62f;
-    static readonly Vector3 LowHand = 0.27f * (U * 0.62f + Vector3.down * 0.8f); // main du bas, sur le manche, depuis celle du haut
+    static readonly Vector3 LowHand = 0.31f * (U * 0.62f + Vector3.down * 0.8f); // main du bas, sur le manche, depuis celle du haut
     static readonly Vector3 Face = new(-0.052f, 0, 0.039f); // de la palette au centre du palet, côté coup droit
     /// Position du palet porté, dans le repère du joueur : il va et vient avec la palette, qui le pousse d'un côté puis passe par-dessus pour le ramener.
     public Vector3 PuckSpot { get; private set; } = Heel + U * 0.14f + Face;
@@ -54,7 +54,7 @@ public class Skater : Rig
     public Transform FootR => legR.c;
 
     /// Une seule peau, la même que dans le jeu complet ; la crosse est à part.
-    public Skater(Transform parent) : base(parent, "Joueur", Vector3.one)
+    public Skater(Transform parent) : base(parent, "Joueur", Vector3.one, 1.15f)
     {
         var cloth = Cloth("joueur");
         var mesh = Gear.Mesh("joueur/corps");
