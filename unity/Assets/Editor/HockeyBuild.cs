@@ -305,11 +305,13 @@ public static class HockeyBuild
         {
             // cinq tirs, un vers chaque trou, filmés de près à 60 images par seconde : Captures/film/<tir>-<image>.jpg
             Directory.CreateDirectory("Captures/film");
+            foreach (var t in Object.FindObjectsByType<TrailRenderer>(FindObjectsSortMode.None)) t.forceRenderingOff = true; // sans les aides : on regarde le gardien
+            foreach (var name in new[] { "Anneau", "Flèche" }) foreach (var r in GameObject.Find(name).GetComponentsInChildren<Renderer>(true)) r.forceRenderingOff = true;
             for (int hole = 0; hole < 5; hole++)
             {
                 Approach(2);
                 g.Shoot(hole);
-                for (int i = 0; i < 84; i++)
+                for (int i = 0; i < 54; i++)
                 {
                     Run(1, Vector2.zero);
                     g.cam.transform.position = new Vector3(hole == 3 || hole == 1 ? -1.5f : 1.5f, 1.15f, 21.6f);
