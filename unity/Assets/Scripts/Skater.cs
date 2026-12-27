@@ -271,17 +271,22 @@ public class Skater : Rig
         stick.localRotation = flat * Quaternion.AngleAxis(Mathf.Clamp(back, -12, 12), Vector3.up) * move * hold;
         stick.localPosition = flat * top;
         Vector3 grip = stick.localRotation * LowHand, a = stick.localPosition;
-        void Arm(Limb l, int s, Vector3 hand, Vector3 pole, Vector3 dos)
+        float close = Mathf.Max(0, 0.6f - (At(armL.a) - a).magnitude / Long(armL)); // la main du haut plus près de l'épaule que d'habitude : le coude descend
+        void Arm(Limb l, int s, Vector3 hand, Vector3 pole, Vector3 dos, float wrist)
         {
             l.pole = Follow(l.pole, pole, 8, dt); // le coude pivote avec un peu d'inertie
             Reach(l, hand, l.pole);
             // le manche passe dans le creux des doigts, pouce vers la palette ; os de la main : x le long du manche, y vers le dos de la main, z vers le poignet
             var axis = grip.normalized;
-            var y = Vector3.ProjectOnPlane(dos, axis);
+            var y = Vector3.ProjectOnPlane(dos, axis).normalized;
+            // `wrist` : angle entre l'avant-bras et le dos de la main dans la posture de base ; ailleurs la main tourne autour du manche avec l'avant-bras, sans casser le poignet
+            var fore = Vector3.ProjectOnPlane(At(l.b) - At(l.c), axis);
+            float roll = Vector3.SignedAngle(y, Quaternion.AngleAxis(wrist, axis) * fore, axis) * Mathf.Clamp01(fore.magnitude / 0.15f);
+            y = Quaternion.AngleAxis(Mathf.Clamp(roll, -70, 70), axis) * y;
             Rot(l.c, Quaternion.LookRotation(s * Vector3.Cross(axis, y), y));
         }
-        Arm(armL, -1, a, new Vector3(-1, 0.4f, -0.15f), new Vector3(-0.8f, -0.35f, 0)); // coude plié, sorti sur le côté ; les paumes se font face, manchettes vers le haut
-        Arm(armR, 1, a + grip * slide, new Vector3(0.5f, -0.75f, -0.35f), new Vector3(0.8f, -0.05f, -0.55f)); // bras presque tendu, coude vers le bas ; la paume pousse le manche
+        Arm(armL, -1, a, new Vector3(-1, 0.4f - 5 * close, -0.15f), new Vector3(-0.8f, -0.35f, 0), 14.5f); // coude plié, sorti sur le côté ; les paumes se font face, manchettes vers le haut
+        Arm(armR, 1, a + grip * slide, new Vector3(0.5f, -0.75f, -0.35f), new Vector3(0.8f, -0.05f, -0.55f), -22); // bras presque tendu, coude vers le bas ; la paume pousse le manche
     }
 
     static float Long(Limb l) => (l.la + l.lb) * 0.94f;
