@@ -21,6 +21,9 @@ public class Goalie : Rig
     /// Direction du palet, pour le regard (radians).
     public float look;
 
+    /// Vitesse des gestes selon l'âge (1 : presque adulte).
+    public float quick = 1;
+
     /// But encaissé : il baisse la tête.
     public bool beaten;
 
@@ -141,7 +144,7 @@ public class Goalie : Rig
         breathe += dt;
         float go = Mathf.Clamp(slide, -3, 3);
         step += dt * (Mathf.Abs(go) > 0.15f ? 2.1f : 0);
-        save = Follow(save, saveHole >= 0 ? 1 : 0, saveHole >= 0 ? 15 : 5, dt);
+        save = Follow(save, saveHole >= 0 ? 1 : 0, saveHole >= 0 ? 15 * quick : 5, dt);
         float five = saveHole == 4 ? Mathf.Lerp(cover[4], 1, save) : cover[4], blockHi = cover[0], gloveHi = cover[1];
 
         float kneel = Mathf.Max(wantL, wantR);
@@ -198,8 +201,8 @@ public class Goalie : Rig
         var palm = tilt * new Vector3(-0.045f, -0.012f, 0.045f);
         if (saveHole == 1) gl = Vector3.Lerp(gl, savePoint - palm - tilt * PocketAt, save); // le panier vient au palet
         if (saveHole == 0) gr = Vector3.Lerp(gr, savePoint + new Vector3(0, -0.03f, -0.07f), save);
-        handL = Follow(handL, gl, saveHole == 1 ? 26 : 13, dt);
-        handR = Follow(handR, gr, saveHole == 0 ? 26 : 13, dt);
+        handL = Follow(handL, gl, saveHole == 1 ? 26 * quick : 13, dt);
+        handR = Follow(handR, gr, saveHole == 0 ? 26 * quick : 13, dt);
         Reach(armL, handL, new Vector3(-0.5f, -1, -0.4f)); // coudes près du corps
         Reach(armR, handR, new Vector3(0.5f, -1, -0.4f));
         handL = At(armL.c);
@@ -232,7 +235,7 @@ public class Goalie : Rig
         bool trail = l.s * go < 0; // jambe qui pousse
         var other = l == L ? R : L;
         // il descend vite (en glissade, la jambe qui pousse se couche après) et se relève un genou après l'autre
-        float w = want > l.b ? (trail && Mathf.Abs(go) > 0.4f && saveHole < 0 ? 3 : 5.2f) : first != null && first != l && other.b > 0.45f ? 0 : 2.8f;
+        float w = want > l.b ? (trail && Mathf.Abs(go) > 0.4f && saveHole < 0 ? 3 : 5.2f) * quick : first != null && first != l && other.b > 0.45f ? 0 : 2.8f;
         l.b = dt <= 0 ? want : Mathf.MoveTowards(l.b, want, dt * w);
         l.reach = Follow(l.reach, saveHole >= 2 && Mathf.Sign(savePoint.x) == l.s ? save : 0, 14, dt);
         float b = Ease(l.b);

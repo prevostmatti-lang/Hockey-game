@@ -13,14 +13,14 @@ public class Game : MonoBehaviour
     public class Level
     {
         public string name, ages;
-        public float goalie, shotTime, holeTime, aimSlow, shotMax, size, target, exact, scatter, bite, hands; // bite : à quel point le gardien mord aux feintes ; hands : temps de réaction avant que sa main ou sa jambe parte (s)
+        public float goalie, shotTime, holeTime, aimSlow, shotMax, size, target, exact, scatter, bite, hands, quick, misread; // bite : à quel point le gardien mord aux feintes ; hands : temps de réaction avant que sa main ou sa jambe parte (s) ; quick : vitesse de ses gestes (1 : presque adulte) ; misread : erreur de lecture du tir (m)
     }
 
     public static readonly Level[] Levels =
     {
-        new() { name = "U9", ages = "6-8 ans", goalie = 2.2f, shotTime = 3, holeTime = 1.1f, aimSlow = 0.3f, shotMax = 20, size = 0.85f, target = 62, exact = 0.35f, scatter = 0.06f, bite = 0.5f, hands = 0.38f },
-        new() { name = "U11", ages = "9-10 ans", goalie = 3, shotTime = 2, holeTime = 0.8f, aimSlow = 0.35f, shotMax = 24, size = 1, target = 52, exact = 0.65f, scatter = 0.12f, bite = 0.38f, hands = 0.32f },
-        new() { name = "U13", ages = "11-12 ans", goalie = 3.8f, shotTime = 1.2f, holeTime = 0.6f, aimSlow = 0.42f, shotMax = 28, size = 1.06f, target = 44, exact = 0.95f, scatter = 0.18f, bite = 0.25f, hands = 0.26f },
+        new() { name = "U9", ages = "6-8 ans", goalie = 2.2f, shotTime = 3, holeTime = 1.1f, aimSlow = 0.3f, shotMax = 20, size = 0.85f, target = 62, exact = 0.35f, scatter = 0.06f, bite = 0.5f, hands = 0.38f, quick = 0.6f, misread = 0.25f },
+        new() { name = "U11", ages = "9-10 ans", goalie = 3, shotTime = 2, holeTime = 0.8f, aimSlow = 0.35f, shotMax = 24, size = 1, target = 52, exact = 0.65f, scatter = 0.12f, bite = 0.38f, hands = 0.32f, quick = 0.8f, misread = 0.17f },
+        new() { name = "U13", ages = "11-12 ans", goalie = 3.8f, shotTime = 1.2f, holeTime = 0.6f, aimSlow = 0.42f, shotMax = 28, size = 1.06f, target = 44, exact = 0.95f, scatter = 0.18f, bite = 0.25f, hands = 0.26f, quick = 1, misread = 0.1f },
     };
 
     public const int Tries = 5;
@@ -224,6 +224,7 @@ public class Game : MonoBehaviour
         grab = Vector3.zero;
         keeper.wantL = keeper.wantR = 0;
         keeper.beaten = false;
+        keeper.quick = level.quick;
         deked = false;
         tricks = 0;
         beat = 0;
@@ -459,7 +460,9 @@ public class Game : MonoBehaviour
         var fwd = keeper.root.forward;
         var ghost = new Puck { pos = puck.pos, vel = puck.vel };
         for (int i = 0; i < 400 && Vector3.Dot(ghost.pos - keep, fwd) > 0.33f; i++) ghost.Step(0.005f);
-        stopAt = ghost.pos;
+        // un enfant lit moins bien la trajectoire : il vise un peu à côté
+        stopAt = ghost.pos + keeper.root.right * (((float)rand.NextDouble() * 2 - 1) * level.misread) + Vector3.up * (((float)rand.NextDouble() * 2 - 1) * level.misread);
+        stopAt.y = Mathf.Max(0.05f, stopAt.y);
         replay.Left();
         puck.Step(me.Late);
     }
@@ -818,7 +821,7 @@ public class Game : MonoBehaviour
         }
         if (!frozen) shade = Mathf.MoveTowards(shade, stance.shade * (Mathf.Abs(vel.x) < 1.5f ? 0.2f : 0.12f), level.goalie * 0.3f * dt);
         // tir de près : pas le temps de lire où va le palet ; il a vu l'armé, donc il tombe en papillon dès le départ pour couvrir le bas
-        bool block = state == State.Shot && struck && flight > level.hands * 0.3f && (pos - keep).magnitude < Close;
+        bool block = state == State.Shot && struck && flight > level.hands * 0.5f && (pos - keep).magnitude < Close;
         keeper.wantL = keeper.wantR = stance.down || under || block || keeper.saveHole >= 2 ? 1 : 0; // les deux jambes se couchent ensemble : papillon, ou tir bas à arrêter
         // palet loin : il reste haut et détendu ; un tir menace : il descend et écarte les patins
         float far = (puck.pos - keep).magnitude;
