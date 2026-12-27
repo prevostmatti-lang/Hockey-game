@@ -260,7 +260,6 @@ public class Skater : Rig
         stick.localRotation = flat * Quaternion.AngleAxis(Mathf.Clamp(back, -12, 12), Vector3.up) * move * hold;
         stick.localPosition = flat * top;
         Vector3 grip = stick.localRotation * LowHand, a = stick.localPosition;
-        float close = Mathf.Max(0, 1 - (At(armL.a) - a).magnitude / Long(armL));
         void Arm(Limb l, int s, Vector3 hand, Vector3 pole, Vector3 dos)
         {
             l.pole = Follow(l.pole, pole, 8, dt); // le coude pivote avec un peu d'inertie
@@ -270,7 +269,7 @@ public class Skater : Rig
             var y = Vector3.ProjectOnPlane(dos, axis);
             Rot(l.c, Quaternion.LookRotation(s * Vector3.Cross(axis, y), y));
         }
-        Arm(armL, -1, a, new Vector3(-1, 0.35f - 0.6f * close, -0.35f), new Vector3(-0.8f, -0.35f, 0)); // coude plié, sorti sur le côté ; les paumes se font face, manchettes vers le haut
+        Arm(armL, -1, a, new Vector3(-1, 0.4f, -0.15f), new Vector3(-0.8f, -0.35f, 0)); // coude plié, sorti sur le côté ; les paumes se font face, manchettes vers le haut
         Arm(armR, 1, a + grip * slide, new Vector3(0.5f, -0.75f, -0.35f), new Vector3(0.8f, -0.05f, -0.55f)); // bras presque tendu, coude vers le bas ; la paume pousse le manche
     }
 

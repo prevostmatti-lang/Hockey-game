@@ -1,9 +1,9 @@
 """Crosse du joueur (planche patins) : une bande continue du pommeau au bout de la palette, noire, ruban au pommeau et sur la palette. Réutilise la fabrication de la crosse du gardien.
-Repère du jeu : origine dans la main du haut, talon en 0,62 U - 0,90 y ; la palette suit U, creusée du côté coup droit. python3 crosse.py"""
+Repère du jeu : origine dans la main du haut, talon en 0,57 U - 0,90 y ; la palette suit U, creusée du côté coup droit. python3 crosse.py"""
 from commun import *
 import importlib.util
 _s = importlib.util.spec_from_file_location('bande_', f'{ICI}/../portier/crosse.py'); C = importlib.util.module_from_spec(_s); sys.modules['bande_'] = C; _s.loader.exec_module(C)
-U = A_(.6, 0, .8); TALON = U * .62 - A_(0, .90, 0); HAUT, LONG, COUDE, BOUT = .075, .262, .075, .034
+U = A_(.6, 0, .8); TALON = U * .57 - A_(0, .90, 0); HAUT, LONG, COUDE, BOUT = .075, .262, .075, .034
 k = -TALON / np.linalg.norm(TALON); F = A_(-.8, 0, .6)                                             # k : le manche vers le haut ; F : la face coup droit
 M = np.stack([np.cross(k, F), k, F], 1)                                                              # repère de fabrication : le manche est vertical
 def axe():
