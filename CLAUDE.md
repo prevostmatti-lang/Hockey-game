@@ -9,7 +9,7 @@
 # Priorités (essai Unity)
 
 Une vraie simulation de hockey, crédible à l'œil et physiquement, sur navigateur de téléphone. Une seule mission à la fois, dans cet ordre :
-1. gardien, reconstruction graphique (faite, à valider par l'utilisateur) ; 2. joueur, reconstruction graphique (proportions U9, U11, U13) ; 3. déplacements du joueur ; 4. déplacements et lecture du jeu du gardien ; 5. palet et crosse ; 6. glace vivante ; 7. fluidité sur téléphone.
+1. gardien, reconstruction graphique (faite, à valider par l'utilisateur) ; 2. joueur, reconstruction graphique (proportions U9, U11, U13) ; 3. déplacements du joueur, avec une mécanique de tir très réaliste (appuis, flexion du manche, poignets, accompagnement) ; 4. déplacements et lecture du jeu du gardien ; 5. palet et crosse ; 6. glace vivante ; 7. fluidité sur téléphone.
 - En pause : public, tribunes, plafond, décor.
 - Le gardien ne connaît jamais la trajectoire avant le tir. Ne pas truquer pour obtenir un pourcentage de buts : le mesurer seulement. Ne pas abîmer les commandes au doigt.
 - Valider à l'œil : photos avant/après de même cadrage, vidéos à vitesse réelle et au ralenti ; les tests ne suffisent pas.

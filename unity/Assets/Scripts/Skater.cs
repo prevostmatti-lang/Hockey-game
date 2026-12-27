@@ -270,8 +270,8 @@ public class Skater : Rig
             var y = Vector3.ProjectOnPlane(dos, axis);
             Rot(l.c, Quaternion.LookRotation(s * Vector3.Cross(axis, y), y));
         }
-        Arm(armL, -1, a, new Vector3(-0.9f, -1.5f * close, -0.7f), new Vector3(0.8f, 0.25f, -0.25f)); // coude plié, sorti sur le côté et derrière ; dos de la main vers le haut, paume vers le bas
-        Arm(armR, 1, a + grip * slide, new Vector3(0.5f, -0.75f, -0.35f), new Vector3(0, -0.6f, -0.8f)); // bras presque tendu, coude vers le bas ; la paume pousse le manche
+        Arm(armL, -1, a, new Vector3(-1, 0.3f - 1.5f * close, -0.6f), new Vector3(-0.8f, -0.2f, 0.45f)); // coude plié, sorti sur le côté ; les paumes se font face, manchettes vers le haut
+        Arm(armR, 1, a + grip * slide, new Vector3(0.5f, -0.75f, -0.35f), new Vector3(0.8f, -0.05f, -0.55f)); // bras presque tendu, coude vers le bas ; la paume pousse le manche
     }
 
     static float Long(Limb l) => (l.la + l.lb) * 0.94f;

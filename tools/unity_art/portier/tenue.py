@@ -49,19 +49,19 @@ PIECE = dict(culotte=(culotte_f, (-.36, .36, -.44), (.36, .92, .20), .0070, 5200
 # ---------- maillot ----------
 def bras(X, n):
     """Longueur le long de la manche depuis l'épaule, et distance à l'axe."""
-    s, e, h = P0['up' + n], P0['fore' + n], P0['palm' + n]; a, b = e - s, h - e; la, lb = np.linalg.norm(a), np.linalg.norm(b); t1 = (X - s) @ a / la; t2 = (X - e) @ b / lb; d1 = np.linalg.norm(X - s - np.clip(t1, -.05, la)[..., None] * a / la, axis=-1); d2 = np.linalg.norm(X - e - np.clip(t2, 0, lb + .05)[..., None] * b / lb, axis=-1); return np.where(d1 < d2, np.minimum(t1, la), la + t2), np.minimum(d1, d2), la, lb
+    s, e, h = P0['up' + n], P0['fore' + n], P0['palm' + n]; a, b = e - s, h - e; la, lb = np.linalg.norm(a), np.linalg.norm(b); t1 = (X - s) @ a / la; t2 = (X - e) @ b / lb; d1 = np.linalg.norm(X - s - np.clip(t1, -.05, la)[..., None] * a / la, axis=-1); d2 = np.linalg.norm(X - e - np.clip(t2, 0, lb + .05)[..., None] * b / lb, axis=-1); return np.where(d1 < d2, np.minimum(t1, la), la + np.maximum(t2, 0)), np.minimum(d1, d2), la, lb
 def patron(X):
     """Forme cousue du maillot de gardien : ample, manches larges, bas droit sur la culotte."""
     c = vers(X, 'chest'); d = plastron(X) - .024; p = vers(X, 'pelvis'); k = ((np.abs(p[..., 0] / .236))**2.4 + (np.abs((p[..., 2] - .004) / .206))**2.4 + 1e-9)**(1 / 2.4); d = smin(d, smax((k - 1) * .21, np.maximum(p[..., 1] - .06, -.26 - p[..., 1]), .03), .08)
     for n in 'LR': s, e, h = P0['up' + n], P0['fore' + n], P0['palm' + n]; d = smin(d, cap(X, s, e, .090, .088), .04); d = smin(d, cap(X, e, e + (h - e) * 1.25, .088, .084), .03)
     return d
 def rcol(c): return np.hypot(c[:, 0] / 1.12, c[:, 2] - COL[2]) - .034 * np.clip(1 - abs(c[:, 0]) / .070, 0, 1) * (c[:, 2] > COL[2])     # ouverture du col, en V devant
-BASM, COL, MANCHE, la_, lb_ = -.150, A_(0, .520, .006), .74, .268, .25
+BASM, COL, MANCHE, PRES, la_, lb_ = -.150, A_(0, .520, .006), .74, .16, .268, .25
 def coupe(V):
     V = V.copy(); c, p = vers(V, 'chest'), vers(V, 'pelvis'); col = (c[:, 1] > .40) & (rcol(c) < .115); r = np.hypot(c[:, 0] / 1.12, c[:, 2] - COL[2])
     k = (.088 + r - rcol(c)) / np.maximum(r, 1e-6); c2 = np.column_stack([c[:, 0] * k, c[:, 1], COL[2] + (c[:, 2] - COL[2]) * k]) @ B['chest'][0].T + B['chest'][1]; fait_ = col.copy(); V[col] = c2[col]
     for n in 'LR':
-        l, d, la, lb = bras(V, n); e, h = P0['fore' + n], P0['palm' + n]; m = ~fait_ & (d < .16) & (l > la + .6 * lb); u = (h - e) / lb; V[m] += np.outer(la + MANCHE * lb - (V[m] - e) @ u - la, u); fait_ |= m
+        l, d, la, lb = bras(V, n); e, h = P0['fore' + n], P0['palm' + n]; m = ~fait_ & (d < PRES) & (l > la + .6 * lb); u = (h - e) / lb; V[m] += np.outer(la + MANCHE * lb - (V[m] - e) @ u - la, u); fait_ |= m
     m = ~fait_; p[:, 1] = BASM; V[m] = (p @ B['pelvis'][0].T + B['pelvis'][1])[m]; return V
 def tissu():
     import bmesh
@@ -71,7 +71,7 @@ def tissu():
     reset(); bpy.context.scene.render.fps = 24
     v, t = grille_(patron, A_(-.62, .45, -.50), A_(.62, 1.36, .42), .0115); c, p = vers(v, 'chest'), vers(v, 'pelvis')
     ok = (p[:, 1] > BASM) & ~((rcol(c) < .088) & (c[:, 1] > .44))
-    for n in 'LR': l, d, la, lb = bras(v, n); ok &= ~((l > la + MANCHE * lb) & (d < .16))
+    for n in 'LR': l, d, la, lb = bras(v, n); ok &= ~((l > la + MANCHE * lb) & (d < PRES))
     t = t[ok[t].all(1)]
     ar = np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), 1); u_, nb = np.unique(ar, axis=0, return_counts=True); bord = np.unique(u_[nb == 1])     # le bord est ramené pile sur la coupe : bas, manches et col bien nets
     v[bord] = coupe(v[bord]); o = mesh('Maillot', v, t); bpy.context.view_layer.objects.active = o; o.select_set(True); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.delete_loose(); bpy.ops.object.mode_set(mode='OBJECT')
