@@ -275,7 +275,7 @@ public class Skater : Rig
         // très penché ou accroupi, l'épaule descend : la main du haut descend un peu le long du manche, pour rester aussi bas que d'habitude (15 cm sous l'épaule)
         choke = Follow(choke, Mathf.Clamp((Vector3.Dot(a - At(armL.a), spine) + 0.15f) / Mathf.Max(0.5f, -Vector3.Dot(grip.normalized, spine)), 0, 0.13f), 9, dt);
         a += grip.normalized * choke;
-        float close = Mathf.Max(0, At(armL.a).x - a.x); // la main du haut part plus dehors que l'épaule (virage penché) : le coude recule au lieu de monter
+        float close = Mathf.Max(0, 0.42f - (At(armL.a) - a).magnitude / Long(armL)); // la main du haut plus près de l'épaule que d'habitude : le coude descend
         void Arm(Limb l, int s, Vector3 hand, Vector3 pole, Vector3 dos, float wrist)
         {
             l.pole = Follow(l.pole, pole, 8, dt); // le coude pivote avec un peu d'inertie
@@ -286,10 +286,10 @@ public class Skater : Rig
             // `wrist` : angle entre l'avant-bras et le dos de la main dans la posture de base ; ailleurs la main tourne autour du manche avec l'avant-bras, sans casser le poignet
             var fore = Vector3.ProjectOnPlane(At(l.b) - At(l.c), axis);
             float roll = Vector3.SignedAngle(y, Quaternion.AngleAxis(wrist, axis) * fore, axis) * Mathf.Clamp01(fore.magnitude / 0.15f);
-            y = Quaternion.AngleAxis(Mathf.Clamp(roll, -130, 130), axis) * y;
+            y = Quaternion.AngleAxis(Mathf.Clamp(roll, -70, 70), axis) * y;
             Rot(l.c, Quaternion.LookRotation(s * Vector3.Cross(axis, y), y));
         }
-        Arm(armL, -1, a, new Vector3(-1, -0.3f, 0.4f - 5 * close), new Vector3(-0.8f, -0.51f, -0.3f), 50); // coude plié, sorti sur le côté, puis en arrière quand le corps penche ; les paumes se font face, manchettes vers le haut
+        Arm(armL, -1, a, new Vector3(-1, -0.3f - 5 * close, 0.4f), new Vector3(-0.8f, -0.51f, -0.3f), 50); // coude plié, sorti sur le côté ; les paumes se font face, manchettes vers le haut
         Arm(armR, 1, a + grip * Mathf.Max(0.5f, slide - 0.5f * choke / LowHand.magnitude), new Vector3(0.5f, -0.75f, -0.35f), new Vector3(0.5f, -0.22f, -0.83f), -50); // bras presque tendu, coude vers le bas ; la paume pousse le manche
     }
 
