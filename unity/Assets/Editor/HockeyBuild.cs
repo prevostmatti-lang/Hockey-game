@@ -559,20 +559,19 @@ public static class HockeyBuild
             g.cam.targetTexture = rt;
             g.cam.aspect = 1170 / 2100f;
             var dot = new Texture2D(1, 1);
+            bool glass = true;
             float Time(int n)
             {
                 var watch = System.Diagnostics.Stopwatch.StartNew();
-                for (int i = 0; i < n; i++) { g.cam.Render(); RenderTexture.active = rt; dot.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); } // la lecture attend la fin du dessin
+                for (int i = 0; i < n; i++) { if (glass) { g.Frame(); g.mirror.cam.Render(); } g.cam.Render(); RenderTexture.active = rt; dot.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); } // la lecture attend la fin du dessin
                 return (float)watch.Elapsed.TotalMilliseconds / n;
             }
             Time(60);
-            var all = Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None);
-            string log = $"tout {Time(150):0.00} ms";
-            foreach (var (nom, shader) in new[] { ("sans joueurs reflétés", "Hockey/Reflet"), ("sans décor reflété", "Hockey/Glace fond"), ("sans glace peinte", "Hockey/Glace") })
-            {
-                foreach (var r in all) r.sharedMaterials = System.Array.FindAll(r.sharedMaterials, m => m && m.shader.name != shader);
-                log += $", puis {nom} {Time(150):0.00} ms";
-            }
+            string log = $"tout {Time(120):0.00} ms";
+            foreach (var l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None)) if (l.type == LightType.Spot) l.enabled = false;
+            log += $", sans les projecteurs d'appoint {Time(120):0.00} ms";
+            glass = false;
+            log += $", ni le miroir {Time(120):0.00} ms";
             Debug.Log("HOCKEY: une image : " + log);
         }
         if (what.Contains("bandes"))

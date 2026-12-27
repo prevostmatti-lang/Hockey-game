@@ -68,7 +68,7 @@ Shader "Hockey/Tenue"
                 if (cloth > 0)
                 {
                     half3 m = SAMPLE_TEXTURE2D(_Maille, sampler_Maille, i.uv * 88).rgb;
-                    bump.xy = bump.xy * 1.35 + (m.xy * 2 - 1) * 0.55 * cloth;
+                    bump.xy += (m.xy * 2 - 1) * 0.55 * cloth;
                     tex.rgb *= lerp(1, m.b * 1.12, cloth);
                     half grey = dot(tex.rgb, half3(0.3, 0.6, 0.1));
                     tex.rgb = lerp(tex.rgb, grey, 0.16 * cloth); // une teinture n'est jamais une couleur pure
