@@ -24,6 +24,9 @@ public class Goalie : Rig
     /// Vitesse des gestes selon l'âge (1 : presque adulte).
     public float quick = 1;
 
+    /// Le palet vient de le toucher : sa main s'arrête là, sinon elle rattraperait le rebond et passerait au travers.
+    public bool still;
+
     /// But encaissé : il baisse la tête.
     public bool beaten;
 
@@ -43,7 +46,7 @@ public class Goalie : Rig
     /// Équipement dur posé sur les os ; maillot, culotte et cou d'une seule peau, cousue dans la position de base.
     public Goalie(Transform parent) : base(parent, "Gardien", Bulk)
     {
-        head.localPosition += new Vector3(0, 0.01f, 0.05f);
+        head.localPosition += new Vector3(0, -0.0215f, 0.0574f); // casque près des épaules, comme sur la planche
         (L.limb, R.limb) = (legL, legR);
         foreach (var l in new[] { L, R }) l.pad = Piece("jambiere", body, "pad", l.s < 0);
         blocker = Piece("bouclier", body, "blocker");
@@ -201,8 +204,8 @@ public class Goalie : Rig
         var palm = tilt * new Vector3(-0.045f, -0.012f, 0.045f);
         if (saveHole == 1) gl = Vector3.Lerp(gl, savePoint - palm - tilt * PocketAt, save); // le panier vient au palet
         if (saveHole == 0) gr = Vector3.Lerp(gr, savePoint + new Vector3(0, -0.03f, -0.07f), save);
-        handL = Follow(handL, gl, saveHole == 1 ? 26 * quick : 13, dt);
-        handR = Follow(handR, gr, saveHole == 0 ? 26 * quick : 13, dt);
+        handL = Follow(handL, gl, still ? 3 : saveHole == 1 ? 26 * quick : 13, dt);
+        handR = Follow(handR, gr, still ? 3 : saveHole == 0 ? 26 * quick : 13, dt);
         Reach(armL, handL, new Vector3(-0.5f, -1, -0.4f)); // coudes près du corps
         Reach(armR, handR, new Vector3(0.5f, -1, -0.4f));
         handL = At(armL.c);

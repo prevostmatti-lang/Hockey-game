@@ -40,9 +40,10 @@ def culotte_poids(V):
 # ---------- cou, bavette ----------
 NEZ = P0['head']
 def cou_f(X, fin):
-    q = X - NEZ; c = vers(X, 'chest'); d = cap(q, (0, .055, -.005), (0, -.120, -.070), .062, .078); d = smin(d, ell(c, (0, .480, .012), (.100, .060, .078)), .04)
-    return d + (0.0005 * np.sin(q[..., 1] * 2 * np.pi / .012 + 1.5 * bruit3(X, .06, 95)) if fin else 0)
-def cou_c(X, n, cr): return np.array(np.broadcast_to(NOIR * 1.35, X.shape[:-1] + (3,)), float) * (1 + .05 * bruit3(X, .02, 96))[..., None], np.full(X.shape[:-1], .14)
+    q = X - NEZ; c = vers(X, 'chest'); d = cap(q, (0, .055, -.005), (0, -.110, -.062), .056, .068); d = smin(d, ell(c, (0, .480, .012), (.098, .058, .076)), .035)
+    return d + (0.0005 * np.sin(q[..., 1] * 2 * np.pi / .012 + 1.5 * bruit3(X, .06, 95)) * aa(GARDE - c[..., 1], .002) if fin else 0) - .0015 * aa(GARDE - c[..., 1], .002)
+GARDE, PEAU = .545, A_(.80, .60, .50)                                                        # protège-cou bas, juste au-dessus du col ; au-dessus, la peau
+def cou_c(X, n, cr): k = aa(GARDE - vers(X, 'chest')[..., 1], .002); g = (1 + .04 * bruit3(X, .02, 96))[..., None]; return peins(PEAU * g, (k, NOIR * 1.35 * g)), .34 - .20 * k
 def cou_poids(V): w = np.zeros((len(V), 15)); w[:, 2] = sm((V - NEZ)[:, 1], -.10, .02); w[:, 1] = 1 - w[:, 2]; return w
 PIECE = dict(culotte=(culotte_f, (-.36, .36, -.44), (.36, .92, .20), .0070, 5200, culotte_c, (900, 900)), cou=(cou_f, (-.15, 1.02, -.12), (.15, 1.34, .28), .0060, 900, cou_c, (260, 260)))
 # ---------- maillot ----------
@@ -136,10 +137,13 @@ def ebarbe(X0, V, F):
         if not dent.any(): break
         X0, V, F = seul(X0, V, F[~dent[F].any(1)])
     return X0, V, F
+def nuque(X0):
+    """Le col monte dans la nuque (planche, profil) : 5 cm entre lui et le casque."""
+    c = vers(X0, 'chest'); return (np.exp(-np.clip(rcol(c) - .088, 0, 1) / .040) * (c[:, 1] > .38) * sm(COL[2] - c[:, 2], -.05, .06))[:, None] * A_(0, .032, .010)
 def maillot(taille=(1400, 1400), tris=6900):
     global COU_
     import pickle; from mathutils.bvhtree import BVHTree; from mathutils import Vector
-    X0, V, F = ebarbe(*seul(*pickle.load(open(f'{OUT}/tissu.pkl', 'rb')))); X0 = lisse_bord(F, X0, 25); Vf = lisse_bord(F, lisse_(V, F, V, 1), 25); p_ = vers(X0, 'pelvis'); Vf += (sm(p_[:, 2], -.06, .06) * (1 - sm(p_[:, 1], .02, .12)))[:, None] * (X0 + lisse_(X0, F, Vf - X0, 60) - Vf); V = lisse_bord(F, lisse_(Vf, F, Vf, 5), 25); c = vers(X0, 'chest'); e = np.unique(bords(F)[1][bords(F)[0], :2]); g = X0[bords(F)[1][bords(F)[0], :2]]; g = (g[:, None, 0] + np.linspace(0, 1, 9)[None, :, None] * (g[:, 1] - g[:, 0])[:, None]).reshape(-1, 3); gc = vers(g, 'chest'); COU_ = g[(gc[:, 1] > .38) & (abs(gc[:, 0]) < .13)]; taille = tuple(int(a * float(os.environ.get('NETTETE', 1))) for a in taille)
+    X0, V, F = ebarbe(*seul(*pickle.load(open(f'{OUT}/tissu.pkl', 'rb')))); V = V + nuque(X0); X0 = lisse_bord(F, X0, 25); Vf = lisse_bord(F, lisse_(V, F, V, 1), 25); p_ = vers(X0, 'pelvis'); Vf += (sm(p_[:, 2], -.06, .06) * (1 - sm(p_[:, 1], .02, .12)))[:, None] * (X0 + lisse_(X0, F, Vf - X0, 60) - Vf); V = lisse_bord(F, lisse_(Vf, F, Vf, 5), 25); c = vers(X0, 'chest'); e = np.unique(bords(F)[1][bords(F)[0], :2]); g = X0[bords(F)[1][bords(F)[0], :2]]; g = (g[:, None, 0] + np.linspace(0, 1, 9)[None, :, None] * (g[:, 1] - g[:, 0])[:, None]).reshape(-1, 3); gc = vers(g, 'chest'); COU_ = g[(gc[:, 1] > .38) & (abs(gc[:, 0]) < .13)]; taille = tuple(int(a * float(os.environ.get('NETTETE', 1))) for a in taille)
     fn = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]); N = np.zeros_like(V)
     for i in range(3): np.add.at(N, F[:, i], fn)
     N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-12

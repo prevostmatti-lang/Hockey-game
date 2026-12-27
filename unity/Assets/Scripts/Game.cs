@@ -823,6 +823,7 @@ public class Game : MonoBehaviour
         // tir de près : pas le temps de lire où va le palet ; il a vu l'armé, donc il tombe en papillon dès le départ pour couvrir le bas
         bool block = state == State.Shot && struck && flight > level.hands * 0.5f && (pos - keep).magnitude < Close;
         keeper.wantL = keeper.wantR = stance.down || under || block || keeper.saveHole >= 2 ? 1 : 0; // les deux jambes se couchent ensemble : papillon, ou tir bas à arrêter
+        keeper.still = state == State.Loose && keeper.saveHole >= 0;
         // palet loin : il reste haut et détendu ; un tir menace : il descend et écarte les patins
         float far = (puck.pos - keep).magnitude;
         keeper.ready = state is State.Skate or State.Menu ? Mathf.InverseLerp(17, 11, far) : 1;
