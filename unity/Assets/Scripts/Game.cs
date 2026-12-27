@@ -286,9 +286,9 @@ public class Game : MonoBehaviour
         float side = Vector3.Dot(vel, Vector3.Cross(Vector3.up, d));
         if (Mathf.Abs(side) < 2.3f) return; // il faut vraiment partir d'un côté, puis de l'autre : un petit virage n'est pas une feinte
         int s = side > 0 ? 1 : -1;
-        if (cut == -s && stateT - cutT < 0.9f)
+        if (cut == -s && stateT - cutT < 1.25f) // à pleine vitesse, un crochet vif prend 0,9 s
         {
-            float far = (pos - keep).magnitude, q = 0.4f * Mathf.InverseLerp(0.9f, 0.3f, stateT - cutT) + 0.3f * Mathf.InverseLerp(2.3f, 4, Mathf.Abs(side)) + 0.3f * Mathf.InverseLerp(14, 9, far) * Mathf.InverseLerp(2, 4, far);
+            float far = (pos - keep).magnitude, q = 0.4f * Mathf.InverseLerp(1.25f, 0.65f, stateT - cutT) + 0.3f * Mathf.InverseLerp(2.3f, 4, Mathf.Abs(side)) + 0.3f * Mathf.InverseLerp(14, 9, far) * Mathf.InverseLerp(2, 4, far);
             bool bites = rand.NextDouble() < level.bite * (0.35f + 0.85f * q) * Mathf.Pow(0.6f, tricks);
             if (bites)
             {
@@ -515,6 +515,18 @@ public class Game : MonoBehaviour
         Tick(dt, Mathf.Min(Time.unscaledDeltaTime, 0.05f), move);
         if (fingers.Space && state == State.Skate) Swipe(0, 0.6f);
         hud?.Refresh();
+        Ease();
+    }
+
+    int slow, seen;
+    /// Téléphone lent : si trop d'images prennent plus de 22 ms, l'image devient un peu moins fine, et le jeu reste fluide.
+    void Ease()
+    {
+        if (stateT < 0.5f) return; // un changement d'écran peut accrocher, ça ne compte pas
+        if (Time.unscaledDeltaTime > 0.022f) slow++;
+        if (++seen < 120) return;
+        if (slow > 60 && UniversalRenderPipeline.asset.renderScale > 0.71f) UniversalRenderPipeline.asset.renderScale -= 0.15f;
+        slow = seen = 0;
     }
 
     /// Ralenti : pendant la visée, puis quand le palet arrive au gardien et entre dans la cage.
@@ -577,13 +589,16 @@ public class Game : MonoBehaviour
             FlyShot(dt);
             if (keeper.beaten && replay.Ready && stateT > 1.7f)
             {
+                var after = me.root.position;
                 replay.Start();
                 replay.Play(0);
                 trail.Clear();
                 snow.Clear();
-                // au bord de la glace, du côté du milieu, un peu devant le tireur : on voit sa crosse, puis le palet filer vers la cage
+                // un peu devant le tireur, du côté où il ne va pas (sinon du côté du milieu) : on voit sa crosse, puis le palet filer vers la cage
                 var line = (Rink.goal.root.position - me.root.position).normalized;
-                tv = me.root.position + line * 2.6f + Vector3.Cross(Vector3.up, line) * (me.root.position.x > 0 ? -3.6f : 3.6f) + Vector3.up * 1.15f;
+                var right = Vector3.Cross(Vector3.up, line);
+                float drift = Vector3.Dot(after - me.root.position, right), away = Mathf.Abs(drift) > 0.4f ? -Mathf.Sign(drift) : me.root.position.x > 0 ? -1 : 1;
+                tv = me.root.position + line * 2.6f + right * (away * 3.6f) + Vector3.up * 1.15f;
                 hud?.Say("🎬 Ralenti", false);
                 Go(State.Replay);
             }
@@ -772,7 +787,7 @@ public class Game : MonoBehaviour
             default:
                 // il repart selon l'endroit touché et la matière : bouclier dur, jambières plus molles
                 Ricochet(d, part == "blocker" ? 0.5f : 0.38f);
-                puck.vel += keeper.root.right * (any * 2 - 0.8f) + Vector3.up * 0.3f * any;
+                puck.vel = Vector3.ClampMagnitude(puck.vel, 4 + 3 * (float)rand.NextDouble()); // la mousse avale le plus gros du choc : le rebond reste jouable
                 break;
         }
         puck.spin = new Vector3(any * 700, 600, 300);
@@ -845,6 +860,9 @@ public class Game : MonoBehaviour
             // caméra de télévision : elle ne bouge pas, elle pivote et zoome, du geste du tireur jusqu'au but
             float fly = Mathf.SmoothStep(0, 1, replay.Fly);
             Vector3 man = me.root.TransformPoint(new Vector3(0.25f, 0.72f, 0.35f)), disc = puckT.position + Vector3.up * 0.15f;
+            var gap = Vector3.ProjectOnPlane(tv - me.root.position, Vector3.up);
+            if (gap.magnitude < 3) tv += gap.normalized * (3 - gap.magnitude); // il arrive dessus : elle recule
+            tv.x = Mathf.Clamp(tv.x, -Rink.HalfW + 0.6f, Rink.HalfW - 0.6f);
             at = tv;
             look = Vector3.Lerp(man, Vector3.Lerp(disc, goal + Vector3.down * 0.15f, 0.5f), fly);
             f = 2 * Mathf.Atan(Mathf.Lerp(1.15f, 1.35f, fly) / (look - at).magnitude) * Mathf.Rad2Deg;

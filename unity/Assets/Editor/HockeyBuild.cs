@@ -331,7 +331,7 @@ public static class HockeyBuild
                     int n = 0, len = 0;
                     for (; len < 600 && g.state == Game.State.Replay; len++)
                     {
-                        if (len % 24 == 4 && n < 14) Save($"r{nom}{n++}", w, h);
+                        if (len % 20 == 4 && n < 14) Save($"r{nom}{n++}", w, h);
                         g.Tick(1 / 60f, 1 / 60f, Vector2.zero);
                     }
                     Debug.Log($"HOCKEY: ralenti {nom} : {len / 60f:0.0} s, {n} images");
