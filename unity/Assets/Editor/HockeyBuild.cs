@@ -206,6 +206,20 @@ public static class HockeyBuild
             Run(30, Vector2.zero, 1 / 200f);
         }
         Save("rien", 390, 700); // la première image part avant les textures
+        // posture exacte pour Blender (tools/unity_art/portier) : place de chaque os dans le repère du corps
+        void Bones(string name, string who = "Gardien")
+        {
+            var o = GameObject.Find(who).transform.Find("Corps");
+            var lines = new System.Collections.Generic.List<string>();
+            foreach (var t in o.GetComponentsInChildren<Transform>())
+            {
+                var m = o.worldToLocalMatrix * t.localToWorldMatrix;
+                var n = new string[12];
+                for (int i = 0; i < 12; i++) n[i] = m[i / 4, i % 4].ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
+                lines.Add($"{t.name.Replace(' ', '_')} {string.Join(" ", n)}");
+            }
+            File.WriteAllLines($"Captures/os-{name}.txt", lines);
+        }
         if (what.Contains("gardien"))
         {
             var k = g.keeper;
@@ -220,20 +234,6 @@ public static class HockeyBuild
                 for (int i = 0; i < 60; i++) k.Pose(1 / 60f);
             }
             float[] all = { 1, 1, 1, 1, 1 };
-            // posture exacte pour Blender (tools/unity_art/portier) : place de chaque os dans le repère du corps
-            void Bones(string name)
-            {
-                var o = GameObject.Find("Gardien").transform.Find("Corps");
-                var lines = new System.Collections.Generic.List<string>();
-                foreach (var t in o.GetComponentsInChildren<Transform>())
-                {
-                    var m = o.worldToLocalMatrix * t.localToWorldMatrix;
-                    var n = new string[12];
-                    for (int i = 0; i < 12; i++) n[i] = m[i / 4, i % 4].ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
-                    lines.Add($"{t.name.Replace(' ', '_')} {string.Join(" ", n)}");
-                }
-                File.WriteAllLines($"Captures/os-{name}.txt", lines);
-            }
             Hold(0, all);
             Bones("debout");
             Close("g1-debout-face", "Gardien", new Vector3(0, 1.1f, 3.6f), 0.68f);
@@ -254,6 +254,22 @@ public static class HockeyBuild
             Hold(0, new float[] { 0, 1, 1, 0, 0 });
             Close("g10-mitaine", "Gardien", new Vector3(-0.5f, 1.05f, 1.7f), 0.85f, 24);
             Close("g9-masque", "Gardien", new Vector3(0.35f, 1.35f, 1.5f), 1.15f, 26);
+        }
+        if (what.Contains("patineur"))
+        {
+            // le joueur immobile, crosse devant lui, sous les angles de planches/position.png ; posture pour Blender (tools/unity_art/patineur)
+            var m = new Skater(GameObject.Find("Joueur").transform.parent);
+            m.root.name = "Modèle";
+            m.root.SetPositionAndRotation(new Vector3(0, 0, 8), Quaternion.identity);
+            Bones("joueur", "Modèle");
+            Close("m1-face", "Modèle", new Vector3(0, 1, 5), 0.86f, 24, 800, 900);
+            Close("m2-profil", "Modèle", new Vector3(5, 1, 0.3f), 0.86f, 24, 800, 900);
+            Close("m3-dos", "Modèle", new Vector3(0, 1, -5), 0.86f, 24, 800, 900);
+            Close("m4-trois", "Modèle", new Vector3(-2.4f, 1.5f, 3.6f), 0.86f, 26, 800, 900);
+            Close("m5-tete", "Modèle", new Vector3(0.7f, 1.55f, 1.9f), 1.42f, 20, 800, 800);
+            Close("m6-mains", "Modèle", new Vector3(-0.5f, 1.1f, 2.2f), 0.8f, 22, 800, 800);
+            Close("m7-patins", "Modèle", new Vector3(1.4f, 0.5f, 1.4f), 0.2f, 26, 800, 600);
+            Object.DestroyImmediate(m.root.gameObject);
         }
         if (what.Contains("jeu"))
         {
