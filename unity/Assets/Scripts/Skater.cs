@@ -73,12 +73,12 @@ public class Skater : Rig
     /// `size` : taille selon l'âge ; `skull` : les petits ont la tête plus grosse par rapport au corps.
     public void Shape(bool left, float size, float skull)
     {
-        side = left ? -1 : 1;
-        root.localScale = new Vector3(side * size, size, size);
+        palette = left ? -1 : 1;
+        root.localScale = new Vector3(palette * size, size, size);
         head.localScale = Vector3.one * skull;
         cloth.SetTexture("_BaseMap", Resources.Load<Texture2D>(left ? "Art/joueur-gaucher" : "Art/joueur"));
     }
-    int side = 1; // 1 : palette à droite, -1 : à gauche ; ici tout est calculé pour un droitier
+    int palette = 1; // 1 : palette à droite, -1 : à gauche ; ici tout est calculé pour un droitier
 
     const float Ankle = 0.17f; // hauteur de la cheville au-dessus de la glace, lame comprise
 
@@ -122,11 +122,11 @@ public class Skater : Rig
         return (Near(end - d * 0.95f), end);
     }
     /// D'où part un tir dans cette direction : c'est de là que les trous sont ouverts ou non.
-    public Vector3 ShotSpot(float aim) => Sweep(side * aim).away;
+    public Vector3 ShotSpot(float aim) => Sweep(palette * aim).away;
 
     public void Strike(float aim, bool high, float v)
     {
-        aim *= side;
+        aim *= palette;
         (strikeAim, strikeHigh, strokeT, start) = (aim, high, 0, PuckSpot);
         (cocked, away) = Sweep(aim);
         windT = Mathf.Min(0.2f, 0.2f * (start - cocked).magnitude);
@@ -191,7 +191,7 @@ public class Skater : Rig
         PuckSpot = new Vector3(PuckSpot.x, 0, PuckSpot.z);
         twist = Follow(twist, wTwist, wrist, dt);
         bend = Follow(bend, wBend, 12, dt);
-        shift = Follow(shift, side * turn, 9, dt);
+        shift = Follow(shift, palette * turn, 9, dt);
         leanSide = Follow(leanSide, shift, 9, dt);
 
         // croisés : virage appuyé et lancé ; un croisé commencé va au bout, même si le virage est bref
