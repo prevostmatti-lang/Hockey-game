@@ -44,7 +44,7 @@ public static class HockeyBuild
             ti.alphaIsTransparency = alpha;
             bool map = path.Contains("/givre") || path.Contains("/coeur") || path.Contains("/usure") || path.Contains("/maille"); // des mesures, pas des couleurs
             ti.sRGBTexture = !map;
-            if (path.Contains("/lignes")) { ti.wrapMode = TextureWrapMode.Mirror; ti.maxTextureSize = 4096; }
+            if (path.Contains("/lignes")) { ti.npotScale = TextureImporterNPOTScale.ToNearest; ti.wrapMode = TextureWrapMode.Mirror; ti.maxTextureSize = 4096; }
             ti.mipmapEnabled = true;
             ti.mipMapsPreserveCoverage = path.Contains("crowd"); // sinon le public maigrit au loin
             ti.alphaTestReferenceValue = 0.5f;

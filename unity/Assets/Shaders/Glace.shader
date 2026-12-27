@@ -81,7 +81,7 @@ Shader "Hockey/Glace"
                 half3 core = SAMPLE_TEXTURE2D(_Coeur, sampler_Coeur, (p + deep * 0.012) / 5.3).rgb;
                 half long_ = length(float3(deep.x, 1, deep.y)); // chemin parcouru dans la glace : elle verdit et bleuit à peine
                 c *= exp(-half3(0.15, 0.085, 0.06) * long_) * (0.80 + 0.14 * core.r) * half3(0.975, 1, 1.015);
-                c = lerp(c, half3(0.88, 0.9, 0.92), 0.30 * smoothstep(0.35, 0.95, worn)); // voile de givre là où l'on patine le plus
+                c = lerp(c, half3(0.88, 0.9, 0.92), 0.17 * smoothstep(0.35, 0.95, worn)); // voile de givre là où l'on patine le plus
                 c = lerp(c, half3(0.86, 0.9, 0.93), saturate(core.g * 0.35 + core.b * 0.22));
                 c = lerp(c, half3(0.9, 0.93, 0.96), snow * 0.85);
 
