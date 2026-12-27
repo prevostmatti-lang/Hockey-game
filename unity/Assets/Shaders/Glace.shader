@@ -66,8 +66,9 @@ Shader "Hockey/Glace"
                 half2 b1 = g1.xy * 2 - 1, b2 = g2.xy * 2 - 1;
                 b2 = half2(b2.x * 0.819 + b2.y * 0.574, -b2.x * 0.574 + b2.y * 0.819);
                 half2 slope = b1 * lerp(0.35, 1, worn) + b2 * 0.7 * lerp(1, 0.4, worn);
-                half snow = saturate(1.7 * (g1.a * lerp(0.35, 1.15, worn) + g2.a * lerp(0.75, 0.3, worn)));
-                half rough = saturate(lerp(g2.b, g1.b, 0.35 + 0.4 * worn) * lerp(0.75, 1.25, worn));
+                half far3 = SAMPLE_TEXTURE2D(_Givre, sampler_Givre, float2(p.x * 0.966 + p.y * 0.259, p.y * 0.966 - p.x * 0.259) / 11.3 + 0.17).a; // grandes courbes des patineurs, encore lisibles de loin
+                half snow = saturate(1.7 * (g1.a * lerp(0.35, 1.15, worn) + g2.a * lerp(0.75, 0.3, worn)) + far3 * lerp(0.35, 0.9, worn));
+                half rough = saturate(lerp(g2.b, g1.b, 0.35 + 0.4 * worn) * lerp(0.6, 1.25, worn));
 
                 // sous la surface : le regard se casse en entrant dans la glace
                 float3 t = refract(-v, float3(0, 1, 0), 0.763);
@@ -79,7 +80,8 @@ Shader "Hockey/Glace"
                 c = lerp(c, logo.rgb, logo.a * 0.94 * all(abs(l - 0.5) < 0.495));
                 half3 core = SAMPLE_TEXTURE2D(_Coeur, sampler_Coeur, (p + deep * 0.012) / 5.3).rgb;
                 half long_ = length(float3(deep.x, 1, deep.y)); // chemin parcouru dans la glace : elle verdit et bleuit à peine
-                c *= exp(-half3(0.15, 0.085, 0.06) * long_) * (0.93 + 0.12 * core.r);
+                c *= exp(-half3(0.15, 0.085, 0.06) * long_) * (0.80 + 0.14 * core.r) * half3(0.975, 1, 1.015);
+                c = lerp(c, half3(0.88, 0.9, 0.92), 0.30 * smoothstep(0.35, 0.95, worn)); // voile de givre là où l'on patine le plus
                 c = lerp(c, half3(0.86, 0.9, 0.93), saturate(core.g * 0.35 + core.b * 0.22));
                 c = lerp(c, half3(0.9, 0.93, 0.96), snow * 0.85);
 
