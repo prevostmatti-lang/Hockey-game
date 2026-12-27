@@ -4,7 +4,7 @@ from commun import *
 ROYAL, BLANC_ = hexa('1743a8'), hexa('dfe2e6')
 import importlib.util
 _s = importlib.util.spec_from_file_location('bande_', f'{ICI}/../portier/crosse.py'); C = importlib.util.module_from_spec(_s); sys.modules['bande_'] = C; _s.loader.exec_module(C)
-U = A_(.6, 0, .8); TALON = A_(.372, -.880, .496); HAUT, LONG, COUDE, BOUT = .045, .262, .075, .034
+U = A_(.6, 0, .8); TALON = A_(.300, -.845, .485); HAUT, LONG, COUDE, BOUT = .045, .262, .075, .034
 k = -TALON / np.linalg.norm(TALON); F = A_(-.8, 0, .6); F = F - k * (k @ F); F /= np.linalg.norm(F)                                             # k : le manche vers le haut ; F : la face coup droit
 M = np.stack([np.cross(k, F), k, F], 1)                                                              # repère de fabrication : le manche est vertical
 def axe():
@@ -22,7 +22,6 @@ def dessin(s, u, f):
     a1, a2 = (s + .60 * u) / .019, (s - S1 + .22 * u) / .0170; m1, m2 = a1 % 1, a2 % 1                       # ruban : chaque tour passe sur le précédent, bord franc puis pente
     r += .0008 * (1 - m1) * pomme + .0009 * (1 - m2) * pal + .00012 * fin_ * (pal + pomme) - man * f * .0009 * np.clip(1 - (u / (w * .62))**2, 0, 1)**.5
     tis = np.sign(np.sin(s * np.pi / .0045 + u * np.pi / .0045) * np.sin(s * np.pi / .0045 - u * np.pi / .0045)); c = hexa('0d0e10') * (1 + .45 * (tis > 0))[..., None]                    # carbone tressé sous le vernis
-    bis = s + .9 * u; bl = lambda a, b: man * bande(bis, a, b, .0009)                                          # décor en biais : bloc bleu près de la main du bas, filets blancs, bas du manche bleu qui se fond dans le carbone
     c = peins(c, (man * f * bande(s, .64, S0 - .36, .002) * bande(abs(u), 0, .0011, .0004), hexa('5a5e64')))
     c = peins(c, (pal, hexa('17181a')), (pomme, hexa('1a1b1d'))); raie = pal * aa(m2 - .93, .03) * .6 + pomme * aa(m1 - .93, .03) * .45; c = c * (1 - raie)[..., None]
     sale = np.clip(n * .5 + .35, 0, 1); c = peins(c, (pomme * sale * .30, hexa('6a665e')), (pal * np.clip(fin_ * .5 + .3, 0, 1) * .12, hexa('8a8d92')))                                       # ruban frotté
