@@ -804,7 +804,7 @@ public class Game : MonoBehaviour
         else Loosen("Rebond ! Le palet est libre");
     }
 
-    const float Close = 7;
+    const float Close = 9; // plus près, le palet arrive avant la fin de son temps de réaction
     void Keep(float dt)
     {
         bool frozen = state is State.Shot or State.Result;
