@@ -63,6 +63,13 @@ def deplie(C):
     for m in (vif & haut, vif & ~haut, ~vif & (L > .6), ~vif & (L < .3)): m = m & tissu; C[m] = C[m] * .15 + np.median(C[m], 0) * .85  # teinte vive du maillot, de la culotte ; blanc ; noir
     return C * np.where(tissu, .80 + .40 * PLIS[..., 2], 1).clip(0, 1.08)[..., None]
 
+def peau(C, x0, y0, x1, y1):
+    """Visage moins « poupée » : fard et lèvres atténués, teint irrégulier, creux des yeux, du nez et du menton (la boîte est celle du visage dans l'image)."""
+    q = C[y0:y1, x0:x1, :3]; h, w = q.shape[:2]; r = np.random.default_rng(4); v, u = np.mgrid[0:h, 0:w]; u, v = (u + .5) / w, (v + .5) / h; L = q.mean(2, keepdims=True); base = np.median(q, (0, 1)); clair = (L > .45)
+    b = sum(k * np.asarray(Image.fromarray(r.normal(size=(n, n)).astype(np.float32)).resize((w, h), Image.BICUBIC)) for n, k in ((6, .5), (24, .35), (96, .5), (h // 2, .4)))[..., None]
+    g = lambda a, c, l, k: np.exp(-((u - a) / l)**2 - ((v - c) / k)**2)[..., None]; creux = .20 * (g(.33, .37, .13, .05) + g(.67, .37, .13, .05)) + .16 * (g(.43, .55, .03, .05) + g(.57, .55, .03, .05)) + .16 * g(.5, .60, .09, .015) + .16 * g(.5, .76, .1, .025) + .25 * np.clip((v - .88) / .12, 0, 1)[..., None]
+    q = np.where(clair, base * (L / base.mean()) + (q - base * (L / base.mean())) * .55, q); C[y0:y1, x0:x1, :3] = (q * [.93, .87, .84] * (1 + .035 * b * [.6, 1, 1.1]) * (1 - creux * [.7, 1, 1.05])).clip(0, 1); return C
+
 # ---------- images du joueur : brillance dans l'alpha, numéros et logo peints sur le tissu ----------
 def points(q, x1, y1):
     """Position et normale du modèle en chaque point de l'image, dans le coin (0, 0)-(x1, y1)."""
@@ -91,7 +98,7 @@ def peint(C, num, blason):
         C[:1024, :1024][m] = C[:1024, :1024][m] * (1 - k[:, 3:]) + k[:, :3] * k[:, 3:]
     return C
 brille = 1 - img('player-mat.webp', t=T)[..., 1]; vieille = np.asarray(Image.open(io.BytesIO(vieux('Art/joueur.png'))).convert('RGBA')) / 255.
-C = np.dstack([peint(deplie(img('player-blue.webp')), '17', True), brille]); C[Y:Y + L, X:X + L] = vieille[-L:, :L]; sauve(C, 'joueur')
+C = peau(np.dstack([peint(deplie(img('player-blue.webp')), '17', True), brille]), 962, 1302, 1214, 1556); C[Y:Y + L, X:X + L] = vieille[-L:, :L]; sauve(C, 'joueur')
 sauve(np.dstack([peint(deplie(img('player-red.webp')), '30', False), brille]), 'maillot')
 Z = relief('player-relief.webp', 1.6, -1); Z[Y // 2:(Y + L) // 2, X // 2:(X + L) // 2] = np.asarray(Image.open(io.BytesIO(vieux('Art/joueur-relief.png'))).convert('RGB'))[-L // 2:, :L // 2] / 255.
 t = Z.shape[0]; p = np.asarray(Image.fromarray((PLIS * 255).astype(np.uint8), 'RGBA').resize((t, t), Image.LANCZOS)) / 255.; m = p[..., 3:] * 1.25; V = Z * 2 - 1; V[..., :2] = V[..., :2] * (1 - .6 * p[..., 3:]) + (p[..., :2] * 2 - 1) * m
@@ -99,4 +106,4 @@ V[..., 2] = np.maximum(V[..., 2], .35); sauve(V / np.linalg.norm(V, axis=2, keep
 
 # ---------- gardien ----------
 P_, h = pieces(open(f'{M}/gardien.bin', 'rb').read(), 6); ecris('gardien', P_, binds=sum(h['binds'], []))  # binds : attaches de la crosse (manche, palette), 2 x 16 nombres
-sauve(np.dstack([img('gardien-red.webp'), 1 - img('gardien-mat.webp', t=T)[..., 1]]), 'gardien'); sauve(relief('gardien-relief.webp', 1.4), 'gardien-relief')
+sauve(peau(np.dstack([img('gardien-red.webp'), 1 - img('gardien-mat.webp', t=T)[..., 1]]), 1656, 1130, 2040, 1650), 'gardien'); sauve(relief('gardien-relief.webp', 1.4), 'gardien-relief')
