@@ -32,6 +32,7 @@ public static class HockeyBuild
                 ti.mipmapEnabled = true;
                 ti.filterMode = FilterMode.Trilinear;
                 ti.textureCompression = TextureImporterCompression.CompressedHQ;
+                ti.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "WebGL", overridden = true, maxTextureSize = 512, format = TextureImporterFormat.RGB9E5 }); // lisible par tous les téléphones
                 ti.SaveAndReimport();
                 continue;
             }

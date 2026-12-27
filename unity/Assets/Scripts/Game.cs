@@ -71,12 +71,14 @@ public class Game : MonoBehaviour
     public Fingers Fingers => fingers;
     readonly List<Transform> lamps = new();
     public Miroir mirror;
-    /// Profil « ULTRA REALISM » : tous les sièges, cinq ombres, miroir plus fin. Sinon la version téléphone.
-    public static bool Ultra = !Application.isMobilePlatform;
+    /// Profil « ULTRA REALISM » : tous les sièges, cinq ombres, miroir plus fin. Sinon la version téléphone. À choisir avec ?ultra ou ?leger dans l'adresse.
+    public static bool Ultra = true;
 
     void Start()
     {
         Application.targetFrameRate = 60;
+        var url = Application.absoluteURL;
+        Ultra = url.Contains("ultra") || !url.Contains("leger") && !Application.isMobilePlatform;
         Build();
         sfx = gameObject.AddComponent<Sfx>();
         hud = gameObject.AddComponent<Hud>();
