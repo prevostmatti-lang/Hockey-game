@@ -159,7 +159,7 @@ public class Goalie : Rig
         hips = Follow(hips, wantHips, 16, dt);
         lean = Follow(lean, toward * -16 - go * 2.4f, 12, dt);
         pitch = Follow(pitch, Mathf.Lerp(Mathf.Lerp(22, 35, low), 14, down), 12, dt);
-        twist = Follow(twist, Mathf.Clamp(look * Mathf.Rad2Deg, -25, 25), 8, dt);
+        twist = Follow(twist, Mathf.Clamp(look * Mathf.Rad2Deg, -25, 25), 16, dt);
         pelvis.position = body.TransformPoint(hips);
         Rot(pelvis, Quaternion.Euler(Mathf.Lerp(Mathf.Lerp(10, 20, low), 2, down), twist * 0.2f, lean * 0.4f));
         Rot(chest, Quaternion.Euler(pitch, twist * 0.35f, lean));

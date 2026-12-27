@@ -13,13 +13,13 @@ public class Game : MonoBehaviour
     public class Level
     {
         public string name, ages;
-        public float goalie, shotTime, holeTime, aimSlow, shotMax, size, target, exact, scatter, bite, hands; // bite : à quel point le gardien mord aux feintes ; hands : temps avant que sa main ou sa jambe parte (s)
+        public float goalie, shotTime, holeTime, aimSlow, shotMax, size, target, exact, scatter, bite, hands; // bite : à quel point le gardien mord aux feintes ; hands : temps de réaction avant que sa main ou sa jambe parte (s)
     }
 
     public static readonly Level[] Levels =
     {
-        new() { name = "U9", ages = "6-8 ans", goalie = 2.2f, shotTime = 3, holeTime = 1.1f, aimSlow = 0.3f, shotMax = 20, size = 0.85f, target = 62, exact = 0.35f, scatter = 0.06f, bite = 0.5f, hands = 0.6f },
-        new() { name = "U11", ages = "9-10 ans", goalie = 3, shotTime = 2, holeTime = 0.8f, aimSlow = 0.35f, shotMax = 24, size = 1, target = 52, exact = 0.65f, scatter = 0.12f, bite = 0.38f, hands = 0.5f },
+        new() { name = "U9", ages = "6-8 ans", goalie = 2.2f, shotTime = 3, holeTime = 1.1f, aimSlow = 0.3f, shotMax = 20, size = 0.85f, target = 62, exact = 0.35f, scatter = 0.06f, bite = 0.5f, hands = 0.38f },
+        new() { name = "U11", ages = "9-10 ans", goalie = 3, shotTime = 2, holeTime = 0.8f, aimSlow = 0.35f, shotMax = 24, size = 1, target = 52, exact = 0.65f, scatter = 0.12f, bite = 0.38f, hands = 0.32f },
         new() { name = "U13", ages = "11-12 ans", goalie = 3.8f, shotTime = 1.2f, holeTime = 0.6f, aimSlow = 0.42f, shotMax = 28, size = 1.06f, target = 44, exact = 0.95f, scatter = 0.18f, bite = 0.25f, hands = 0.26f },
     };
 
@@ -330,7 +330,8 @@ public class Game : MonoBehaviour
     {
         // il ne tombe en papillon que si un tir menace, et se relève toujours entre deux ; de côté, il protège plutôt son poteau proche
         bool threat = state == State.Aim || (puck.pos - keep).magnitude < 9;
-        var can = System.Array.FindAll(Stances, s => s != stance && (!s.down || (threat && !stance.down)));
+        // le joueur traverse : s'il se décale, c'est en l'accompagnant, jamais à contresens ; l'espace s'ouvre derrière lui
+        var can = System.Array.FindAll(Stances, s => s != stance && (!s.down || (threat && !stance.down)) && (s.shade * vel.x >= 0 || Mathf.Abs(vel.x) < 1.5f));
         var next = can[rand.Next(can.Length)];
         if (Mathf.Abs(puck.pos.x) > 2.5f && next.shade * puck.pos.x < 0) next = can[rand.Next(can.Length)];
         stance = next;
@@ -743,10 +744,10 @@ public class Game : MonoBehaviour
         }
         // il lui faut le temps de lire le tir, puis sa main ou sa jambe part vers le palet : de près, elle arrive trop tard
         flight += dt;
-        if (flight > level.hands + lag && !saved && !puck.inNet && keeper.saveHole < 0 && shotHole >= 0)
+        if (flight > level.hands + lag && !saved && !puck.inNet && shotHole >= 0 && (keeper.saveHole >= 0 || puck.pos.z < keep.z)) // déjà passé : il ne part plus
         {
-            var p = keeper.savePoint = keeper.root.InverseTransformPoint(stopAt);
-            keeper.saveHole = p.y > 0.38f ? p.x > 0 ? 0 : 1 : Mathf.Abs(p.x) < 0.2f ? 4 : p.x > 0 ? 2 : 3;
+            var p = keeper.savePoint = keeper.root.InverseTransformPoint(stopAt); // à chaque image : il glisse en même temps
+            if (keeper.saveHole < 0) keeper.saveHole = p.y > 0.38f ? p.x > 0 ? 0 : 1 : Mathf.Abs(p.x) < 0.2f ? 4 : p.x > 0 ? 2 : 3;
         }
         if (puck.inNet) Finish(true);
         else if (puck.pos.z > Rink.GoalZ + 1.2f && state == State.Shot) Finish(false);
@@ -815,31 +816,46 @@ public class Game : MonoBehaviour
             keeper.cover[i] = Mathf.MoveTowards(keeper.cover[i], to, dt / (level.holeTime * 0.3f));
         }
         if (!frozen) shade = Mathf.MoveTowards(shade, stance.shade * 0.2f, level.goalie * 0.3f * dt);
-        keeper.wantL = keeper.wantR = stance.down || under || keeper.saveHole >= 2 ? 1 : 0; // les deux jambes se couchent ensemble : papillon, ou tir bas à arrêter
+        // tir de près : pas le temps de lire où va le palet, il tombe en papillon pour couvrir le bas
+        bool block = state == State.Shot && struck && flight > level.hands * 0.6f && (pos - keep).magnitude < 6;
+        keeper.wantL = keeper.wantR = stance.down || under || block || keeper.saveHole >= 2 ? 1 : 0; // les deux jambes se couchent ensemble : papillon, ou tir bas à arrêter
         // palet loin : il reste haut et détendu ; un tir menace : il descend et écarte les patins
         float far = (puck.pos - keep).magnitude;
         keeper.ready = state is State.Skate or State.Menu ? Mathf.InverseLerp(17, 11, far) : 1;
         keeper.post = !frozen && Mathf.Abs(puck.pos.x) > 3 && far < 6 ? (puck.pos.x > 0 ? -1 : 1) : frozen ? keeper.post : 0; // il nous fait face : notre droite est sa gauche
         var see = keeper.root.InverseTransformPoint(puck.pos);
         keeper.look = Mathf.Atan2(see.x, Mathf.Max(0.3f, see.z));
-        MoveKeeper(frozen ? dt * 0.15f : dt);
+        MoveKeeper(dt);
     }
 
+    const float Lead = 0.2f; // il vise la place où le palet sera dans 0,2 s : le temps que ses patins l'y amènent
+    Vector3 read, faceTo, keepV; // le palet tel qu'il le lit, ce qu'il regarde, sa vitesse
+
     /// Il se place sur la ligne palet-centre de la cage, à un mètre de sa ligne : l'angle change quand on patine.
+    /// Il suit le mouvement qu'il voit ; un crochet le prend donc à contre-pied. Il ne connaît jamais un tir avant son départ.
     void MoveKeeper(float dt)
     {
         var line = new Vector3(0, 0, Rink.GoalZ);
-        var to = new Vector3(puck.pos.x, 0, Mathf.Min(puck.pos.z, Rink.GoalZ - 0.9f)) - line;
+        float front = Rink.GoalZ - 0.9f;
+        bool gone = state == State.Shot && struck; // le tir est parti : il lui faut un temps de réaction pour lire la nouvelle trajectoire
+        if (dt <= 0 || state != State.Result && !(gone && flight < level.hands + lag))
+        {
+            var going = carrying ? vel : puck.vel;
+            float t = dt <= 0 ? 0 : going.z > 0.1f ? Mathf.Clamp((front - puck.pos.z) / going.z, 0, Lead) : Lead;
+            read = puck.pos + going * t;
+        }
+        if (!gone && state != State.Result) faceTo = Vector3.Lerp(puck.pos, read, 0.5f); // il ne se tourne pas pendant l'arrêt : il glisse face au tireur
+        var to = new Vector3(read.x, 0, Mathf.Min(read.z, front)) - line;
         float wide = Mathf.Abs(to.x) / Mathf.Max(0.1f, -to.z), out_ = Mathf.Lerp(0.85f, 0.62f, Mathf.Clamp01((wide - 0.8f) / 1.6f)); // angle fermé : il recule contre son poteau
         var spot = line + to.normalized * out_;
         spot.x += beat > 0 ? -cut * 0.24f : shade;
-        var was = keep;
-        keep = dt <= 0 ? spot : Vector3.MoveTowards(keep, spot, level.goalie * dt);
-        var face = new Vector3(puck.pos.x, 0, Mathf.Min(puck.pos.z, keep.z - 0.7f)) - keep;
-        var q = Quaternion.LookRotation(face);
+        // il pousse, prend de la vitesse, puis freine sur ses carres
+        keepV = dt <= 0 ? Vector3.zero : Vector3.MoveTowards(keepV, Vector3.ClampMagnitude((spot - keep) / Lead, level.goalie), level.goalie * 3.5f * dt);
+        keep = dt <= 0 ? spot : keep + keepV * dt;
+        var q = Quaternion.LookRotation(new Vector3(faceTo.x, 0, Mathf.Min(faceTo.z, keep.z - 0.7f)) - keep);
         keeper.root.SetPositionAndRotation(keep, dt <= 0 ? q : Quaternion.Slerp(keeper.root.rotation, q, 1 - Mathf.Exp(-10 * dt)));
         keeper.root.localScale = Vector3.one * Mathf.Lerp(1, level.size, 0.8f);
-        float sl = dt > 0 ? Vector3.Dot(keep - was, keeper.root.right) / dt : 0;
+        float sl = dt > 0 ? Vector3.Dot(keepV, keeper.root.right) : 0;
         keeper.slide = Mathf.Lerp(keeper.slide, sl, dt > 0 ? 1 - Mathf.Exp(-9 * dt) : 1);
     }
 
