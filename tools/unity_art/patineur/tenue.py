@@ -15,13 +15,13 @@ def tronc(X):
 def epaules(X):
     d = tronc(X)
     for n in 'LR':
-        s, e, h = P0['up' + n], P0['fore' + n], P0['palm' + n]; d = smin(d, ell(X, s, (.064, .062, .072)), .04); d = smin(d, cap(X, s, e, .058, .050), .03); d = smin(d, cap(X, e, e + (h - e) * .95, .048, .034), .02)
+        s, e, h = P0['up' + n], P0['fore' + n], P0['palm' + n]; d = smin(d, ell(X, s, (.064, .062, .072)), .04); d = smin(d, cap(X, s, e, .058, .044), .03); d = smin(d, cap(X, e, e + (h - e) * .95, .042, .034), .02)
     return d
 def patron(X):
     c, p = vers(X, 'chest'), vers(X, 'pelvis'); d = epaules(X) - .016; k = ((np.abs(p[..., 0] / .222))**2.4 + (np.abs((p[..., 2] + .016) / .160))**2.4 + 1e-9)**(1 / 2.4); d = smin(d, smax((k - 1) * .18, np.maximum(p[..., 1] - .10, -.17 - p[..., 1]), .03), .09)
     for n in 'LR': d = smin(d, manche(X, n), .025)
     return d
-def manche(X, n): s, e, h = P0['up' + n], P0['fore' + n], P0['palm' + n]; return smin(cap(X, s, e, .080, .072), cap(X, e, e + (h - e) * 1.15, .070, .040), .03)
+def manche(X, n): s, e, h = P0['up' + n], P0['fore' + n], P0['palm' + n]; return smin(cap(X, s, e, .080, .061), cap(X, e, e + (h - e) * 1.15, .060, .040), .03)
 def buste(X): p = vers(X, 'pelvis'); return np.minimum(tronc(X) - .016, np.hypot(p[..., 0] / .222, (p[..., 2] + .016) / .160) * .18 - .18)
 T.plastron, T.patron = epaules, patron
 T.rcol = lambda c: np.hypot(c[:, 0] / 1.12, c[:, 2] - T.COL[2]) - (c[:, 2] > T.COL[2]) * np.clip((c[:, 2] - T.COL[2]) / .05, 0, 1) * (.020 * np.clip(1 - abs(c[:, 0]) / .055, 0, 1) - .012) + .016     # col rond, petit V devant
@@ -59,7 +59,7 @@ def culotte_c(X, n, cr):
     for m in 'LR': e, l, f = T.jambe(X, m); k = aa(.024 - abs(f + .002 + .05 * (l - .1)), .001) * (e > .035) * aa(l + .03, .02) * aa(T.LC - .012 - l); c = peins(c, (k, NOIR * (1. + .5 * (np.sin((l + .5 * f) * 2 * np.pi / .011) > .3))[..., None])); g = np.where(k > .5, .16, g)
     return c * (1 + .07 * bruit3(X, .03, 94))[..., None] * (1 - .10 * np.clip(cr / .004, 0, 1))[..., None], g
 def cou_f(X, fin): q = X - P0['head']; c = vers(X, 'chest'); return smin(cap(q, (0, .055, -.002), (0, -.105, -.085), .054, .064), ell(c, (0, .500, -.02), (.105, .060, .080)), .035)
-def cou_c(X, n, cr): return T.PEAU * (1 + .04 * bruit3(X, .02, 96))[..., None], np.full(X.shape[:-1], .36)
+def cou_c(X, n, cr): return A_(.84, .70, .62) * (1 + .04 * bruit3(X, .02, 96))[..., None], np.full(X.shape[:-1], .40)
 PIECE = dict(culotte=(T.culotte_f, (-.36, .34, -.44), (.36, .98, .24), .0070, 4200, culotte_c, (720, 720)), cou=(cou_f, (-.16, 1.10, -.06), (.16, 1.44, .34), .0060, 700, cou_c, (200, 200)))
 culotte_poids, cou_poids = T.culotte_poids, T.cou_poids
 if __name__ == '__main__':

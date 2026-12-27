@@ -1,7 +1,7 @@
 """Bas et patins (planches position et patins). Le bas est fait sur la jambe droite dans la posture de base, la cuisse et le tibia se le partagent ; patin et porte-lame dans le repère de la cheville."""
 from commun import *
 E = 520.; H_, K_, C_ = (P0[n + 'R'] for n in ('thigh', 'shin', 'foot')); GEN = A_(.162, .552, -.011)
-TB = A_(*[(640, 82, -2, 47, 52), (690, 86.5, -4, 48.5, 55), (715, 90, -11, 47.5, 50), (735, 93, -18, 45, 47), (750, 98, -23, 42, 46), (790, 101, -28, 42.5, 47), (830, 107, -31, 39.5, 43.5), (850, 109, -27, 36, 36), (870, 110.5, -28, 33, 32), (890, 112, -30, 30, 28), (925, 115, -32, 27, 25)])
+TB = A_(*[(640, 82, -2, 47, 52), (690, 86.5, -4, 48.5, 55), (715, 90, -11, 47.5, 50), (735, 93, -18, 45, 47), (750, 98, -23, 42, 46), (790, 101, -28, 42.5, 47), (825, 106.5, -30, 37, 41), (845, 108.5, -28, 29, 33), (862, 110, -28, 24, 27), (890, 112, -30, 21, 23), (925, 115, -32, 20, 21)])
 def tibia(X): Y = vers(X, 'shinR') + GEN; p = 1034 - E * Y[..., 1]; cx, cz, rx, rz = (np.interp(p, TB[:, 0], TB[:, i]) / E for i in (1, 2, 3, 4)); a, b = (Y[..., 0] - cx) / rx, (Y[..., 2] - cz) / rz; return ((abs(a)**2.1 + abs(b)**2.1 + 1e-9)**(1 / 2.1) - 1) * np.minimum(rx, rz), p, a, b
 def bas_f(X, fin):
     d, p, a, b = tibia(X); d = smax(smax(d, (p - 918) / E, .01), (700 - p) / E, .03); g = K_ + B['shinR'][0] @ A_(.012, .010, .012); c = cap(X, H_ + (K_ - H_) * .62, K_, .088, .086); d = smin(smin(d, c, .03), ell(X, g, (.084, .092, .088)), .025)      # genou bombé sur la jambière

@@ -59,7 +59,8 @@ def sangles():
 def tete_f(X, fin): return smin(ell(X, (0, .080, .030), (.071, .100, .078)), ell(X, (0, .020, .050), (.058, .050, .062)), .03)
 if __name__ == '__main__':
     import pickle; from voir import visage
-    q, _ = visage(); v, t = q['v'], q['t']; f = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]); n = np.zeros_like(v); _, i = np.unique(np.round(v * 1e5).astype(int), axis=0, return_inverse=True); i = i.ravel(); a = np.zeros((i.max() + 1, 3)); [np.add.at(a, i[t[:, k]], f) for k in range(3)]; n = a[i]; n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-12
+    q, _ = visage(); v, t = q['v'], pickle.load(open(os.path.dirname(OUT) + '/gardien2/pieces.pkl', 'rb'))['visage']['t'];      # le visage entier : sous la grille du joueur, rien ne le coupe
+    f = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]); n = np.zeros_like(v); _, i = np.unique(np.round(v * 1e5).astype(int), axis=0, return_inverse=True); i = i.ravel(); a = np.zeros((i.max() + 1, 3)); [np.add.at(a, i[t[:, k]], f) for k in range(3)]; n = a[i]; n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-12
     D = dict(visage=dict(v=v, t=t, n=n, uv=q['uv']))
     for nom, m in (('grille', grille()), ('sangle', sangles())): D[nom] = dict(v=m[0], t=m[1], n=m[2], uv=np.zeros((len(m[0]), 2)) + .5)
     pickle.dump(D, open(f'{OUT}/tete.pkl', 'wb')); print({k: len(q['t']) for k, q in D.items()}, 'visage', v.min(0).round(3), v.max(0).round(3))

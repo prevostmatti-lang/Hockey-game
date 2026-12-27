@@ -12,7 +12,7 @@ lit_ = lambda n: pickle.load(open(f'{OUT}/sculptes/{n}.pkl', 'rb')); P = {n: lit
 im = lambda f: np.asarray(Image.open(f'{OUT}/{f}').convert('RGBA'), float) / 255
 uni = lambda c, g: (np.zeros((8, 8, 3)) + c, np.zeros((8, 8)) + g, np.zeros((8, 8, 3)) + A_(.5, .5, 1))
 P['visage'] = (tete['visage'], (im('t-visage.png')[..., :3], im('t-visage.png')[..., 3], im('r-visage.png')[..., :3])); P['grille'] = (tete['grille'], uni(hexa('6f7379'), .82)); P['sangle'] = (tete['sangle'], uni(hexa('0c0c0d'), .14))
-def place(q, nom): x, y, w, h = PLACES[nom]; u = np.clip(q['uv'], 0, 1); return np.column_stack([(x + 2 + u[:, 0] * (w - 4)) / T, 1 - (y + 2 + (1 - u[:, 1]) * (h - 4)) / T])
+def place(q, nom): x, y, w, h = PLACES[nom]; u = np.clip(q['uv'], 0, 1); return np.column_stack([(x + np.clip(u[:, 0] * w, 1, w - 1)) / T, 1 - (y + np.clip((1 - u[:, 1]) * h, 1, h - 1)) / T])
 def range_(images, nom, relief=None):
     C, Gl, Z = np.full((T, T, 3), .1), np.full((T, T), .3), np.zeros((T, T, 3)) + A_(.5, .5, 1); f = lambda k, w, h: np.asarray(Image.fromarray(k.astype(np.float32)).resize((w, h), Image.LANCZOS if k.shape != (h, w) else 0))
     for n, (x, y, w, h) in PLACES.items():
@@ -25,7 +25,8 @@ if __name__ == '__main__':
     L = [Q['maillot'], dict(Q['culotte'], w=te.culotte_poids(Q['culotte']['v'])), dict(Q['cou'], w=te.cou_poids(Q['cou']['v']))] + [dict(Q['gant' + c], w=ga.poids(Q['gant' + c]['v'], c)) for c in 'LR']
     q, w = ja.bas_gauche(Q['bas']); L += [dict(Q['bas'], w=ja.bas_poids(Q['bas']['v'])), dict(q, w=w)]; L += [os_(pose(Q[n], 'head'), 'head') for n in ('casque', 'visage', 'grille', 'sangle')] + [os_(pose(Q[n], 'foot' + c, c == 'L'), 'foot' + c) for n in ('patin', 'porte') for c in 'RL']
     corps = joint_(*[{k: x[k] for k in ('v', 'uv', 't', 'n', 'w')} for x in L]); cr = {k: Q['crosse'][k] for k in ('v', 'uv', 't', 'n')}; O = {**ombre(('corps',), dict(corps=corps)), **ombre(('crosse',), dict(crosse=cr))}
-    a = sum(len(x['v']) for x in L[:8]); b = a + len(L[8]['v']); O['corps'][a:b] = .5 + .5 * O['corps'][a:b]                       # la peau diffuse la lumière : moins sombre au fond du casque
+    n = np.cumsum([0] + [len(x['v']) for x in L])
+    for i in (2, 8): O['corps'][n[i]:n[i + 1]] = .5 + .5 * O['corps'][n[i]:n[i + 1]]                       # la peau diffuse la lumière : moins sombre au fond du casque
     f = f'{S}/Models/joueur.bytes'; d = open(f, 'rb').read(); J = json.loads(d[4:4 + struct.unpack('<i', d[:4])[0]])['joints']; ecris('joueur', dict(corps=corps, crosse=cr), O, sum((attache(*B[n]) for n in OS), []))
     d = open(f, 'rb').read(); k = struct.unpack('<i', d[:4])[0]; h = json.loads(d[4:4 + k]); h['joints'] = J; j = json.dumps(h, separators=(',', ':')).encode(); j += b' ' * (-(4 + len(j)) % 4); open(f, 'wb').write(struct.pack('<i', len(j)) + j + d[4 + k:]); print('triangles', len(corps['t']) + len(cr['t']))
     I = {n: P[n][1] for n in PLACES}; range_(I, 'joueur', 'joueur-relief')
