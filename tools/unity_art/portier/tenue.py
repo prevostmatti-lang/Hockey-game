@@ -85,7 +85,7 @@ def tissu():
     e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()); V = np.zeros(len(e.data.vertices) * 3); e.data.vertices.foreach_get('co', V); V = b2u(V.reshape(-1, 3)); print('tissu', len(V), 'points ; déplacement moyen, plus grand (cm)', np.linalg.norm(V - X0, axis=1).mean().round(4) * 100, np.linalg.norm(V - X0, axis=1).max().round(4) * 100, flush=True)
     return X0, V, F
 from scipy.spatial import cKDTree
-CHIFFRES, COU_, ROI = None, None, hexa('16339a')
+NOM = 'maillot'; CHIFFRES, COU_, ROI = None, None, hexa('16339a')
 def chiffre(u, v, haut=1.):
     """Numéro 30 : 1 dans le chiffre, 0 dehors (u, v centrés, en hauteurs de chiffre), et son liseré."""
     global CHIFFRES
@@ -181,7 +181,7 @@ def maillot(taille=(1400, 1400), tris=6900):
         for z in (a, b):
             if z not in nv: nv[z] = n0 + 2 * len(nv); ns.append((z, o_))
     z, o_ = np.array(ns).T; du = dedans[idx[z]]; du /= np.linalg.norm(du, axis=1, keepdims=True) + 1e-9; nz = Nb[z]; ici = BVHTree.FromPolygons(V.tolist(), F.tolist()); sous = lambda P, e: np.array([(lambda r: np.array(r[0]) - np.array(r[1]) * e)(ici.find_nearest(Vector(p))) for p in P]); V1, V2 = sous(Vb[z] + du * .006, .005), sous(Vb[z] + du * .022, .006); mel = lambda a, b: np.stack([a, b], 1).reshape(-1, a.shape[1])
-    q = dict(v=np.concatenate([Vb, mel(V1, V2)]), uv=np.concatenate([UV, mel(UV[z] + .1 * (UV[o_] - UV[z]), UV[z] + .7 * (UV[o_] - UV[z]))]), n=np.concatenate([Nb, mel(-du, -nz)]), w=np.concatenate([W_, mel(W_[z], W_[z])]), t=np.concatenate([T] + [[[b, a, nv[a]], [b, nv[a], nv[b]], [nv[b], nv[a], nv[a] + 1], [nv[b], nv[a] + 1, nv[b] + 1]] for a, b, _ in C3])); pickle.dump((q, (np.clip(C, 0, 1), G, Z * .5 + .5)), open(f'{OUT}/sculptes/maillot.pkl', 'wb')); print('maillot', len(q['v']), 'points', len(q['t']), 'triangles, planche', round(100 * (M == 2).mean()), '%')
+    q = dict(v=np.concatenate([Vb, mel(V1, V2)]), uv=np.concatenate([UV, mel(UV[z] + .1 * (UV[o_] - UV[z]), UV[z] + .7 * (UV[o_] - UV[z]))]), n=np.concatenate([Nb, mel(-du, -nz)]), w=np.concatenate([W_, mel(W_[z], W_[z])]), t=np.concatenate([T] + [[[b, a, nv[a]], [b, nv[a], nv[b]], [nv[b], nv[a], nv[a] + 1], [nv[b], nv[a] + 1, nv[b] + 1]] for a, b, _ in C3])); pickle.dump((q, (np.clip(C, 0, 1), G, Z * .5 + .5)), open(f'{OUT}/sculptes/{NOM}.pkl', 'wb')); print('maillot', len(q['v']), 'points', len(q['t']), 'triangles, planche', round(100 * (M == 2).mean()), '%')
 if __name__ == '__main__' and sys.argv[1:] == ['dessin']: maillot()
 elif __name__ == '__main__':
     import pickle, time; t = time.time(); r = tissu(); os.makedirs(f'{OUT}/sculptes', exist_ok=True); pickle.dump(r, open(f'{OUT}/tissu.pkl', 'wb')); print(round(time.time() - t), 's')

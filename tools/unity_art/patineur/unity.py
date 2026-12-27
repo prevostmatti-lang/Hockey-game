@@ -30,4 +30,4 @@ if __name__ == '__main__':
     d = open(f, 'rb').read(); k = struct.unpack('<i', d[:4])[0]; h = json.loads(d[4:4 + k]); h['joints'] = J; j = json.dumps(h, separators=(',', ':')).encode(); j += b' ' * (-(4 + len(j)) % 4); open(f, 'wb').write(struct.pack('<i', len(j)) + j + d[4 + k:]); print('triangles', len(corps['t']) + len(cr['t']))
     I = {n: P[n][1] for n in PLACES}; range_(I, 'joueur', 'joueur-relief')
     g = f'{OUT}/sculptes/maillot-gaucher.pkl'
-    if os.path.exists(g): range_(dict(I, maillot=pickle.load(open(g, 'rb'))[1]), 'joueur-gaucher')
+    if os.path.exists(g): assert np.allclose(pickle.load(open(g, 'rb'))[0]['uv'], P['maillot'][0]['uv']), 'relancer tenue.py dessin et tenue.py dessin gaucher'; range_(dict(I, maillot=pickle.load(open(g, 'rb'))[1]), 'joueur-gaucher')

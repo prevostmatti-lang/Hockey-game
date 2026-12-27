@@ -5,6 +5,7 @@ using UnityEngine;
 public class Skater : Rig
 {
     readonly Transform stick;
+    readonly Material cloth;
     readonly Quaternion upright; // redresse le buste d'origine, un peu penché
 
     // état des gestes
@@ -53,12 +54,11 @@ public class Skater : Rig
     public Transform FootL => legL.c;
     public Transform FootR => legR.c;
 
-    /// Une seule peau, la même que dans le jeu complet ; la crosse est à part.
+    /// Une seule peau, faite dans la posture de base (tools/unity_art/patineur) ; la crosse est à part.
     public Skater(Transform parent) : base(parent, "Joueur", Vector3.one, 1.15f)
     {
-        var cloth = Cloth("joueur");
+        cloth = Cloth("joueur");
         var mesh = Gear.Mesh("joueur/corps");
-        mesh.bindposes = System.Array.ConvertAll(rest, p => Matrix4x4.Translate(-p));
         Skin(mesh, cloth, bones);
         stick = Gear.Spawn("joueur/crosse", body, cloth);
         var shaft = stick.GetComponentInChildren<MeshFilter>();
@@ -68,6 +68,17 @@ public class Skater : Rig
         upright = Quaternion.FromToRotation(rest[2] - rest[0], Vector3.up);
         Pose(0);
     }
+
+    /// Gaucher : tout le joueur en miroir (main droite en haut, palette à gauche) ; seuls le numéro et l'écusson restent à l'endroit.
+    /// `size` : taille selon l'âge ; `skull` : les petits ont la tête plus grosse par rapport au corps.
+    public void Shape(bool left, float size, float skull)
+    {
+        side = left ? -1 : 1;
+        root.localScale = new Vector3(side * size, size, size);
+        head.localScale = Vector3.one * skull;
+        cloth.SetTexture("_BaseMap", Resources.Load<Texture2D>(left ? "Art/joueur-gaucher" : "Art/joueur"));
+    }
+    int side = 1; // 1 : palette à droite, -1 : à gauche ; ici tout est calculé pour un droitier
 
     const float Ankle = 0.17f; // hauteur de la cheville au-dessus de la glace, lame comprise
 
@@ -111,14 +122,15 @@ public class Skater : Rig
         return (Near(end - d * 0.95f), end);
     }
     /// D'où part un tir dans cette direction : c'est de là que les trous sont ouverts ou non.
-    public static Vector3 ShotSpot(float aim) => Sweep(aim).away;
+    public Vector3 ShotSpot(float aim) => Sweep(side * aim).away;
 
     public void Strike(float aim, bool high, float v)
     {
+        aim *= side;
         (strikeAim, strikeHigh, strokeT, start) = (aim, high, 0, PuckSpot);
         (cocked, away) = Sweep(aim);
         windT = Mathf.Min(0.2f, 0.2f * (start - cocked).magnitude);
-        pushT = Mathf.Clamp(2 * (away - cocked).magnitude / v, 0.05f, 0.14f); // en accélérant régulièrement, il finit à la vitesse du tir
+        pushT = Mathf.Clamp(2 * (away - cocked).magnitude * root.localScale.y / v, 0.05f, 0.14f); // en accélérant régulièrement, il finit à la vitesse du tir
     }
 
     public void Pose(float dt)
@@ -179,7 +191,7 @@ public class Skater : Rig
         PuckSpot = new Vector3(PuckSpot.x, 0, PuckSpot.z);
         twist = Follow(twist, wTwist, wrist, dt);
         bend = Follow(bend, wBend, 12, dt);
-        shift = Follow(shift, turn, 9, dt);
+        shift = Follow(shift, side * turn, 9, dt);
         leanSide = Follow(leanSide, shift, 9, dt);
 
         // croisés : virage appuyé et lancé ; un croisé commencé va au bout, même si le virage est bref

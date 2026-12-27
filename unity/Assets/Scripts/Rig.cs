@@ -109,7 +109,13 @@ public class Rig
     protected static float Follow(float a, float b, float w, float dt) => dt <= 0 ? b : Mathf.Lerp(a, b, 1 - Mathf.Exp(-w * dt));
     protected static Vector3 Follow(Vector3 a, Vector3 b, float w, float dt) => dt <= 0 ? b : Vector3.Lerp(a, b, 1 - Mathf.Exp(-w * dt));
 
-    protected void Rot(Transform t, Quaternion q) => t.rotation = body.rotation * q;
+    /// `q` : dans le repère du corps. Passe par les os parents, pas par le monde : le joueur gaucher est un miroir, où les rotations du monde seraient inversées.
+    protected void Rot(Transform t, Quaternion q)
+    {
+        var up = Quaternion.identity;
+        for (var p = t.parent; p != body; p = p.parent) up = p.localRotation * up;
+        t.localRotation = Quaternion.Inverse(up) * q;
+    }
     protected Vector3 At(Transform t) => body.InverseTransformPoint(t.position);
 
     /// Place un membre à deux segments : l'extrémité va vers `target`, l'articulation du milieu vers `pole`.

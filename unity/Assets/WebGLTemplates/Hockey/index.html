@@ -24,7 +24,7 @@ h1{margin:0;font-size:clamp(36px,9vmin,64px);letter-spacing:.5px;text-shadow:0 4
 .play-btn[disabled]{background:#1c335c;box-shadow:0 6px 0 #101f3b;animation:none;letter-spacing:0;font-size:clamp(18px,4.6vmin,24px)}
 #fill{position:absolute;inset:0 auto 0 0;width:0;background:linear-gradient(180deg,#ffd23f,#f07a00);opacity:.85;transition:width .2s}
 .play-btn span{position:relative}
-.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:100%}
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;width:100%}
 .tile{border-radius:18px;padding:12px 6px 10px;background:rgba(246,248,251,.95);color:var(--navy);display:flex;flex-direction:column;align-items:center;gap:2px;box-shadow:0 4px 0 #b9c7d8,0 10px 24px rgba(0,0,0,.25);text-decoration:none}
 .tile:active{transform:translateY(3px);box-shadow:0 1px 0 #b9c7d8}
 .t-ico{font-size:28px}.t-name{font-weight:900;font-size:15px}.t-sub{font-size:12px;color:var(--muted);font-weight:600}
@@ -54,7 +54,7 @@ h1{margin:0;font-size:clamp(36px,9vmin,64px);letter-spacing:.5px;text-shadow:0 4
 #msg{position:fixed;left:50%;top:70%;transform:translate(-50%,-50%);width:92%;text-align:center;font-weight:900;font-size:24px;text-shadow:0 2px 0 #0b2545,0 0 14px rgba(5,15,35,.9);animation:pop .3s ease-out both}
 #msg.good{font-size:clamp(64px,19vmin,110px);color:var(--yellow);font-style:italic;-webkit-text-stroke:2px #0b2545;text-shadow:0 6px 0 #f07a00,0 10px 30px rgba(0,0,0,.6)}
 @keyframes pop{from{transform:translate(-50%,-50%) scale(.4);opacity:0}70%{transform:translate(-50%,-50%) scale(1.12)}to{opacity:1}}
-@media (orientation:landscape) and (max-height:520px){.home-wrap{width:min(760px,100%);display:grid;grid-template-columns:auto 1fr;grid-template-areas:'logo title' 'logo tag' 'logo play' 'tiles tiles' 'foot foot';column-gap:18px;row-gap:7px}.home-logo{grid-area:logo;width:clamp(110px,44vh,190px)}h1{grid-area:title;font-size:clamp(30px,10vh,48px)}.home-tag{grid-area:tag}.play-btn{grid-area:play;margin:0;padding:10px}.tiles{grid-area:tiles}.home-foot{grid-area:foot}.tile{flex-direction:row;justify-content:center;gap:8px;padding:8px 6px}.t-sub{display:none}.t-ico{font-size:22px}#hint{margin-top:-38px}.card{width:min(720px,100%)}.card ul{grid-template-columns:1fr 1fr;gap:10px 18px;font-size:15px}}
+@media (orientation:landscape) and (max-height:520px){.home-wrap{width:min(760px,100%);display:grid;grid-template-columns:auto 1fr;grid-template-areas:'logo title' 'logo tag' 'logo play' 'tiles tiles' 'foot foot';column-gap:18px;row-gap:7px}.home-logo{grid-area:logo;width:clamp(110px,44vh,190px)}h1{grid-area:title;font-size:clamp(30px,10vh,48px)}.home-tag{grid-area:tag}.play-btn{grid-area:play;margin:0;padding:10px}.tiles{grid-area:tiles;grid-template-columns:repeat(4,1fr)}.home-foot{grid-area:foot}.tile{flex-direction:row;justify-content:center;gap:8px;padding:8px 6px}.t-sub{display:none}.t-ico{font-size:22px}#hint{margin-top:-38px}.card{width:min(720px,100%)}.card ul{grid-template-columns:1fr 1fr;gap:10px 18px;font-size:15px}}
 </style>
 </head>
 <body>
@@ -77,6 +77,7 @@ h1{margin:0;font-size:clamp(36px,9vmin,64px);letter-spacing:.5px;text-shadow:0 4
       <a class="tile" href="../"><span class="t-ico">🏒</span><span class="t-name">Jeu complet</span><span class="t-sub">matchs et exercices</span></a>
       <button class="tile" id="how"><span class="t-ico">🎓</span><span class="t-name">Comment jouer</span><span class="t-sub">les gestes</span></button>
       <button class="tile" id="cat"><span class="t-ico">👕</span><span class="t-name"></span><span class="t-sub">touche pour changer</span></button>
+      <button class="tile" id="hand"><span class="t-ico">🏒</span><span class="t-name"></span><span class="t-sub"></span></button>
     </div>
     <p class="home-foot"></p>
   </div>
@@ -117,9 +118,12 @@ if (WebAssembly.promising) { WebAssembly.promising = undefined; WebAssembly.Susp
 const $ = (id) => document.getElementById(id), t0 = performance.now();
 const store = { get: (k, d) => { try { return localStorage.getItem('essai.' + k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('essai.' + k, v); } catch {} } };
 const call = (m, v) => window.unity && (v === undefined ? unity.SendMessage('Jeu', m) : unity.SendMessage('Jeu', m, v));
-let lv = +store.get('lv', 0), mute = +store.get('mute', 0), said = 0, last = '', msgT;
+let lv = +store.get('lv', 0), mute = +store.get('mute', 0), left = +store.get('left', 0), said = 0, last = '', msgT;
 const pick = () => { $('cat').children[1].textContent = ['U9 · 6-8 ans', 'U11 · 9-10 ans', 'U13 · 11-12 ans'][lv]; document.querySelector('.home-foot').textContent = `${['U9', 'U11', 'U13'][lv]} · ⭐ ${store.get('stars', 0)}`; };
 const sound = () => { $('snd').textContent = mute ? '🔇' : '🔊'; call('Mute', mute); };
+const side = () => { $('hand').children[1].textContent = left ? 'Gaucher' : 'Droitier'; $('hand').children[2].textContent = left ? 'palette à gauche' : 'palette à droite'; call('Hand', left); };
+$('hand').onclick = () => { left = left ? 0 : 1; store.set('left', left); side(); };
+side();
 $('cat').onclick = () => { lv = (lv + 1) % 3; store.set('lv', lv); pick(); };
 pick();
 const start = () => { $('home').hidden = $('end').hidden = true; $('hud').hidden = false; call('Play', lv); $('unity-canvas').focus(); };
@@ -132,7 +136,7 @@ $('snd').onclick = () => { mute = mute ? 0 : 1; store.set('mute', mute); sound()
 const pucks = (h) => Array.from({ length: h.tries }, (_, i) => `<b class="${i > h.marks.length ? '' : i === h.marks.length ? 'now' : (h.marks[i] & 1 ? 'g' : 'm') + (h.marks[i] & 2 ? ' f' : '')}"></b>`).join('');
 // Le bouton ne s'allume que quand Unity est chargé ET a dessiné sa première image : avant, « Jouer » planterait.
 let on = false;
-const ready = () => { if (on || !window.unity || !window.hudNow) return; on = true; $('fill').remove(); $('play').disabled = false; $('play-txt').textContent = '▶ JOUER'; sound(); };
+const ready = () => { if (on || !window.unity || !window.hudNow) return; on = true; $('fill').remove(); $('play').disabled = false; $('play-txt').textContent = '▶ JOUER'; sound(); side(); };
 // Unity appelle ceci à chaque changement (voir Assets/Scripts/Hud.cs)
 window.hudSet = (h) => {
   window.hudNow = h;

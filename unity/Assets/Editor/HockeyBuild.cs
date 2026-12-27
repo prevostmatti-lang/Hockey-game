@@ -36,7 +36,7 @@ public static class HockeyBuild
                 ti.SaveAndReimport();
                 continue;
             }
-            bool alpha = path.Contains("logo") || path.Contains("crowd"), bump = path.Contains("relief"), fine = path.Contains("/gardien") || path.Contains("/tenue") || path.Contains("/joueur."), big = path.Contains("givre") || path.Contains("crowd") || path.Contains("signs") || fine;
+            bool alpha = path.Contains("logo") || path.Contains("crowd"), bump = path.Contains("relief"), fine = path.Contains("/gardien") || path.Contains("/tenue") || path.Contains("/joueur.") || path.Contains("/joueur-gaucher"), big = path.Contains("givre") || path.Contains("crowd") || path.Contains("signs") || fine;
             ti.maxTextureSize = big ? 2048 : 1024;
             ti.textureType = bump ? TextureImporterType.NormalMap : TextureImporterType.Default;
             ti.anisoLevel = 8;
@@ -269,6 +269,9 @@ public static class HockeyBuild
             Close("m5-tete", "Modèle", new Vector3(0.7f, 1.55f, 1.9f), 1.42f, 20, 800, 800);
             Close("m6-mains", "Modèle", new Vector3(-0.5f, 1.1f, 2.2f), 0.8f, 22, 800, 800);
             Close("m7-patins", "Modèle", new Vector3(1.4f, 0.5f, 1.4f), 0.2f, 26, 800, 600);
+            m.Shape(true, 1, 1.1f); // gaucher : même joueur en miroir, écritures à l'endroit
+            Close("m8-gaucher-face", "Modèle", new Vector3(0, 1, 5), 0.86f, 24, 800, 900);
+            Close("m9-gaucher-dos", "Modèle", new Vector3(0, 1, -5), 0.86f, 24, 800, 900);
             Object.DestroyImmediate(m.root.gameObject);
         }
         if (what.Contains("jeu"))

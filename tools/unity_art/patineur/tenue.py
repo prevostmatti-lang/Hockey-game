@@ -1,5 +1,5 @@
 """Maillot, culotte et cou du joueur, faits dans la posture de base (planches position, tour, dos) avec la couture simulée du gardien.
-python3 tenue.py : lâche le tissu ; python3 tenue.py dessin : maillot peint ; culotte et cou passent par atelier.py."""
+python3 tenue.py : lâche le tissu ; python3 tenue.py dessin [gaucher] : maillot peint ; culotte et cou passent par atelier.py."""
 from commun import *
 import importlib.util
 _s = importlib.util.spec_from_file_location('couture_', f'{ICI}/../portier/tenue.py'); T = importlib.util.module_from_spec(_s); sys.modules['couture_'] = T; _s.loader.exec_module(T)
@@ -35,23 +35,24 @@ def police(t, haut=400):
 def logo(u, v):  # écusson du club, u et v de -.5 à .5
     from PIL import Image
     a = np.asarray(Image.open(f'{ICI}/../../../assets/logo-club-ecusson.png').convert('RGBA').resize((512, 512), Image.LANCZOS), float) / 255; q = [(.5 - v) * 511, (u + .5) * 511]; k = (abs(u) < .5) & (abs(v) < .5); return np.stack([nd.map_coordinates(a[..., i] * (a[..., 3] if i < 3 else 1), q, order=1) for i in range(4)], -1) * k[..., None]
+ENVERS = -1 if 'gaucher' in sys.argv else 1                                                          # joueur gaucher : le modèle est retourné dans le jeu, le numéro et l'écusson sont dessinés à l'envers pour rester lisibles
 def maillot_c(X0):
     c, p = vers(X0, 'chest'), vers(X0, 'pelvis'); x, ax = c[:, 0], abs(c[:, 0]); C = np.tile(BLEU, (len(X0), 1)); G = np.full(len(X0), .16); man, L = np.zeros(len(X0)), np.zeros(len(X0)); av = c[:, 2] > -.022 + .10 * (c[:, 1] - .47)
     for n, s in (('L', -1), ('R', 1)): l, d, la, lb = bras(X0, n); m = (manche(X0, n) < buste(X0)) & ((x * s > .185) | (l > .11)); L = np.where(m, l, L); man = np.maximum(man, m)
     # empiècement noir : pan devant, du col vers l'épaule ; bande haute derrière
     dev = np.interp(ax, [.030, .052, .085, .145, .20, .26], [.525, .480, .500, .485, .452, .436]); der = np.interp(ax, [0, .10, .16, .20, .26], [.528, .520, .490, .455, .436]); h = c[:, 1] - np.where(av, dev, der); emp = aa(h, .001) * np.where(av, aa(ax - .030 - .10 * np.maximum(.52 - c[:, 1], 0), .001), 1)
     y = p[:, 1] - T.BASM; C = peins(C, (emp, NOIR * 1.15), (man * bande(L, .146, .192, .001), BLANC), (man * bande(L, .204, .250, .001), BLANC), ((1 - man) * bande(y, .036, .082, .001), BLANC))
-    q = police('17'); H = .250; e = q(x / H / .66, (c[:, 1] - .285) / H); do = (c[:, 2] < -.03) * (1 - man); C = peins(C, (do * aa(.032 - e, .004), NOIR), (do * aa(-e, .004), BLANC))
+    q_ = police('17'); q = lambda u, v: q_(ENVERS * u, v); H = .250; e = q(x / H / .66, (c[:, 1] - .285) / H); do = (c[:, 2] < -.03) * (1 - man); C = peins(C, (do * aa(.032 - e, .004), NOIR), (do * aa(-e, .004), BLANC))
     for n, s in (('L', -1), ('R', 1)):                                                                # numéro sur le côté de chaque manche
         a = P0['fore' + n] - P0['up' + n]; a /= np.linalg.norm(a); o = B['chest'][0][:, 0] * s; o = o - a * (o @ a); o /= np.linalg.norm(o); t = np.cross(o, -a); r = X0 - P0['up' + n]; e = q((r @ t) / .084 / .72, (.082 - r @ a) / .084); k = man * (x * s > 0) * (r @ o > .015); C = peins(C, (k * aa(.050 - e, .008), NOIR), (k * aa(-e, .008), BLANC))
-    lg = logo(x / .215, (c[:, 1] - .275) / .215); k = av * (1 - man) * lg[:, 3]; C = C * (1 - k)[:, None] + lg[:, :3] * (av * (1 - man))[:, None]
+    lg = logo(ENVERS * x / .215, (c[:, 1] - .275) / .215); k = av * (1 - man) * lg[:, 3]; C = C * (1 - k)[:, None] + lg[:, :3] * (av * (1 - man))[:, None]
     cd = T.cKDTree(T.COU_).query(X0)[0]; C = peins(C, (aa(.020 - cd, .001), BLEU * .82)); C = C * (1 - .45 * np.exp(-((cd - .020) / .0014)**2))[:, None]            # bord-côte bleu du col
     ou = np.minimum(y, np.where(man > 0, la0 + T.MANCHE * lb0 - L, 9)); return C * (1 - .30 * np.exp(-((ou - .020) / .0016)**2))[:, None] * (1 - .16 * np.exp(-(h / .0015)**2))[:, None], G
 def maillot_poids(X0):
     c = vers(X0, 'chest'); w = np.zeros((len(X0), 15)); w[:, 0] = 1 - sm(c[:, 1], -.06, .18); w[:, 1] = 1 - w[:, 0]
     for n, s, k in (('L', -1, 3), ('R', 1, 6)): l, d, la, lb = bras(X0, n); e = buste(X0) - manche(X0, n); a = sm(c[:, 0] * s, .150, .262) * (d < .16) * (e > -.05); a = np.maximum(a * sm(c[:, 1], -.02, .06), sm(l, .15, .22) * sm(e, -.012, .012)); b = sm(l - la, -.07, .08); w *= (1 - a)[:, None]; w[:, k] += a * (1 - b); w[:, k + 1] += a * b
     return w / w.sum(1, keepdims=True)
-T.maillot_c, T.maillot_poids = maillot_c, maillot_poids
+T.maillot_c, T.maillot_poids, T.NOM = maillot_c, maillot_poids, 'maillot-gaucher' if ENVERS < 0 else 'maillot'
 # ---------- culotte : panneau noir matelassé sur le côté ----------
 def culotte_c(X, n, cr):
     p = vers(X, 'pelvis'); c = np.array(np.broadcast_to(MARINE, X.shape[:-1] + (3,)), float); g = np.full(X.shape[:-1], .27)
@@ -63,7 +64,7 @@ PIECE = dict(culotte=(T.culotte_f, (-.36, .34, -.44), (.36, .98, .24), .0070, 42
 culotte_poids, cou_poids = T.culotte_poids, T.cou_poids
 if __name__ == '__main__':
     import pickle, time; os.makedirs(f'{OUT}/sculptes', exist_ok=True)
-    if sys.argv[1:] == ['dessin']: T.maillot((1100, 1100), 6400)
+    if sys.argv[1:2] == ['dessin']: T.maillot((1100, 1100), 6400)
     else:
         t = time.time(); r = T.tissu(); pickle.dump(r, open(f'{OUT}/tissu.pkl', 'wb')); print(round(time.time() - t), 's'); X0, V, F = r; s = reset(); studio(s, False); mesh('m', V, F, mat('t', BLEU, .8)); mesh('c', *(lambda a: (a['v'], a['t']))(dict(v=V[:3], t=[[0, 1, 2]])))
         for i, a in enumerate(((.9, 1.2, 3.2), (3.2, 1.2, .6), (-1.2, 1.3, -3.1))): shot(s, f'{OUT}/v{i}.png', a, (0, 1.05, 0), 16, (640, 640), 16)

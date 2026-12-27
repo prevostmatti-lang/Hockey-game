@@ -13,14 +13,14 @@ public class Game : MonoBehaviour
     public class Level
     {
         public string name, ages;
-        public float goalie, shotTime, holeTime, aimSlow, shotMax, size, target, exact, scatter, bite, hands, quick, misread; // bite : à quel point le gardien mord aux feintes ; hands : temps de réaction avant que sa main ou sa jambe parte (s) ; quick : vitesse de ses gestes (1 : presque adulte) ; misread : erreur de lecture du tir (m)
+        public float goalie, shotTime, holeTime, aimSlow, shotMax, size, skull, target, exact, scatter, bite, hands, quick, misread; // skull : tête par rapport au corps ; bite : à quel point le gardien mord aux feintes ; hands : temps de réaction avant que sa main ou sa jambe parte (s) ; quick : vitesse de ses gestes (1 : presque adulte) ; misread : erreur de lecture du tir (m)
     }
 
     public static readonly Level[] Levels =
     {
-        new() { name = "U9", ages = "6-8 ans", goalie = 2.2f, shotTime = 3, holeTime = 1.1f, aimSlow = 0.3f, shotMax = 20, size = 0.85f, target = 62, exact = 0.35f, scatter = 0.06f, bite = 0.5f, hands = 0.41f, quick = 0.57f, misread = 0.27f },
-        new() { name = "U11", ages = "9-10 ans", goalie = 3, shotTime = 2, holeTime = 0.8f, aimSlow = 0.35f, shotMax = 24, size = 1, target = 52, exact = 0.65f, scatter = 0.12f, bite = 0.38f, hands = 0.35f, quick = 0.75f, misread = 0.2f },
-        new() { name = "U13", ages = "11-12 ans", goalie = 3.8f, shotTime = 1.2f, holeTime = 0.6f, aimSlow = 0.42f, shotMax = 28, size = 1.06f, target = 44, exact = 0.95f, scatter = 0.18f, bite = 0.25f, hands = 0.28f, quick = 0.95f, misread = 0.12f },
+        new() { name = "U9", ages = "6-8 ans", goalie = 2.2f, shotTime = 3, holeTime = 1.1f, aimSlow = 0.3f, shotMax = 20, size = 0.85f, skull = 1.17f, target = 62, exact = 0.35f, scatter = 0.06f, bite = 0.5f, hands = 0.41f, quick = 0.57f, misread = 0.27f },
+        new() { name = "U11", ages = "9-10 ans", goalie = 3, shotTime = 2, holeTime = 0.8f, aimSlow = 0.35f, shotMax = 24, size = 1, skull = 1.1f, target = 52, exact = 0.65f, scatter = 0.12f, bite = 0.38f, hands = 0.35f, quick = 0.75f, misread = 0.2f },
+        new() { name = "U13", ages = "11-12 ans", goalie = 3.8f, shotTime = 1.2f, holeTime = 0.6f, aimSlow = 0.42f, shotMax = 28, size = 1.06f, skull = 1.06f, target = 44, exact = 0.95f, scatter = 0.18f, bite = 0.25f, hands = 0.28f, quick = 0.95f, misread = 0.12f },
     };
 
     public const int Tries = 5;
@@ -130,6 +130,7 @@ public class Game : MonoBehaviour
         }
 
         me = new Skater(world);
+        Shape();
         keeper = new Goalie(world);
         puck.cage = Rink.goal;
         var k = new MeshKit();
@@ -199,6 +200,11 @@ public class Game : MonoBehaviour
     /// Appelé par la page : son coupé (1) ou non (0).
     public void Mute(int off) => AudioListener.volume = off > 0 ? 0 : 1;
 
+    bool left;
+    /// Côté de la palette : 1 gaucher, 0 droitier.
+    public void Hand(int l) { left = l > 0; Shape(); }
+    void Shape() => me.Shape(left, Mathf.Lerp(1, level.size, 0.8f), level.skull); // même règle de taille que le gardien
+
     /// Menu : le gardien et le joueur sont visibles derrière les boutons.
     public void Demo()
     {
@@ -260,6 +266,7 @@ public class Game : MonoBehaviour
     public void Play(int lv)
     {
         level = Levels[lv];
+        Shape();
         tryNo = goals = 0;
         marks = "";
         sfx?.Tap();
@@ -345,7 +352,7 @@ public class Game : MonoBehaviour
     void Measure(int i)
     {
         Vector3 to = i == 4 ? FiveHole : HoleAt(i), way = to - pos;
-        var from = me.root.TransformPoint(Skater.ShotSpot(Mathf.DeltaAngle(yaw * Mathf.Rad2Deg, Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg) * Mathf.Deg2Rad)) + vel * 0.15f; // le palet part du bout du geste, un instant plus tard
+        var from = me.root.TransformPoint(me.ShotSpot(Mathf.DeltaAngle(yaw * Mathf.Rad2Deg, Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg) * Mathf.Deg2Rad)) + vel * 0.15f; // le palet part du bout du geste, un instant plus tard
         var ghost = new Puck { pos = new Vector3(from.x, 0.05f, from.z), vel = Launch(from, to) };
         float gap = 1;
         for (int n = 0; n < 250 && ghost.pos.z < Rink.GoalZ - 0.05f; n++)
