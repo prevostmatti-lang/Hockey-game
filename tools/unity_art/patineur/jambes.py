@@ -1,16 +1,21 @@
 """Bas et patins (planches position et patins). Le bas est fait sur la jambe droite dans la posture de base, la cuisse et le tibia se le partagent ; patin et porte-lame dans le repère de la cheville."""
 from commun import *
 E = 520.; H_, K_, C_ = (P0[n + 'R'] for n in ('thigh', 'shin', 'foot')); GEN = A_(.162, .552, -.011)
-TB = A_(*[(640, 82, -2, 47, 52), (690, 86.5, -4, 48.5, 55), (715, 90, -11, 47.5, 50), (735, 93, -18, 45, 47), (750, 98, -23, 42, 46), (790, 101, -28, 42.5, 47), (830, 107, -31, 39.5, 43.5), (850, 109, -32, 36, 41), (870, 110.5, -34, 33, 38), (890, 112, -36, 30, 32), (925, 115, -38, 27, 28)])
+TB = A_(*[(640, 82, -2, 47, 52), (690, 86.5, -4, 48.5, 55), (715, 90, -11, 47.5, 50), (735, 93, -18, 45, 47), (750, 98, -23, 42, 46), (790, 101, -28, 42.5, 47), (830, 107, -31, 39.5, 43.5), (850, 109, -27, 36, 36), (870, 110.5, -28, 33, 32), (890, 112, -30, 30, 28), (925, 115, -32, 27, 25)])
 def tibia(X): Y = vers(X, 'shinR') + GEN; p = 1034 - E * Y[..., 1]; cx, cz, rx, rz = (np.interp(p, TB[:, 0], TB[:, i]) / E for i in (1, 2, 3, 4)); a, b = (Y[..., 0] - cx) / rx, (Y[..., 2] - cz) / rz; return ((abs(a)**2.1 + abs(b)**2.1 + 1e-9)**(1 / 2.1) - 1) * np.minimum(rx, rz), p, a, b
 def bas_f(X, fin):
     d, p, a, b = tibia(X); d = smax(smax(d, (p - 918) / E, .01), (700 - p) / E, .03); g = K_ + B['shinR'][0] @ A_(.012, .010, .012); c = cap(X, H_ + (K_ - H_) * .62, K_, .088, .086); d = smin(smin(d, c, .03), ell(X, g, (.084, .092, .088)), .025)      # genou bombé sur la jambière
     if fin:
-        r = np.exp(-((p - 742 - 5 * b) / 9)**4); th = np.arctan2(a, b); d = d + .0022 * r - .0010 * r * bruit3(X * [1, 2.5, 1], .012, 81) - (1 - r) * (.00045 * abs(np.sin(th * 34)) + .0022 * np.clip(bruit3(X * [1, 1.9, 1], .042, 82), -1.4, 1.4) * sm(p, 755, 800) + .0016 * bruit3(X, .05, 83))    # côtes du tricot, plis, ruban serré sous le genou
+        r = np.exp(-((p - 742 - 5 * b) / 9)**4); th = np.arctan2(a, b); d = d + .0016 * r - (1 - r) * (.00045 * abs(np.sin(th * 34)) + .0022 * np.clip(bruit3(X * [1, 1.9, 1], .042, 82), -1.4, 1.4) * sm(p, 755, 800) + .0016 * bruit3(X, .05, 83))    # côtes du tricot, plis, ruban serré sous le genou
     return d
 def bas_c(X, n, cr):
-    _, p, a, b = tibia(X); p = p - 3 * b; r = np.clip(1.4 * np.exp(-((p - 742) / 9)**4) - .2, 0, 1); c = np.tile(BLEU, (len(X), 1)); c = peins(c, (bande(p, 757, 780, .8), BLANC), (bande(p, 796, 818, .8), BLANC), (r * .42, hexa('8fa3cc'))); return c * (1 - .10 * np.clip(-bruit3(X * [1, 1.9, 1], .042, 82), 0, 1.5))[:, None], .13 + .55 * r
+    _, p, a, b = tibia(X); p = p - 3 * b; r = np.clip(1.4 * np.exp(-((p - 742) / 9)**4) - .2, 0, 1); c = np.tile(BLEU, (len(X), 1)); c = peins(c, (bande(p, 757, 780, .8), BLANC), (bande(p, 796, 818, .8), BLANC), (r * .30, hexa('a9b8d8'))); return c * (1 - .10 * np.clip(-bruit3(X * [1, 1.9, 1], .042, 82), 0, 1.5))[:, None], .13 + .55 * r
 def bas_poids(V): w = np.zeros((len(V), 15)); y = vers(V, 'shinR')[:, 1]; w[:, 12] = sm(y, -.03, .075); w[:, 13] = 1 - w[:, 12]; return w
+def bas_gauche(q):
+    """L'autre jambe : le même bas en miroir, plié selon la posture de la jambe gauche."""
+    w = bas_poids(q['v']); v, n = 0, 0; m = A_(-1, 1, 1)
+    for o, i in (('thigh', 12), ('shin', 13)): (R, t), (Rl, tl) = B[o + 'R'], B[o + 'L']; v = v + w[:, i:i + 1] * (((q['v'] - t) @ R * m) @ Rl.T + tl); n = n + w[:, i:i + 1] * ((q['n'] @ R * m) @ Rl.T)
+    k = np.zeros_like(w); k[:, 9], k[:, 10] = w[:, 12], w[:, 13]; return dict(q, v=v, n=n / np.linalg.norm(n, axis=1, keepdims=True), t=q['t'][:, ::-1]), k
 # ---------- patin : planche patins, vue de côté (pointe à droite) ----------
 EP, CH = 1070., None
 from PIL import Image

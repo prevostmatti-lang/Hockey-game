@@ -43,10 +43,10 @@ public class Skater : Rig
         return b + 0.5f * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
     }
 
-    static readonly Vector3 TopHand = new(-0.12f, 0.9f, 0.2f);
+    static readonly Vector3 TopHand = new(-0.09f, 0.9f, 0.24f); // devant le ventre, sans le toucher
     static readonly Vector3 U = new(0.6f, 0, 0.8f); // direction talon -> pointe
-    static readonly Vector3 Heel = new Vector3(TopHand.x, 0, TopHand.z) + U * 0.62f;
-    static readonly Vector3 LowHand = 0.31f * (U * 0.62f + Vector3.down * 0.8f); // main du bas, sur le manche, depuis celle du haut
+    static readonly Vector3 Heel = new Vector3(TopHand.x, 0, TopHand.z) + U * 0.57f;
+    static readonly Vector3 LowHand = 0.31f * (Heel - TopHand).normalized; // main du bas, sur le manche, depuis celle du haut
     static readonly Vector3 Face = new(-0.052f, 0, 0.039f); // de la palette au centre du palet, côté coup droit
     /// Position du palet porté, dans le repère du joueur : il va et vient avec la palette, qui le pousse d'un côté puis passe par-dessus pour le ramener.
     public Vector3 PuckSpot { get; private set; } = Heel + U * 0.14f + Face;
@@ -270,7 +270,7 @@ public class Skater : Rig
             var y = Vector3.ProjectOnPlane(dos, axis);
             Rot(l.c, Quaternion.LookRotation(s * Vector3.Cross(axis, y), y));
         }
-        Arm(armL, -1, a, new Vector3(-1, 0.3f - 1.5f * close, -0.6f), new Vector3(-0.8f, -0.2f, 0.45f)); // coude plié, sorti sur le côté ; les paumes se font face, manchettes vers le haut
+        Arm(armL, -1, a, new Vector3(-1, 0.35f - 0.6f * close, -0.35f), new Vector3(-0.8f, -0.35f, 0)); // coude plié, sorti sur le côté ; les paumes se font face, manchettes vers le haut
         Arm(armR, 1, a + grip * slide, new Vector3(0.5f, -0.75f, -0.35f), new Vector3(0.8f, -0.05f, -0.55f)); // bras presque tendu, coude vers le bas ; la paume pousse le manche
     }
 

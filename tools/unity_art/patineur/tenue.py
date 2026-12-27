@@ -3,8 +3,9 @@ python3 tenue.py : lâche le tissu ; python3 tenue.py dessin : maillot peint ; c
 from commun import *
 import importlib.util
 _s = importlib.util.spec_from_file_location('couture_', f'{ICI}/../portier/tenue.py'); T = importlib.util.module_from_spec(_s); sys.modules['couture_'] = T; _s.loader.exec_module(T)
-bras, contour_ = T.bras, contour; la0, lb0 = T.bras(np.zeros((1, 3)), 'L')[2:]
-T.BASM, T.COL, T.MANCHE, T.PRES, T.la_, T.lb_ = -.062, A_(0, .585, -.006), .64, .062, la0, lb0; T.LC, T.AMPLE = .292, .97
+for n in 'LR': P0['palm' + n] = T.P0['palm' + n] = ici('gants').bouche(n)                          # les manches entrent dans les gants
+bras = T.bras; la0, lb0 = T.bras(np.zeros((1, 3)), 'L')[2:]
+T.BASM, T.COL, T.MANCHE, T.PRES, T.la_, T.lb_ = -.062, A_(0, .585, -.006), 1., .062, la0, lb0; T.LC, T.AMPLE = .292, .97
 # ---------- épaulières et coudières, sous le maillot ----------
 PLAT = A_(.46, 1, 1); DOS = ((A_(0, .32, -.052) @ B['chest'][0].T + B['chest'][1]), (A_(0, -.02, -.080) @ B['pelvis'][0].T + B['pelvis'][1]))
 def tronc(X):
@@ -14,13 +15,13 @@ def tronc(X):
 def epaules(X):
     d = tronc(X)
     for n in 'LR':
-        s, e, h = P0['up' + n], P0['fore' + n], P0['palm' + n]; d = smin(d, ell(X, s, (.064, .062, .072)), .04); d = smin(d, cap(X, s, e, .058, .050), .03); d = smin(d, cap(X, e, e + (h - e) * .75, .052, .038), .02)
+        s, e, h = P0['up' + n], P0['fore' + n], P0['palm' + n]; d = smin(d, ell(X, s, (.064, .062, .072)), .04); d = smin(d, cap(X, s, e, .058, .050), .03); d = smin(d, cap(X, e, e + (h - e) * .95, .048, .034), .02)
     return d
 def patron(X):
     c, p = vers(X, 'chest'), vers(X, 'pelvis'); d = epaules(X) - .016; k = ((np.abs(p[..., 0] / .222))**2.4 + (np.abs((p[..., 2] + .016) / .160))**2.4 + 1e-9)**(1 / 2.4); d = smin(d, smax((k - 1) * .18, np.maximum(p[..., 1] - .10, -.17 - p[..., 1]), .03), .09)
     for n in 'LR': d = smin(d, manche(X, n), .025)
     return d
-def manche(X, n): s, e, h = P0['up' + n], P0['fore' + n], P0['palm' + n]; return smin(cap(X, s, e, .080, .072), cap(X, e, e + (h - e) * 1.2, .070, .046), .03)
+def manche(X, n): s, e, h = P0['up' + n], P0['fore' + n], P0['palm' + n]; return smin(cap(X, s, e, .080, .072), cap(X, e, e + (h - e) * 1.15, .070, .040), .03)
 def buste(X): p = vers(X, 'pelvis'); return np.minimum(tronc(X) - .016, np.hypot(p[..., 0] / .222, (p[..., 2] + .016) / .160) * .18 - .18)
 T.plastron, T.patron = epaules, patron
 T.rcol = lambda c: np.hypot(c[:, 0] / 1.12, c[:, 2] - T.COL[2]) - (c[:, 2] > T.COL[2]) * np.clip((c[:, 2] - T.COL[2]) / .05, 0, 1) * (.020 * np.clip(1 - abs(c[:, 0]) / .055, 0, 1) - .012) + .016     # col rond, petit V devant
@@ -36,7 +37,7 @@ def logo(u, v):  # écusson du club, u et v de -.5 à .5
     a = np.asarray(Image.open(f'{ICI}/../../../assets/logo-club-ecusson.png').convert('RGBA').resize((512, 512), Image.LANCZOS), float) / 255; q = [(.5 - v) * 511, (u + .5) * 511]; k = (abs(u) < .5) & (abs(v) < .5); return np.stack([nd.map_coordinates(a[..., i] * (a[..., 3] if i < 3 else 1), q, order=1) for i in range(4)], -1) * k[..., None]
 def maillot_c(X0):
     c, p = vers(X0, 'chest'), vers(X0, 'pelvis'); x, ax = c[:, 0], abs(c[:, 0]); C = np.tile(BLEU, (len(X0), 1)); G = np.full(len(X0), .16); man, L = np.zeros(len(X0)), np.zeros(len(X0)); av = c[:, 2] > -.022 + .10 * (c[:, 1] - .47)
-    for n, s in (('L', -1), ('R', 1)): l, d, la, lb = bras(X0, n); m = (manche(X0, n) < buste(X0)) & ((x * s > .185) | (l > .17)); L = np.where(m, l, L); man = np.maximum(man, m)
+    for n, s in (('L', -1), ('R', 1)): l, d, la, lb = bras(X0, n); m = (manche(X0, n) < buste(X0)) & ((x * s > .185) | (l > .11)); L = np.where(m, l, L); man = np.maximum(man, m)
     # empiècement noir : pan devant, du col vers l'épaule ; bande haute derrière
     dev = np.interp(ax, [.030, .052, .085, .145, .20, .26], [.525, .480, .500, .485, .452, .436]); der = np.interp(ax, [0, .10, .16, .20, .26], [.528, .520, .490, .455, .436]); h = c[:, 1] - np.where(av, dev, der); emp = aa(h, .001) * np.where(av, aa(ax - .030 - .10 * np.maximum(.52 - c[:, 1], 0), .001), 1)
     y = p[:, 1] - T.BASM; C = peins(C, (emp, NOIR * 1.15), (man * bande(L, .146, .192, .001), BLANC), (man * bande(L, .204, .250, .001), BLANC), ((1 - man) * bande(y, .036, .082, .001), BLANC))
