@@ -106,24 +106,24 @@ public class Game : MonoBehaviour
         // cinq projecteurs font les ombres des joueurs : un principal, quatre autour (le reste de leur lumière est déjà dans les sondes et la glace)
         Light Lamp(string name, LightType type, float power, float tilt, float turn)
         {
-            var l = new GameObject(name).AddComponent<Light>();
-            l.type = type;
-            l.color = new Color(1, 0.985f, 0.955f);
-            l.intensity = power;
-            l.shadows = LightShadows.Soft;
-            l.shadowStrength = 1;
-            l.transform.rotation = Quaternion.Euler(tilt, turn, 0);
-            return l;
+            var q = new GameObject(name).AddComponent<Light>();
+            q.type = type;
+            q.color = new Color(1, 0.985f, 0.955f);
+            q.intensity = power;
+            q.shadows = LightShadows.Soft;
+            q.shadowStrength = 1;
+            q.transform.rotation = Quaternion.Euler(tilt, turn, 0);
+            return q;
         }
         Lamp("Projecteurs", LightType.Directional, 0.3f, 66, 24);
         for (int i = 0; i < (Ultra ? 4 : 2); i++)
         {
             const float far = 40;
-            var l = Lamp("Projecteur " + i, LightType.Spot, (Ultra ? 0.23f : 0.46f) * far * far, 56 + i % 2 * 8, Ultra ? 70 + i * 90 : 110 + i * 150);
-            l.range = 60;
-            l.spotAngle = 40; // de si loin, la lumière arrive partout pareil
-            l.innerSpotAngle = 39;
-            lamps.Add(l.transform);
+            var spotlight = Lamp("Projecteur " + i, LightType.Spot, (Ultra ? 0.23f : 0.46f) * far * far, 56 + i % 2 * 8, Ultra ? 70 + i * 90 : 110 + i * 150);
+            spotlight.range = 60;
+            spotlight.spotAngle = 40; // de si loin, la lumière arrive partout pareil
+            spotlight.innerSpotAngle = 39;
+            lamps.Add(spotlight.transform);
         }
 
         me = new Skater(world);
