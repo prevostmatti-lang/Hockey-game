@@ -9,12 +9,13 @@ S = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../unity/Ass
 lit_ = lambda n: pickle.load(open(f'{OUT}/sculptes/{n}.pkl', 'rb')); tube = lambda n: pickle.load(open(f'{OUT}/{n}.pkl', 'rb'))
 T = 2048; PLACES = dict(gardien=dict(jambiere=(0, 0, 1200), masque=(1200, 0, 848), mitaine=(1200, 848, 848), bouclier=(400, 1200, 800), visage=(0, 1200, 400), mollet=(1200, 1700, 340), noir=(1700, 1900, 64)),
                         tenue=dict(maillot=(0, 0, 1400), culotte=(1400, 0, 648), crosse=(1400, 648, 648), patin=(0, 1400, 648), cou=(648, 1400, 340)))
-def rouge(C, sombre=False):
+def rouge(C, sombre=False, vif=1):
     """Autre équipe : le bleu devient rouge ; cuir, peau et noirs ne bougent pas. `sombre` : culotte et bas noirs."""
     if sombre: g = C @ [.3, .59, .11]; k = np.clip((C[..., 2] - C[..., 0]) / np.maximum(C[..., 2], .02) * 2.2 - .3, 0, 1)[..., None]; return C * (1 - k) + g[..., None] * np.array([.72, .74, .82]) * k
-    r, b = C[..., 0], C[..., 2]; k = np.clip((b - r) / np.maximum(b, .02) * 2.2 - .45, 0, 1)[..., None]; return C * (1 - k) + b[..., None] * np.array([1.05, .09, .15]) * k
+    r, b = C[..., 0], C[..., 2]; k = np.clip((b - r) / np.maximum(b, .02) * 2.2 - .45, 0, 1)[..., None]; return C * (1 - k) + b[..., None] * np.array([1.05, .09, .15]) * vif * k
 def visage_():
-    q, _ = visage(); im = np.asarray(Image.open(f'{OUT}/t-visage.png').convert('RGBA')) / 255.; r = np.asarray(Image.open(f'{OUT}/r-visage.png').convert('RGB')) / 255.; return q, (im[..., :3], im[..., 3], r)
+    q, _ = visage(); im = np.asarray(Image.open(f'{OUT}/t-visage.png').convert('RGBA')) / 255.; o = im[378:442, :62].copy(); k = np.arange(64), np.arange(62); im = im.copy()      # iris plus petit et plus clair : des yeux, pas deux trous noirs
+    im[378:442, :62] = o[np.clip(((k[0] - 32) / .8 + 32), 0, 63).astype(int)][:, np.clip(((k[1] - 28) / .8 + 28), 0, 61).astype(int)]; y, x = np.mgrid[:64, :62]; e = im[378:442, :62, :3]; r = np.hypot(y - 32, x - 28); e += ((r > 5.5) & (r < 11))[..., None] * np.array([.16, .12, .08]); r = np.asarray(Image.open(f'{OUT}/r-visage.png').convert('RGB')) / 255.; return q, (im[..., :3], im[..., 3], r)
 P = {n: lit_(n) for n in ('jambiere', 'masque', 'mitaine', 'bouclier', 'mollet', 'maillot', 'culotte', 'crosse', 'patin', 'cou')}; P['visage'] = visage_(); C1 = np.zeros((8, 8, 3)); P['noir'] = (None, (C1 + .02, C1[..., 0] + .34, C1 + [.5, .5, 1]))
 def place(q, atlas, nom):
     x, y, c = PLACES[atlas][nom]; u = np.clip(q['uv'], 0, 1); return np.column_stack([(x + 2 + u[:, 0] * (c - 4)) / T, 1 - (y + 2 + (1 - u[:, 1]) * (c - 4)) / T])
@@ -58,10 +59,11 @@ def attache(R, t): m = np.eye(4); m[:3, :3] = R; m[:3, 3] = t; return [round(flo
 def images(a):
     C, G, Z = np.full((T, T, 3), .1), np.full((T, T), .3), np.zeros((T, T, 3)); Z[...] = (.5, .5, 1)
     for n, (x, y, c) in PLACES[a].items():
-        im, gl, z = P[n][1]; im = rouge(im, n in ('culotte', 'mollet')) if n != 'visage' else im; f = lambda k: np.asarray(Image.fromarray(k.astype(np.float32)).resize((c, c), Image.LANCZOS if k.shape[0] != c else 0)); C[y:y + c, x:x + c] = np.stack([f(im[..., i]) for i in range(3)], -1); G[y:y + c, x:x + c] = f(gl); q = np.stack([f(z[..., i]) for i in range(3)], -1) * 2 - 1; Z[y:y + c, x:x + c] = q / (np.linalg.norm(q, axis=-1, keepdims=True) + 1e-9) * .5 + .5
+        im, gl, z = P[n][1]; im = rouge(im, n in ('culotte', 'mollet'), 1.2 if a == 'gardien' else 1) if n != 'visage' else im; f = lambda k: np.asarray(Image.fromarray(k.astype(np.float32)).resize((c, c), Image.LANCZOS if k.shape[0] != c else 0)); C[y:y + c, x:x + c] = np.stack([f(im[..., i]) for i in range(3)], -1); G[y:y + c, x:x + c] = f(gl); q = np.stack([f(z[..., i]) for i in range(3)], -1) * 2 - 1; Z[y:y + c, x:x + c] = q / (np.linalg.norm(q, axis=-1, keepdims=True) + 1e-9) * .5 + .5
     for nom, k in ((a, np.dstack([C, G])), (f'{a}-relief', Z)): Image.fromarray((np.clip(k, 0, 1) * 255 + .5).astype(np.uint8)).save(f'{S}/Art/{nom}.png', optimize=True); print(nom, os.path.getsize(f'{S}/Art/{nom}.png') // 1024, 'Ko')
 if __name__ == '__main__':
     O = {**ombre(('masque', 'grille_acier'), DUR), **ombre(('habit',), SOUPLE)}
+    n = len(g['visage']['v']); O['masque'][-n:] = .5 + .5 * O['masque'][-n:]      # la peau diffuse la lumière : moins sombre au fond du casque
     for n, Q in (('jambiere', DUR), ('bouclier', DUR), ('mitaine', DUR), ('patin', PAT), ('crosse', CRO)): O.update(ombre((n,), Q))
     ecris('gardien', {**DUR, **PAT, **CRO}, O, sum((attache(*b) for b in BINDS), [])); ecris('tenue', SOUPLE, O, sum((attache(*B[n]) for n in OS), [])); print('total', sum(len(q['t']) * (2 if n in ('jambiere', 'patin') else 1) for n, q in {**DUR, **PAT, **CRO, **SOUPLE}.items()), 'triangles')
     images('gardien'); images('tenue')

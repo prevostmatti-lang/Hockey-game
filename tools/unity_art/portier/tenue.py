@@ -40,7 +40,7 @@ def culotte_poids(V):
 # ---------- cou, bavette ----------
 NEZ = P0['head']
 def cou_f(X, fin):
-    q = X - NEZ; c = vers(X, 'chest'); d = cap(q, (0, .055, -.005), (0, -.120, -.070), .062, .078); d = smin(d, ell(c, (0, .490, .000), (.120, .060, .105)), .04)
+    q = X - NEZ; c = vers(X, 'chest'); d = cap(q, (0, .055, -.005), (0, -.120, -.070), .062, .078); d = smin(d, ell(c, (0, .480, .012), (.100, .060, .078)), .04)
     return d + (0.0005 * np.sin(q[..., 1] * 2 * np.pi / .012 + 1.5 * bruit3(X, .06, 95)) if fin else 0)
 def cou_c(X, n, cr): return np.array(np.broadcast_to(NOIR * 1.35, X.shape[:-1] + (3,)), float) * (1 + .05 * bruit3(X, .02, 96))[..., None], np.full(X.shape[:-1], .14)
 def cou_poids(V): w = np.zeros((len(V), 15)); w[:, 2] = sm((V - NEZ)[:, 1], -.10, .02); w[:, 1] = 1 - w[:, 2]; return w
@@ -129,10 +129,17 @@ def seul(X0, V, F):
     """Le plus grand morceau d'un seul tenant : sans les chutes de tissu de la découpe."""
     from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
     c = connected_components(coo_matrix((np.ones(2 * len(F)), (F[:, [0, 1]].T.ravel(), F[:, [1, 2]].T.ravel())), (len(V),) * 2))[1]; g = c == np.bincount(c[F[:, 0]]).argmax(); n = np.cumsum(g) - 1; return X0[g], V[g], n[F[g[F[:, 0]]]]
+def ebarbe(X0, V, F):
+    """Sans les dents du bord : un point où le bord fait demi-tour ferait un nœud une fois adouci."""
+    for _ in range(6):
+        i, E = bords(F); e = E[i, :2]; av, ap = np.zeros_like(X0), np.zeros_like(X0); u = X0[e[:, 1]] - X0[e[:, 0]]; u /= np.linalg.norm(u, axis=1, keepdims=True); ap[e[:, 0]] = u; av[e[:, 1]] = u; dent = (av * ap).sum(1) < -.1
+        if not dent.any(): break
+        X0, V, F = seul(X0, V, F[~dent[F].any(1)])
+    return X0, V, F
 def maillot(taille=(1400, 1400), tris=6900):
     global COU_
     import pickle; from mathutils.bvhtree import BVHTree; from mathutils import Vector
-    X0, V, F = seul(*pickle.load(open(f'{OUT}/tissu.pkl', 'rb'))); X0 = lisse_bord(F, X0, 25); Vf = lisse_bord(F, lisse_(V, F, V, 1), 25); V = lisse_bord(F, lisse_(Vf, F, Vf, 5), 25); c = vers(X0, 'chest'); e = np.unique(bords(F)[1][bords(F)[0], :2]); g = X0[bords(F)[1][bords(F)[0], :2]]; g = (g[:, None, 0] + np.linspace(0, 1, 9)[None, :, None] * (g[:, 1] - g[:, 0])[:, None]).reshape(-1, 3); gc = vers(g, 'chest'); COU_ = g[(gc[:, 1] > .38) & (abs(gc[:, 0]) < .13)]; taille = tuple(int(a * float(os.environ.get('NETTETE', 1))) for a in taille)
+    X0, V, F = ebarbe(*seul(*pickle.load(open(f'{OUT}/tissu.pkl', 'rb')))); X0 = lisse_bord(F, X0, 25); Vf = lisse_bord(F, lisse_(V, F, V, 1), 25); p_ = vers(X0, 'pelvis'); Vf += (sm(p_[:, 2], -.06, .06) * (1 - sm(p_[:, 1], .02, .12)))[:, None] * (X0 + lisse_(X0, F, Vf - X0, 60) - Vf); V = lisse_bord(F, lisse_(Vf, F, Vf, 5), 25); c = vers(X0, 'chest'); e = np.unique(bords(F)[1][bords(F)[0], :2]); g = X0[bords(F)[1][bords(F)[0], :2]]; g = (g[:, None, 0] + np.linspace(0, 1, 9)[None, :, None] * (g[:, 1] - g[:, 0])[:, None]).reshape(-1, 3); gc = vers(g, 'chest'); COU_ = g[(gc[:, 1] > .38) & (abs(gc[:, 0]) < .13)]; taille = tuple(int(a * float(os.environ.get('NETTETE', 1))) for a in taille)
     fn = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]); N = np.zeros_like(V)
     for i in range(3): np.add.at(N, F[:, i], fn)
     N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-12
@@ -158,7 +165,8 @@ def maillot(taille=(1400, 1400), tris=6900):
     rgb, gl = maillot_c(prend(X0, f, k)); cx = prend(crx, f, k)[:, 0]; rgb = rgb * (1 - .26 * np.clip(cx, 0, 1) + .05 * np.clip(-cx, 0, 1))[:, None]
     C, G, Z = np.full((H, W, 3), .5), np.full((H, W), .3), np.zeros((H, W, 3)); Z[..., 2] = 1; C[m] = rgb; G[m] = gl; Z[m] = nt; ix = nd.distance_transform_edt(~m, return_distances=False, return_indices=True); C, G, Z = C[ix[0], ix[1]], G[ix[0], ix[1]], Z[ix[0], ix[1]]
     # ourlet : le tissu se replie de 3 cm à l'intérieur, pour que manches, col et bas aient une épaisseur
-    Fp = idx[T]; i, _ = bords(Fp); C3 = np.concatenate([T[:, [0, 1, 2]], T[:, [1, 2, 0]], T[:, [2, 0, 1]]])[i]; n0 = len(Vb); W_ = maillot_poids(X0b); dedans = np.zeros((len(v), 3)); 
+    Fp = idx[T]; i, _ = bords(Fp); C3 = np.concatenate([T[:, [0, 1, 2]], T[:, [1, 2, 0]], T[:, [2, 0, 1]]])[i]; n0 = len(Vb); W_ = lisse_(v, Fp, np.stack([np.bincount(idx, k, len(v)) for k in maillot_poids(X0b).T], 1) / np.bincount(idx, minlength=len(v))[:, None], 30)[idx];     # au creux du coude, les deux os se partagent le tissu sans à-coup
+    dedans = np.zeros((len(v), 3)); 
     for j in (0, 1): np.add.at(dedans, idx[C3[:, j]], (Vb[C3[:, 2]] - (Vb[C3[:, 0]] + Vb[C3[:, 1]]) / 2) / np.linalg.norm(Vb[C3[:, 2]] - (Vb[C3[:, 0]] + Vb[C3[:, 1]]) / 2, axis=1, keepdims=True))
     ia, ib = idx[C3[:, 0]], idx[C3[:, 1]]; tg = np.zeros((len(v), 3)); np.add.at(tg, ia, v[ib] - v[ia]); np.add.at(tg, ib, v[ib] - v[ia]); tg /= np.linalg.norm(tg, axis=1, keepdims=True) + 1e-9; bd = np.unique(np.r_[ia, ib]); nm = np.zeros((len(v), 3)); nm[idx] = Nb
     dedans -= tg * (dedans * tg).sum(1, keepdims=True); dedans -= nm * (dedans * nm).sum(1, keepdims=True)                      # droit vers l'intérieur, puis régulier d'un point à l'autre
@@ -167,7 +175,7 @@ def maillot(taille=(1400, 1400), tris=6900):
     for a, b, o_ in C3:
         for z in (a, b):
             if z not in nv: nv[z] = n0 + 2 * len(nv); ns.append((z, o_))
-    z, o_ = np.array(ns).T; du = dedans[idx[z]]; du /= np.linalg.norm(du, axis=1, keepdims=True) + 1e-9; nz = Nb[z]; V1, V2 = Vb[z] - nz * .005, Vb[z] - nz * .007 + du * .022; mel = lambda a, b: np.stack([a, b], 1).reshape(-1, a.shape[1])
+    z, o_ = np.array(ns).T; du = dedans[idx[z]]; du /= np.linalg.norm(du, axis=1, keepdims=True) + 1e-9; nz = Nb[z]; ici = BVHTree.FromPolygons(V.tolist(), F.tolist()); V1 = Vb[z] - nz * .005; V2 = np.array([(lambda r: np.array(r[0]) - np.array(r[1]) * .006)(ici.find_nearest(Vector(p))) for p in Vb[z] + du * .022]); mel = lambda a, b: np.stack([a, b], 1).reshape(-1, a.shape[1])
     q = dict(v=np.concatenate([Vb, mel(V1, V2)]), uv=np.concatenate([UV, mel(UV[z] + .1 * (UV[o_] - UV[z]), UV[z] + .7 * (UV[o_] - UV[z]))]), n=np.concatenate([Nb, mel(-du, -nz)]), w=np.concatenate([W_, mel(W_[z], W_[z])]), t=np.concatenate([T] + [[[b, a, nv[a]], [b, nv[a], nv[b]], [nv[b], nv[a], nv[a] + 1], [nv[b], nv[a] + 1, nv[b] + 1]] for a, b, _ in C3])); pickle.dump((q, (np.clip(C, 0, 1), G, Z * .5 + .5)), open(f'{OUT}/sculptes/maillot.pkl', 'wb')); print('maillot', len(q['v']), 'points', len(q['t']), 'triangles, planche', round(100 * (M == 2).mean()), '%')
 if __name__ == '__main__' and sys.argv[1:] == ['dessin']: maillot()
 elif __name__ == '__main__':

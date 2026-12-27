@@ -172,7 +172,8 @@ public class Goalie : Rig
             edge = new Vector3(edge.x, edge.y, 0).normalized;
             var turn = Quaternion.Slerp(Frame(edge, Vector3.forward), l.rot * Quaternion.Euler(62, 0, 0), b);
             var ankle = Vector3.Lerp(l.pos + l.low + edge * 0.17f - Vector3.forward * 0.235f, l.pos + l.rot * new Vector3(-l.s * 0.09f, 0.225f, -0.16f), b);
-            ankle.y = Mathf.Max(ankle.y, -Tip(bootShape, turn, l.s, Vector3.down).y);
+            float floor = -Tip(bootShape, turn, l.s, Vector3.down).y; // debout, la lame est posée sur la glace et ne quitte le sol qu'avec la jambe
+            ankle.y = Mathf.Max(Mathf.Lerp(floor + l.pos.y + l.low.y, ankle.y, b), floor);
             l.limb.c.position = body.TransformPoint(ankle);
             Rot(l.limb.c, turn);
         }
