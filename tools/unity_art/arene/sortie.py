@@ -1,6 +1,6 @@
 """Patinoire calculée -> Unity : Resources/Models/arene.bytes, Resources/Art/{reflet.hdr,lignes,givre,coeur,beton,tole}*.png|jpg. Après « arene.py cuire » et « sondes ».
 bytes : int32 longueur du JSON, JSON, puis par morceau `nv` sommets de 28 octets (lus tels quels par la carte graphique, voir Rink.cs) : position uint16 x4 (de `lo` à `hi`), normale int8 x4,
-uv float16 x2, lumière uint16 x4 (racine, sur `max`), couleur uint8 x3 (sRGB) et rugosité (x100, +128 : métal) ; puis triangles uint32 x3.
+lumière uint16 x4 (racine, sur `max`), uv float16 x2, couleur uint8 x3 (sRGB) et rugosité (x100, +128 : métal) ; puis triangles uint32 x3.
 Lumière : reçue / pi, 1 = milieu de la glace. `sieges` : x, y, z, angle, lumière rvb. `sondes` : 8 places, 9 coefficients d'Unity x rvb. `glace` : 91 x 40 mesures."""
 import os, sys, json, struct, shutil, numpy as np; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import formes as f
 from PIL import Image
@@ -28,7 +28,7 @@ for nom, l in groupes.items():
     p = np.round((P - lo) / (hi - lo) * 65535).astype(np.uint16); n = np.round(N * 127).astype(np.int8); u = U.astype(np.float16)
     cle = np.concatenate([p.view(np.uint8).reshape(len(p), -1), n.view(np.uint8), u.view(np.uint8).reshape(len(p), -1), A], 1); cle = np.ascontiguousarray(cle).view([('', cle.dtype)] * cle.shape[1]).ravel(); _, i, inv = np.unique(cle, return_index=True, return_inverse=True)
     c = np.stack([np.bincount(inv, C[:, k]) for k in range(3)], 1) / np.bincount(inv)[:, None]; c = np.round(np.sqrt(np.clip(c / haut, 0, 1)) * 65535).astype(np.uint16); v = inv.reshape(-1, 4); t = np.concatenate([v[:, [0, 1, 2]], v[:, [0, 2, 3]]]); t = t[(t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2])].astype(np.uint32)
-    v = np.concatenate([a.view(np.uint8).reshape(len(i), -1) for a in (np.pad(p[i], ((0, 0), (0, 1))), np.pad(n[i], ((0, 0), (0, 1))), u[i].copy(), np.pad(c, ((0, 0), (0, 1))), A[i].copy())], 1); assert v.shape[1] == 28
+    v = np.concatenate([a.view(np.uint8).reshape(len(i), -1) for a in (np.pad(p[i], ((0, 0), (0, 1))), np.pad(n[i], ((0, 0), (0, 1))), np.pad(c, ((0, 0), (0, 1))), u[i].copy(), A[i].copy())], 1); assert v.shape[1] == 28
     parts.append(dict(name=nom, nv=len(i), nt=len(t), at=len(raw))); raw += v.tobytes() + t.tobytes(); print(nom, len(i), 'sommets', len(t), 'triangles')
 exr = lambda nom: np.load(f'{O}/{nom}.npy')
 def hdr(nom, a):  # format Radiance, sans compression

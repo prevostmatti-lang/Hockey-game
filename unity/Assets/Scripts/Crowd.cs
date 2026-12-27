@@ -41,7 +41,7 @@ public class Sheet
     }
 }
 
-/// Public : 42 personnes différentes, assises ou debout. Quatre groupes qui bougent chacun à leur rythme.
+/// Public : 42 personnes différentes, une par siège. Quatre groupes qui bougent chacun à leur rythme.
 public class Crowd
 {
     const int Groups = 4;
@@ -61,7 +61,7 @@ public class Crowd
 
     public void Add(Vector3 seat, Vector3 back, Color light, System.Random rand)
     {
-        int k = rand.NextDouble() < 0.14 ? 42 + rand.Next(6) : rand.Next(42);
+        int k = rand.Next(42);
         if (k == last) k = (k + 17) % 42;
         last = k;
         float s = 0.94f + (float)rand.NextDouble() * 0.1f, w = 0.42f * s, u = (k % 16) / 16f, v = 1 - (k / 16 + 1) * 170 / 1024f;
@@ -69,7 +69,9 @@ public class Crowd
         var p = seat + back * (0.06f + (flip++ % 2) * 0.07f) + side * ((float)rand.NextDouble() - 0.5f) * 0.06f; // un sur deux un peu en retrait : ils ne se coupent pas
         Vector3 lo = p + Vector3.down * 0.06f, hi = p + Vector3.up * 1.055f * s + back * 0.05f;
         const float e = 1.5f / 2048, f = 1.5f / 1024;
-        sheet[rand.Next(Groups)].Quad(lo - side * w, hi - side * w, hi + side * w, lo + side * w, u + e, u + 1 / 16f - e, v + f, v + 170 / 1024f - f, light);
+        float u0 = u + e, u1 = u + 1 / 16f - e;
+        if (rand.Next(2) == 0) (u0, u1) = (u1, u0); // une fois sur deux en miroir : 84 silhouettes
+        sheet[rand.Next(Groups)].Quad(lo - side * w, hi - side * w, hi + side * w, lo + side * w, u0, u1, v + f, v + 170 / 1024f - f, light * (0.8f + 0.3f * (float)rand.NextDouble()));
     }
 
     public void Spawn()
