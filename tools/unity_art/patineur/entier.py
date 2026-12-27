@@ -22,6 +22,6 @@ if __name__ == '__main__':
     H = 900; R = tourne(a); W = int(H * ((z[2] - z[0]) / (z[3] - z[1]) if z else 1)); E = 1.72     # la planche fait 980 points pour 1,66 m
     for n, q, m in scene(sys.argv[3:]):
         o = mesh(n, q['v'], q['t'], m, q['uv'], T=(R, -A_(0, .72, 0))); o.data.normals_split_custom_set_from_vertices(u2b(q['n'] @ R.T).tolist())
-    h = gros[3] if gros else E; c = A_(gros[1], gros[2] - .72, 0) if gros else (A_({'face': .03, 'profil': .16, 'dos': 0}.get(vue, 0), .05, 0)); shot(s, sortie + '.f.png', c + A_(0, .06, 5), c, np.degrees(2 * np.arctan(h * max(1, W / H) / 2 / 5)), (W, H), 24); i = Image.open(sortie + '.f.png').convert('RGB'); os.remove(sortie + '.f.png')
+    h = gros[3] if gros else E; c = A_(gros[1], gros[2] - .72, 0) if gros else (A_({'face': .03, 'profil': .16, 'dos': 0}.get(vue, 0), .05, 0)); shot(s, sortie + '.f.png', c + A_(0, .14, 12), c, np.degrees(2 * np.arctan(h * max(1, W / H) / 2 / 12)), (W, H), 24); i = Image.open(sortie + '.f.png').convert('RGB'); os.remove(sortie + '.f.png')
     if z: P = Image.open(f'{ICI}/../joueur/planches/position.png').convert('RGB').crop(z).resize((W, H), Image.LANCZOS).transpose(Image.FLIP_LEFT_RIGHT); w = Image.new('RGB', (2 * W + 8, H)); w.paste(P, (0, 0)); w.paste(i, (W + 8, 0)); i = w
     i.save(sortie)

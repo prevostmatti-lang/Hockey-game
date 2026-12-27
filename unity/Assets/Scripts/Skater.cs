@@ -45,10 +45,10 @@ public class Skater : Rig
         return b + 0.5f * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
     }
 
-    static readonly Vector3 TopHand = new(-0.18f, 0.945f, 0.21f); // près de la hanche, coude levé dehors : l'avant-bras descend presque dans l'axe du manche, le poignet reste droit
+    static readonly Vector3 TopHand = new(-0.12f, 0.88f, 0.2f); // devant la hanche, bras le long du corps, coude en arrière (planche position)
     static readonly Vector3 U = new(0.6f, 0, 0.8f); // direction talon -> pointe
     static readonly Vector3 Heel = new(0.252f, 0, 0.696f);
-    static readonly Vector3 LowHand = 0.27f * (Heel - TopHand).normalized; // main du bas, sur le manche, depuis celle du haut
+    static readonly Vector3 LowHand = 0.235f * (Heel - TopHand).normalized; // main du bas, sur le manche, depuis celle du haut
     static readonly Vector3 Face = new(-0.052f, 0, 0.039f); // de la palette au centre du palet, côté coup droit
     /// Position du palet porté, dans le repère du joueur : il va et vient avec la palette, qui le pousse d'un côté puis passe par-dessus pour le ramener.
     public Vector3 PuckSpot { get; private set; } = Heel + U * 0.14f + Face;
@@ -289,8 +289,8 @@ public class Skater : Rig
             y = Quaternion.AngleAxis(Mathf.Clamp(roll, -70, 70), axis) * y;
             Rot(l.c, Quaternion.LookRotation(s * Vector3.Cross(axis, y), y));
         }
-        Arm(armL, -1, a, new Vector3(-1, -0.3f - 5 * close, 0.4f), new Vector3(-0.8f, -0.51f, -0.3f), 50); // coude plié, sorti sur le côté ; les paumes se font face, manchettes vers le haut
-        Arm(armR, 1, a + grip * Mathf.Max(0.5f, slide - 0.5f * choke / LowHand.magnitude), new Vector3(0.5f, -0.75f, -0.35f), new Vector3(0.5f, -0.22f, -0.83f), -50); // bras presque tendu, coude vers le bas ; la paume pousse le manche
+        Arm(armL, -1, a, new Vector3(-1, -5 * close, -0.6f), new Vector3(0.14f, -0.44f, -0.89f), 70); // coude plié, en arrière et un peu dehors ; pouces couchés le long du manche, vers la palette
+        Arm(armR, 1, a + grip * Mathf.Max(0.5f, slide - 0.5f * choke / LowHand.magnitude), new Vector3(0.5f, -0.2f, -0.6f), new Vector3(0.28f, -0.38f, -0.88f), -70); // bras presque tendu, coude vers le bas ; la paume pousse le manche
     }
 
     static float Long(Limb l) => (l.la + l.lb) * 0.94f;
