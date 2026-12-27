@@ -862,7 +862,7 @@ public class Game : MonoBehaviour
             Vector3 man = me.root.TransformPoint(new Vector3(0.25f, 0.72f, 0.35f)), disc = puckT.position + Vector3.up * 0.15f;
             var gap = Vector3.ProjectOnPlane(tv - me.root.position, Vector3.up);
             if (gap.magnitude < 3) tv += gap.normalized * (3 - gap.magnitude); // il arrive dessus : elle recule
-            tv.x = Mathf.Clamp(tv.x, -Rink.HalfW + 0.6f, Rink.HalfW - 0.6f);
+            tv.x = Mathf.Clamp(tv.x, -Rink.HX + 0.6f, Rink.HX - 0.6f);
             at = tv;
             look = Vector3.Lerp(man, Vector3.Lerp(disc, goal + Vector3.down * 0.15f, 0.5f), fly);
             f = 2 * Mathf.Atan(Mathf.Lerp(1.15f, 1.35f, fly) / (look - at).magnitude) * Mathf.Rad2Deg;
