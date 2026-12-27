@@ -48,7 +48,7 @@ public class Skater : Rig
     static readonly Vector3 TopHand = new(-0.115f, 0.845f, 0.195f); // devant la hanche, bras le long du corps, coude en arrière (planche position)
     static readonly Vector3 U = new(0.6f, 0, 0.8f); // direction talon -> pointe
     static readonly Vector3 Heel = new(0.185f, 0, 0.68f);
-    static readonly Vector3 LowHand = 0.275f * (Heel - TopHand).normalized; // main du bas, sur le manche, depuis celle du haut
+    static readonly Vector3 LowHand = 0.265f * (Heel - TopHand).normalized; // main du bas, sur le manche, depuis celle du haut
     static readonly Vector3 Face = new(-0.052f, 0, 0.039f); // de la palette au centre du palet, côté coup droit
     /// Position du palet porté, dans le repère du joueur : il va et vient avec la palette, qui le pousse d'un côté puis passe par-dessus pour le ramener.
     public Vector3 PuckSpot { get; private set; } = Heel + U * 0.14f + Face;
@@ -56,7 +56,7 @@ public class Skater : Rig
     public Transform FootR => legR.c;
 
     /// Une seule peau, faite dans la posture de base (tools/unity_art/patineur) ; la crosse est à part.
-    public Skater(Transform parent) : base(parent, "Joueur", Vector3.one, 1.21f)
+    public Skater(Transform parent) : base(parent, "Joueur", Vector3.one, 1.242f)
     {
         cloth = Cloth("joueur");
         Skin(Gear.Mesh("joueur/corps"), cloth, bones);
@@ -211,14 +211,14 @@ public class Skater : Rig
         body.localRotation = tip;
         float sway = -Mathf.Cos((phase - 0.12f) * Mathf.PI * 2) * go * (1 - cross);
         float drop = 0.03f + 0.035f * go + 0.09f * load + 0.04f * Mathf.Abs(leanSide) + 0.05f * cross + 0.1f * halt;
-        const float R = Mathf.Rad2Deg, Tilt = 0.77f;
+        const float R = Mathf.Rad2Deg, Tilt = 0.67f;
         float fold = Tilt + bend + 0.15f * go, spin = twist - 0.2f + 0.1f * sway + 0.17f * look, side = 0.1f * load - 0.08f - 0.06f * sway;
         var waistAt = new Vector3(0.05f * sway - 0.05f * weight, 0.9f - drop, -0.1f - 0.1f * halt + 0.07f * weight); // il s'assoit en arrière pour freiner
         var torso = Quaternion.Euler(fold * R, spin * R, side * R);
         pelvis.position = body.TransformPoint(waistAt);
         Rot(pelvis, Quaternion.Euler(fold * 0.4f * R, twist * 0.3f * R - 42 * halt, 0));
         Rot(chest, torso * upright);
-        Rot(head, torso * Quaternion.Euler((0.09f - Tilt - 0.8f * (fold - Tilt)) * R, -spin * 0.85f * R + look * 20, -side * 0.85f * R)); // la tête reste levée : on regarde le jeu
+        Rot(head, torso * Quaternion.Euler((0.07f - Tilt - 0.8f * (fold - Tilt)) * R, -spin * 0.85f * R + look * 20, -side * 0.85f * R)); // la tête reste levée : on regarde le jeu
 
         void Leg(Limb l, int s)
         {
@@ -289,11 +289,11 @@ public class Skater : Rig
             y = Quaternion.AngleAxis(Mathf.Clamp(roll, -70, 70), axis) * y;
             Rot(l.c, Quaternion.LookRotation(s * Vector3.Cross(axis, y), y));
         }
-        Arm(armL, -1, a, new Vector3(-1, -5 * close, -0.35f), new Vector3(-0.8f, -0.48f, -0.35f), 20); // coude plié, en arrière et un peu dehors ; pouces couchés le long du manche, vers la palette
+        Arm(armL, -1, a, new Vector3(-1, -5 * close, -0.7f), new Vector3(-0.6f, -0.55f, -0.58f), 20); // coude plié, en arrière et un peu dehors ; pouces couchés le long du manche, vers la palette
         Arm(armR, 1, a + grip * Mathf.Max(0.5f, slide - 0.5f * choke / LowHand.magnitude), new Vector3(0.6f, 0, -0.6f), new Vector3(0.78f, -0.08f, -0.62f), -35); // bras presque tendu, coude vers le bas ; la paume pousse le manche
     }
 
-    static float Long(Limb l) => (l.la + l.lb) * 0.95f;
+    static float Long(Limb l) => (l.la + l.lb) * 0.96f;
 
     /// Les bras ont une longueur fixe : c'est la crosse qui s'adapte. La main du haut reste à portée, celle du bas glisse le long du
     /// manche, le talon ne bouge sur la glace que s'il le faut. Renvoie la place de la main du bas (1 : normale).
