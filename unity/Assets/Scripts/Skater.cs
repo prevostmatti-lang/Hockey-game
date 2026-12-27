@@ -261,17 +261,17 @@ public class Skater : Rig
         stick.localPosition = flat * top;
         Vector3 grip = stick.localRotation * LowHand, a = stick.localPosition;
         float close = Mathf.Max(0, 1 - (At(armL.a) - a).magnitude / Long(armL));
-        void Arm(Limb l, int s, Vector3 hand, Vector3 pole)
+        void Arm(Limb l, int s, Vector3 hand, Vector3 pole, Vector3 dos)
         {
             l.pole = Follow(l.pole, pole, 8, dt); // le coude pivote avec un peu d'inertie
             Reach(l, hand, l.pole);
-            // le manche passe dans le creux des doigts, pouce vers la palette ; le poignet tourne : on voit le dessus du gant, pas la paume
+            // le manche passe dans le creux des doigts, pouce vers la palette ; os de la main : x le long du manche, y vers le dos de la main, z vers le poignet
             var axis = grip.normalized;
-            var y = Quaternion.AngleAxis(-s * 0.9f * R, axis) * Vector3.ProjectOnPlane(At(l.b) - At(l.c), axis).normalized;
-            Rot(l.c, Quaternion.LookRotation(-s * Vector3.Cross(y, axis), y));
+            var y = Vector3.ProjectOnPlane(dos, axis);
+            Rot(l.c, Quaternion.LookRotation(s * Vector3.Cross(axis, y), y));
         }
-        Arm(armL, -1, a, new Vector3(-0.95f, -0.2f - 1.5f * close, -0.2f)); // coude plié, sorti sur le côté ; main près de l'épaule : coude vers le bas
-        Arm(armR, 1, a + grip * slide, new Vector3(0.5f, -0.75f, -0.35f)); // bras presque tendu, coude vers le bas
+        Arm(armL, -1, a, new Vector3(-0.8f, -0.1f - 1.5f * close, -0.75f), new Vector3(-0.35f, 0.65f, 0.65f)); // coude plié, sorti sur le côté et derrière ; dos de la main devant et dehors
+        Arm(armR, 1, a + grip * slide, new Vector3(0.5f, -0.75f, -0.35f), new Vector3(0.1f, -0.55f, -0.8f)); // bras presque tendu, coude vers le bas ; la paume pousse le manche
     }
 
     static float Long(Limb l) => (l.la + l.lb) * 0.94f;
