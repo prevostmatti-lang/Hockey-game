@@ -301,6 +301,25 @@ public static class HockeyBuild
             }
             Debug.Log($"HOCKEY: tir, vitesse du palet image par image (m/s) :{speeds}");
         }
+        if (what.Contains("film"))
+        {
+            // cinq tirs, un vers chaque trou, filmés de près à 60 images par seconde : Captures/film/<tir>-<image>.jpg
+            Directory.CreateDirectory("Captures/film");
+            for (int hole = 0; hole < 5; hole++)
+            {
+                Approach(2);
+                g.Shoot(hole);
+                for (int i = 0; i < 84; i++)
+                {
+                    Run(1, Vector2.zero);
+                    g.cam.transform.position = new Vector3(hole == 3 || hole == 1 ? -1.5f : 1.5f, 1.15f, 21.6f);
+                    g.cam.transform.LookAt(new Vector3(0, 0.62f, 25.2f));
+                    g.cam.fieldOfView = 34;
+                    Save($"film/{hole}-{i:000}", 640, 480);
+                }
+                Debug.Log($"HOCKEY: film trou {hole} : {(g.goals > 0 ? "but" : g.Caught ? "palet bloqué" : "arrêt")}");
+            }
+        }
         if (what.Contains("reference"))
         {
             // scène de référence, toujours pareille : joueur lancé vers la cage, gardien en place ; cinq cadrages fixes pour comparer avant et après
