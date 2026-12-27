@@ -462,6 +462,8 @@ public static class HockeyBuild
                     Run(k > 0 ? 8 : 9, new Vector2(-0.4f, 1));
                     Close($"x{k}-face{i}", "Joueur", new Vector3(0.5f, 1.1f, 3.6f), 0.7f, 36, 300, 380);
                     Close($"x{k}-dos{i}", "Joueur", new Vector3(0, 1.4f, -3.6f), 0.7f, 36, 300, 380);
+                    if (i == 3) foreach (var (vue, d) in new[] { ("face", new Vector3(0.3f, 1.2f, 2.4f)), ("gauche", new Vector3(-2.2f, 1.3f, 1f)), ("droite", new Vector3(2.2f, 1.3f, 1f)) })
+                        Close($"x{k}-mains-{vue}", "Joueur", d, 0.9f, 30, 800, 800);
                 }
             }
         }
