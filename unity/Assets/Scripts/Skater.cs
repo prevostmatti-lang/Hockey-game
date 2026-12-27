@@ -286,7 +286,7 @@ public class Skater : Rig
             // `wrist` : angle entre l'avant-bras et le dos de la main dans la posture de base ; ailleurs la main tourne autour du manche avec l'avant-bras, sans casser le poignet
             var fore = Vector3.ProjectOnPlane(At(l.b) - At(l.c), axis);
             float roll = Vector3.SignedAngle(y, Quaternion.AngleAxis(wrist, axis) * fore, axis) * Mathf.Clamp01(fore.magnitude / 0.15f);
-            y = Quaternion.AngleAxis(Mathf.Clamp(roll, -70, 70), axis) * y;
+            y = Quaternion.AngleAxis(Mathf.Clamp(roll, -130, 130), axis) * y;
             Rot(l.c, Quaternion.LookRotation(s * Vector3.Cross(axis, y), y));
         }
         Arm(armL, -1, a, new Vector3(-1, -0.3f, 0.4f - 5 * close), new Vector3(-0.8f, -0.51f, -0.3f), 50); // coude plié, sorti sur le côté, puis en arrière quand le corps penche ; les paumes se font face, manchettes vers le haut
