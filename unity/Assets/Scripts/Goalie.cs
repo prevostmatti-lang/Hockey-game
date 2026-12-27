@@ -202,7 +202,7 @@ public class Goalie : Rig
         mitt.localPosition = handL + palm;
 
         // crosse : la main la tient en haut de la partie large ; le talon se pose sur la glace, jamais dessous
-        var aim = new Vector3(Mathf.Lerp(Mathf.Lerp(0.24f, 0.18f, five), 0.04f, down) + (saveHole == 4 ? save * (savePoint.x + 0.1f) : toward * 0.35f), Mathf.Lerp(0.16f, 0.03f, five), Mathf.Lerp(0.52f, 0.6f, down)); // il pousse : sa crosse décolle de la glace, le palet passe dessous
+        var aim = new Vector3(Mathf.Lerp(Mathf.Lerp(0.18f, 0.12f, five), 0.04f, down) + (saveHole == 4 ? save * (savePoint.x + 0.1f) : toward * 0.35f), Mathf.Lerp(0.16f, 0.03f, five), Mathf.Lerp(0.46f, 0.6f, down)); // il pousse : sa crosse décolle de la glace, le palet passe dessous
         float drop = handR.y - aim.y;
         Vector3 flat = new Vector3(aim.x - handR.x, 0, aim.z - handR.z).normalized, spot;
         if (drop < Grip * 0.985f) spot = new Vector3(handR.x, aim.y, handR.z) + flat * Mathf.Sqrt(Grip * Grip - drop * drop);
@@ -217,7 +217,7 @@ public class Goalie : Rig
         shaft.localPosition = heel - Vector3.up * 0.012f;
         shaft.localRotation = Frame(dir, Vector3.forward);
         blade.localPosition = new Vector3(heel.x, Mathf.Max(0, heel.y - 0.03f), heel.z);
-        blade.localRotation = Quaternion.Euler(0, Mathf.Lerp(16, 4, down), 0); // la palette avance un peu vers le tireur
+        blade.localRotation = Quaternion.Euler(0, Mathf.Lerp(28, 12, down), 0); // la palette avance un peu vers le tireur
     }
 
     void PoseLeg(Leg l, float want, float side, float five, float go, float dt)

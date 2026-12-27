@@ -7,7 +7,7 @@ def de_a(a, b):  # Quaternion.FromToRotation
     a, b = u_(a), u_(b); v = np.cross(a, b); c = a @ b; K = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]]); return np.eye(3) + K + K @ K / (1 + c)
 def cadre(le_long, face): y = u_(le_long); z = u_(face - y * (face @ y)); return np.stack([np.cross(y, z), y, z], 1)   # Goalie.Frame
 def slerp(a, b, t): a, b = u_(a), u_(b); w = np.arccos(np.clip(a @ b, -1, 1)); return (np.sin((1 - t) * w) * a + np.sin(t * w) * b) / np.sin(w)
-MAIN, GRIP, VISE = np.array([.39, .70, .245]), .72, np.array([.18, .03, .52])
+MAIN, GRIP, VISE = np.array([.39, .70, .245]), .72, np.array([.12, .03, .46])
 def prise(B):
     (Ra, s), (Rb, e), (_, h) = B['upR'], B['foreR'], B['palmR']; dA, dB = Ra.T @ (e - s), Rb.T @ (h - e); la, lb = np.linalg.norm(dA), np.linalg.norm(dB)
     d = MAIN - s; L = min(np.linalg.norm(d), (la + lb) * .995); d = u_(d); c = np.clip((la * la + L * L - lb * lb) / (2 * la * L), -1, 1); p = np.array([.5, -1, -.4]); q = u_(p - d * (p @ d)); e2 = s + d * la * c + q * la * np.sqrt(1 - c * c); h2 = s + d * L
