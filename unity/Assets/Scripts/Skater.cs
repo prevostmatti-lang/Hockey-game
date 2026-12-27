@@ -14,6 +14,7 @@ public class Skater : Rig
     float halt, stopT, go, pace, shift, phase, swing, lift, twist, bend, leanSide, strikeT = 9, strikeAim, dribble, weight;
     Vector3 reach;
     bool strikeHigh;
+    float choke; // de combien la main du haut a glissé vers le bas du manche (m)
     float crossT, crossS, until; // 0 : foulée droite, 1 : pas croisés ; moment du cycle où le croisé en cours est fini
     int inside; // côté intérieur du virage
 
@@ -270,7 +271,10 @@ public class Skater : Rig
         float back = Vector3.SignedAngle(Vector3.ProjectOnPlane(move * blade, Vector3.up), Vector3.ProjectOnPlane(aim - top, Vector3.up), Vector3.up);
         stick.localRotation = flat * Quaternion.AngleAxis(Mathf.Clamp(back, -12, 12), Vector3.up) * move * hold;
         stick.localPosition = flat * top;
-        Vector3 grip = stick.localRotation * LowHand, a = stick.localPosition;
+        Vector3 grip = stick.localRotation * LowHand, a = stick.localPosition, spine = torso * Vector3.up;
+        // très penché ou accroupi, l'épaule descend : la main du haut descend un peu le long du manche, pour rester aussi bas que d'habitude (17 cm sous l'épaule)
+        choke = Follow(choke, Mathf.Clamp((Vector3.Dot(a - At(armL.a), spine) + 0.17f) / Mathf.Max(0.5f, -Vector3.Dot(grip.normalized, spine)), 0, 0.13f), 9, dt);
+        a += grip.normalized * choke;
         float close = Mathf.Max(0, 0.6f - (At(armL.a) - a).magnitude / Long(armL)); // la main du haut plus près de l'épaule que d'habitude : le coude descend
         void Arm(Limb l, int s, Vector3 hand, Vector3 pole, Vector3 dos, float wrist)
         {
@@ -286,7 +290,7 @@ public class Skater : Rig
             Rot(l.c, Quaternion.LookRotation(s * Vector3.Cross(axis, y), y));
         }
         Arm(armL, -1, a, new Vector3(-1, 0.4f - 5 * close, -0.15f), new Vector3(-0.8f, -0.35f, 0), 14.5f); // coude plié, sorti sur le côté ; les paumes se font face, manchettes vers le haut
-        Arm(armR, 1, a + grip * slide, new Vector3(0.5f, -0.75f, -0.35f), new Vector3(0.8f, -0.05f, -0.55f), -22); // bras presque tendu, coude vers le bas ; la paume pousse le manche
+        Arm(armR, 1, a + grip * Mathf.Max(0.5f, slide - 0.5f * choke / LowHand.magnitude), new Vector3(0.5f, -0.75f, -0.35f), new Vector3(0.8f, -0.05f, -0.55f), -22); // bras presque tendu, coude vers le bas ; la paume pousse le manche
     }
 
     static float Long(Limb l) => (l.la + l.lb) * 0.94f;
