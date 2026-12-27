@@ -281,6 +281,27 @@ public static class HockeyBuild
             }
             Debug.Log($"HOCKEY: tir, vitesse du palet image par image (m/s) :{speeds}");
         }
+        if (what.Contains("reference"))
+        {
+            // scène de référence, toujours pareille : joueur lancé vers la cage, gardien en place ; cinq cadrages fixes pour comparer avant et après
+            g.Play(1);
+            g.Place(new Vector3(3.2f, 0, 10), -14);
+            Run(74, new Vector2(0, 1));
+            void View(string name, Vector3 from, Vector3 to, float zoom, int w = 1600, int h = 900)
+            {
+                g.cam.fieldOfView = zoom;
+                g.cam.transform.position = from;
+                g.cam.transform.LookAt(to);
+                Save("ref-" + name, w, h);
+            }
+            var p = GameObject.Find("Joueur").transform.position;
+            Save("ref-jeu", 1080, 1920);
+            View("generale", new Vector3(-10, 5.2f, 6), new Vector3(1, 0.4f, 22), 46);
+            View("proche", p + new Vector3(-1.5f, 1.35f, 2.1f), p + Vector3.up * 0.92f, 42);
+            View("glace", new Vector3(-3.4f, 0.16f, 15.2f), new Vector3(0.7f, 0.75f, 24), 44);
+            View("bande", new Vector3(6.6f, 1.5f, 22.6f), new Vector3(11.4f, 0.95f, 27.4f), 52);
+            View("gardien", new Vector3(1.5f, 1.15f, 22), new Vector3(-0.1f, 0.62f, 25.2f), 34);
+        }
         if (what.Contains("physique"))
         {
             // patinage : départ, arrêt et rayon de virage ; palet : sortie de bande et rotation
