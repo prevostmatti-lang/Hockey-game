@@ -918,8 +918,8 @@ public class Game : MonoBehaviour
         me.Show(!eyes || state == State.Aim && new Vector2(camPos.x - pos.x, camPos.z - pos.z).magnitude > 2);
         for (int i = 0; i < 4; i++)
         {
-            var foot = (i < 2 ? (Rig)me : keeper).Foot(i % 2);
-            feet[i] = new Vector4(foot.x, foot.z, i < 2 ? 0.07f : 0.1f, Mathf.Clamp01(1.4f - foot.y * 4)); // un patin levé n'assombrit plus la glace
+            var foot = i < 2 ? me.Foot(i) : keeper.Foot(i - 2) + keeper.root.forward * 0.1f; // le bas des jambières dépasse devant les patins
+            feet[i] = new Vector4(foot.x, foot.z, i < 2 ? 0.07f : 0.17f, Mathf.Clamp01(1.4f - foot.y * 4)); // un patin levé n'assombrit plus la glace
         }
         Shader.SetGlobalVectorArray("_Under", feet);
         cam.transform.position = camPos;
