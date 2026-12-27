@@ -3,7 +3,7 @@ Resources/Models/{joueur,gardien}.bytes et Resources/Art/{joueur,maillot,gardien
 bytes : int32 longueur du JSON, JSON {parts: [{name, nv, nt, at, skin}], joints}, puis par pièce : position int16 x3 (1/16000 m), normale int8 x3,
 uv uint16 x2, ombre uint8, [os uint8 x4, poids uint8 x4, le plus fort d'abord], triangles uint16 x3. `joints` : dans le repère du jeu complet (+x à gauche). Repère du reste : +x à sa droite, +z devant."""
 import io, json, os, struct, subprocess, numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../..'); M, S = f'{R}/assets/models', f'{R}/unity/Assets/Resources'; T = 2048
 MIR = np.array([-1, 1, 1.])
 def entete(d): n = struct.unpack('<i', d[:4])[0]; return json.loads(d[4:4 + n]), 4 + n
@@ -60,7 +60,7 @@ PLIS = np.asarray(Image.open(os.path.join(os.path.dirname(os.path.abspath(__file
 def deplie(C):
     """Enlève les ombres peintes dans le tissu (chaque teinte retrouve presque sa clarté d'origine), puis assombrit le creux des vrais plis."""
     C = C.copy(); L = C.max(2); vif = (L - C.min(2)) / (L + 1e-6) > .4; haut = np.arange(T)[:, None] < 1024
-    for m in (vif & haut, vif & ~haut, ~vif & (L > .6), ~vif & (L < .3)): m = m & tissu; C[m] = C[m] * .15 + np.median(C[m], 0) * .85  # teinte vive du maillot, de la culotte ; blanc ; noir
+    for m in (vif & haut, vif & ~haut, ~vif & (L > .6), ~vif & (L < .3)): m = m & tissu; f = np.asarray(Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.5))) / 255.; k = (f * 2 - 1).clip(0, 1)[..., None] * .85; C = C * (1 - k) + np.median(C[m], 0) * k  # teinte vive du maillot, de la culotte ; blanc ; noir
     return C * np.where(tissu, .80 + .40 * PLIS[..., 2], 1).clip(0, 1.08)[..., None]
 
 def peau(C, x0, y0, x1, y1):
