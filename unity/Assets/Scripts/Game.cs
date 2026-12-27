@@ -284,11 +284,11 @@ public class Game : MonoBehaviour
         if (beat > 0 || state != State.Skate || !InRange) return;
         var d = (new Vector3(0, 0, Rink.GoalZ) - pos).normalized;
         float side = Vector3.Dot(vel, Vector3.Cross(Vector3.up, d));
-        if (Mathf.Abs(side) < 2.3f) return; // il faut vraiment partir d'un côté, puis de l'autre : un petit virage n'est pas une feinte
+        if (Mathf.Abs(side) < 2) return; // il faut vraiment partir d'un côté, puis de l'autre : un petit virage n'est pas une feinte
         int s = side > 0 ? 1 : -1;
         if (cut == -s && stateT - cutT < 1.25f) // à pleine vitesse, un crochet vif prend 0,9 s
         {
-            float far = (pos - keep).magnitude, q = 0.4f * Mathf.InverseLerp(1.25f, 0.65f, stateT - cutT) + 0.3f * Mathf.InverseLerp(2.3f, 4, Mathf.Abs(side)) + 0.3f * Mathf.InverseLerp(14, 9, far) * Mathf.InverseLerp(2, 4, far);
+            float far = (pos - keep).magnitude, q = 0.4f * Mathf.InverseLerp(1.25f, 0.65f, stateT - cutT) + 0.3f * Mathf.InverseLerp(2, 4, Mathf.Abs(side)) + 0.3f * Mathf.InverseLerp(14, 9, far) * Mathf.InverseLerp(2, 4, far);
             bool bites = rand.NextDouble() < level.bite * (0.35f + 0.85f * q) * Mathf.Pow(0.6f, tricks);
             if (bites)
             {
@@ -649,7 +649,7 @@ public class Game : MonoBehaviour
         bool stop = state == State.Result || state == State.Shot && (struck && flight > 0.4f || Flat(pos, keep) < 4.5f); // il finit son geste, puis il freine avant le gardien
         bool soft = cam.aspect < 1 && state != State.Menu; // en portrait l'image est étroite : un virage y paraît bien plus violent
         // Les carres tiennent une force de côté limitée : lancé, le virage est large ; plus lent, il devient serré (rayon = v² / accroche).
-        float grip = soft ? 9.5f : 12, sharp = Mathf.Min(soft ? 1.8f : 2.6f, grip / Mathf.Max(v, 1)), bend = 0, rate = 0;
+        float grip = soft ? 11.5f : 13.5f, sharp = Mathf.Min(soft ? 1.8f : 2.6f, grip / Mathf.Max(v, 1)), bend = 0, rate = 0;
         if (move.magnitude > 0.12f)
         {
             float to = Mathf.Atan2(move.x, Mathf.Max(move.y, -0.2f) + 0.35f); // par rapport à la caméra
