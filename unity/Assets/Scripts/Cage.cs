@@ -17,6 +17,10 @@ public class Cage
     /// Pour les contrôles (mètres) : gonflement du filet, et plus grand mouvement d'un nœud à la dernière image.
     public float Bulge { get { float m = 0; for (int i = 0; i < p.Length; i++) m = Mathf.Max(m, (p[i] - home[i]).magnitude); return m; } }
     public bool BottleOff => bottleOff;
+    /// Nœuds du filet, pour le ralenti.
+    public Vector3[] Points => p;
+    public void Show(Vector3[] net) { mesh.vertices = net; }
+    public Transform Bottle => bottle;
     public float Stir { get { float m = 0; if (awake > 0) for (int i = 0; i < p.Length; i++) m = Mathf.Max(m, (p[i] - old[i]).magnitude); return m; } }
     float awake, kick;
     Vector3 bottlePos, bottleVel, bottleSpin;

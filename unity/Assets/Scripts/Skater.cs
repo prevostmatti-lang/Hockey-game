@@ -61,6 +61,10 @@ public class Skater : Rig
         mesh.bindposes = System.Array.ConvertAll(rest, p => Matrix4x4.Translate(-p));
         Skin(mesh, cloth, bones);
         stick = Gear.Spawn("joueur/crosse", body, cloth);
+        var shaft = stick.GetComponentInChildren<MeshFilter>();
+        shaft.sharedMesh = shaftMesh = Object.Instantiate(shaft.sharedMesh); // la sienne : elle plie
+        straight = shaftMesh.vertices;
+        bowed = shaftMesh.vertices;
         upright = Quaternion.FromToRotation(rest[2] - rest[0], Vector3.up);
         Pose(0);
         Mirror();
@@ -72,6 +76,28 @@ public class Skater : Rig
     Vector3 start, cocked, away; // le palet au début du geste, ramené en arrière, à son départ
     float strokeT = -1, windT, pushT;
     public bool Winding => strokeT >= 0;
+    public float Late { get; private set; } // le geste a fini un peu avant la fin de l'image : le palet est déjà parti depuis ce temps-là
+
+    // Manche : pendant la poussée, les mains avancent et le palet résiste ; il plie, puis se détend.
+    public float Flex { get; private set; }
+    readonly Mesh shaftMesh;
+    readonly Vector3[] straight, bowed;
+    public void Bend(float f)
+    {
+        if (Mathf.Abs(f - Flex) < 1e-5f) return;
+        Flex = f;
+        Vector3 along = Heel - TopHand, way = Vector3.ProjectOnPlane(new Vector3(Mathf.Sin(strikeAim), 0, Mathf.Cos(strikeAim)), along);
+        for (int i = 0; i < straight.Length; i++)
+        {
+            float s = Mathf.Clamp01(Vector3.Dot(straight[i], along) / along.sqrMagnitude);
+            bowed[i] = straight[i] + way * (f * 4 * s * (1 - s));
+        }
+        shaftMesh.vertices = bowed;
+    }
+
+    // Une poussée vient de commencer (pour le son) ; force de la poussée en cours : 1 en moyenne.
+    public bool Pushed { get; private set; }
+    public float Drive => 1 + 0.6f * go * Mathf.Cos((phase - 0.05f) * Mathf.PI * 4);
 
     /// Trajet du palet : à portée de crosse, et jamais dans les patins. `aim` : angle vers la cible, dans le repère du joueur (radians, + à droite).
     static (Vector3 cocked, Vector3 away) Sweep(float aim)
@@ -103,7 +129,9 @@ public class Skater : Rig
         go = Mathf.Clamp01(pace / 3.6f);
         stopT = Mathf.MoveTowards(stopT, brake ? 1 : 0, dt * (brake ? 4 : 3));
         halt = Ease(stopT);
+        float before = phase;
         phase += dt * (0.6f + 0.09f * pace) * (1 - 0.25f * crossT) * go; // de longues poussées, pas des petits pas
+        Pushed = go > 0.15f && !brake && Mathf.Floor(phase * 2) > Mathf.Floor(before * 2);
         dribble += dt * (3 + pace * 0.5f);
         strikeT += dt;
 
@@ -123,7 +151,7 @@ public class Skater : Rig
             wTwist = -0.3f + 0.75f * coil; // les épaules s'éloignent de la cible, puis tournent vers elle
             wWeight = 1 - 1.8f * coil;
             (w, wrist) = (300, 45); // pendant le geste, la palette ne quitte pas le palet
-            if (strokeT >= windT + pushT) (strokeT, strikeT, load) = (-1, 0, 0);
+            if (strokeT >= windT + pushT) (Late, strokeT, strikeT, load) = (Mathf.Min(dt, strokeT - windT - pushT), -1, 0, 0);
         }
         else if (strikeT < 0.62f)
         {
@@ -141,6 +169,7 @@ public class Skater : Rig
             wSwing = Mathf.Sin(dribble) * wide * (1 - load) + 0.4f * load;
             wTwist = 0.45f * load;
         }
+        Bend(Mathf.Lerp(Flex, wind && strokeT > windT ? 0.0021f / Mathf.Max(0.05f, pushT) : 0, 1 - Mathf.Exp(-(wind ? 60 : 35) * dt))); // tir fort, poussée brève : il plie plus (4 cm au plus)
         swing = Follow(swing, wSwing, w, dt);
         lift = Follow(lift, wLift, w, dt);
         reach = Follow(reach, wReach, w, dt);
@@ -167,7 +196,7 @@ public class Skater : Rig
         float look = leanSide * cross; // la tête et les épaules tournent dans le virage
 
         // le buste accompagne la foulée : il passe au-dessus de la jambe d'appui et tourne un peu
-        var tip = Quaternion.Euler(0, 0, -leanSide * (20 + 6 * cross));
+        var tip = Quaternion.Euler(0, 0, -leanSide * (27 + 6 * cross));
         body.localRotation = tip;
         float sway = -Mathf.Cos((phase - 0.12f) * Mathf.PI * 2) * go * (1 - cross);
         float drop = 0.03f + 0.035f * go + 0.09f * load + 0.04f * Mathf.Abs(leanSide) + 0.05f * cross + 0.1f * halt;

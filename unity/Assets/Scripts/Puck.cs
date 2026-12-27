@@ -80,7 +80,7 @@ public class Puck
         }
         if (inNet && z < 0.05f && vel.z < 0) { vel.z *= -0.1f; pos.z = Rink.GoalZ + 0.05f; } // un but reste un but
         float gap = Rink.Edge(pos, out var o);
-        if (gap < R) Bounce(-o, 0.55f, R - gap, "board");
+        if (gap < R) Bounce(-o, Mathf.Lerp(0.65f, 0.42f, Vector3.Dot(vel, o) / 25), R - gap, "board");
     }
 
     void Bounce(Vector3 n, float e, float push, string kind)
@@ -90,10 +90,20 @@ public class Puck
         if (vn >= 0) return;
         var before = vel;
         vel -= (1 + e) * vn * n;
+        // la tranche frotte : le choc freine le palet le long de la bande et le fait tourner, et un palet qui tourne repart de travers
+        Vector3 r = -n * R, slip = vel + Vector3.Cross(new Vector3(0, spin.y * Mathf.Deg2Rad, 0), r);
+        slip = new Vector3(slip.x, 0, slip.z) - new Vector3(n.x, 0, n.z) * Vector3.Dot(slip, n);
+        float m = slip.magnitude;
+        if (m > 0.01f)
+        {
+            var j = slip * (-Mathf.Min(0.2f * (1 + e) * -vn, m / 3) / m); // m / 3 : disque plein, au-delà il roule sans glisser
+            vel += j;
+            spin.y += Vector3.Cross(r, j).y * 2 / (R * R) * Mathf.Rad2Deg;
+        }
         if (vn > -1) return;
         hit = kind;
         hitVel = before;
-        if (kind != "board") spin += new Vector3(vel.z * 60, 500, -vel.x * 60);
+        if (kind != "board") spin += new Vector3(vel.z * 60, 0, -vel.x * 60);
     }
 
     /// Vitesse de départ pour toucher `target` à la vitesse horizontale `speed` (gravité et air compris).

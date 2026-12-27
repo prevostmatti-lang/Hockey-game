@@ -281,6 +281,63 @@ public static class HockeyBuild
             }
             Debug.Log($"HOCKEY: tir, vitesse du palet image par image (m/s) :{speeds}");
         }
+        if (what.Contains("physique"))
+        {
+            // patinage : départ, arrêt et rayon de virage ; palet : sortie de bande et rotation
+            foreach (float forme in new[] { 390 / 700f, 760 / 350f })
+            {
+                g.Play(1);
+                g.cam.aspect = forme;
+                var body = GameObject.Find("Joueur").transform;
+                g.Place(new Vector3(0, 0, -20), 0);
+                Vector3 Fast(Vector2 m) { var a = body.position; Run(1, m); return (body.position - a) * 60; }
+                float t5 = 0, top = 0;
+                for (int i = 1; i <= 180; i++) { top = Fast(new Vector2(0, 1)).magnitude; if (t5 == 0 && top > 5) t5 = i / 60f; }
+                string turns = "";
+                g.Place(new Vector3(-6, 0, -14), 0);
+                Run(150, new Vector2(0, 1));
+                for (int i = 0; i < 90; i++)
+                {
+                    float y0 = body.eulerAngles.y, v = Fast(new Vector2(1, 0.3f)).magnitude, w = Mathf.DeltaAngle(y0, body.eulerAngles.y) * Mathf.Deg2Rad * 60;
+                    if (i % 15 == 14) turns += $" {v:0.0} m/s {v / Mathf.Max(0.01f, Mathf.Abs(w)):0.0} m ({v * Mathf.Abs(w) / 9.81f:0.0} g)";
+                }
+                g.Place(new Vector3(0, 0, -20), 0);
+                Run(180, new Vector2(0, 1));
+                float from = body.position.z;
+                int stop = 0;
+                while (stop < 200 && Fast(new Vector2(0, -1)).magnitude > 0.4f) stop++;
+                Debug.Log($"HOCKEY: patinage {(forme < 1 ? "portrait" : "paysage")} : 5 m/s en {t5:0.00} s, {top:0.0} m/s en 3 s ; virage :{turns} ; arrêt en {stop / 60f:0.0} s, {body.position.z - from:0.0} m");
+            }
+            foreach (float a in new[] { 15f, 45f, 75f })
+            {
+                var p = new Puck { pos = new Vector3(8, 0.02f, 0), vel = new Vector3(Mathf.Sin(a * Mathf.Deg2Rad), 0, Mathf.Cos(a * Mathf.Deg2Rad)) * 20 };
+                while (p.vel.x > 0) p.Step(1 / 240f);
+                Debug.Log($"HOCKEY: palet sur la bande à {a} degrés, 20 m/s : ressort à {Mathf.Atan2(-p.vel.x, p.vel.z) * Mathf.Rad2Deg:0} degrés, {p.vel.magnitude:0.0} m/s, {p.spin.y / 360:0.0} tours/s");
+            }
+        }
+        if (what.Contains("ralenti"))
+        {
+            // le ralenti télé après un but, en portrait puis en paysage
+            foreach (var (nom, w, h) in new[] { ("p", 390, 700), ("l", 760, 350) })
+                for (int essai = 0; essai < 60; essai++)
+                {
+                    Approach(0);
+                    int hole = 0;
+                    for (int i = 1; i < 5; i++) if (g.Openness(i) > g.Openness(hole)) hole = i;
+                    g.cam.aspect = w / (float)h;
+                    g.Shoot(hole);
+                    for (int i = 0; i < 400 && g.state is Game.State.Shot or Game.State.Result; i++) g.Tick(g.Slow / 60, 1 / 60f, Vector2.zero);
+                    if (g.state != Game.State.Replay) continue;
+                    int n = 0, len = 0;
+                    for (; len < 600 && g.state == Game.State.Replay; len++)
+                    {
+                        if (len % 24 == 4 && n < 14) Save($"r{nom}{n++}", w, h);
+                        g.Tick(1 / 60f, 1 / 60f, Vector2.zero);
+                    }
+                    Debug.Log($"HOCKEY: ralenti {nom} : {len / 60f:0.0} s, {n} images");
+                    break;
+                }
+        }
         if (what.Contains("croise"))
         {
             // à-coups des chevilles et des genoux, dans le repère du joueur : tout droit, puis au menu (il tourne en rond), puis des virages courts

@@ -97,7 +97,7 @@ public class Hud : MonoBehaviour
     public void Refresh()
     {
         bool aim = g.state == Game.State.Aim;
-        info.state = g.state switch { Game.State.Menu => "menu", Game.State.End => "end", Game.State.Aim => "aim", Game.State.Skate => "skate", Game.State.Loose => "loose", _ => "shot" };
+        info.state = g.state switch { Game.State.Menu => "menu", Game.State.End => "end", Game.State.Aim => "aim", Game.State.Skate => "skate", Game.State.Loose => "loose", Game.State.Replay => "replay", _ => "shot" };
         info.level = g.level.name;
         info.tryNo = g.tryNo;
         info.tries = Game.Tries;
