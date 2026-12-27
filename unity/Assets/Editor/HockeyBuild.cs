@@ -163,6 +163,7 @@ public static class HockeyBuild
         EditorSceneManager.OpenScene(ScenePath);
         Directory.CreateDirectory("Captures");
         var g = Object.FindFirstObjectByType<Game>();
+        Game.Ultra = !System.Array.Exists(args, a => a == "-telephone");
         g.Build();
         g.Demo();
         foreach (var sk in Object.FindObjectsByType<SkinnedMeshRenderer>(FindObjectsSortMode.None)) sk.forceMatrixRecalculationPerRender = true; // plusieurs photos dans la même image
@@ -572,7 +573,7 @@ public static class HockeyBuild
             log += $", sans les projecteurs d'appoint {Time(120):0.00} ms";
             glass = false;
             log += $", ni le miroir {Time(120):0.00} ms";
-            Debug.Log("HOCKEY: une image : " + log);
+            Debug.Log((Game.Ultra ? "HOCKEY: ultra" : "HOCKEY: téléphone") + ", une image : " + log);
         }
         if (what.Contains("bandes"))
         {

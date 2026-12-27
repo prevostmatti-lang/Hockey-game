@@ -71,7 +71,7 @@ public static class Rink
         return sh;
     }
 
-    public const int IceLayer = 4; // glace et ce qui est posé dessus : le miroir (Miroir.cs) ne les voit pas
+    public const int IceLayer = 4; // glace, ce qui est posé dessus et coques des sièges : le miroir (Miroir.cs) ne les voit pas
 
     public static void Build(Transform root, bool fine)
     {
@@ -92,7 +92,9 @@ public static class Rink
             foreach (int x in new[] { 1, -1 }) foreach (int z in new[] { 1, -1 })
             {
                 if (p.name == "annonces" && (x < 0 || z < 0)) continue; // un texte ne se retourne pas
-                Put(p.name, root, mesh, mat).localScale = new Vector3(x, 1, z);
+                var part = Put(p.name, root, mesh, mat);
+                part.localScale = new Vector3(x, 1, z);
+                if (p.name.StartsWith("sieges")) part.gameObject.layer = IceLayer; // cachés par le public dans un reflet flou
             }
         }
 

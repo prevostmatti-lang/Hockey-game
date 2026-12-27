@@ -71,7 +71,7 @@ public class Game : MonoBehaviour
     public Fingers Fingers => fingers;
     readonly List<Transform> lamps = new();
     public Miroir mirror;
-    /// Profil « ULTRA REALISM » : tous les sièges, cinq ombres, miroir en pleine finesse. Sinon la version téléphone.
+    /// Profil « ULTRA REALISM » : tous les sièges, cinq ombres, miroir plus fin. Sinon la version téléphone.
     public static bool Ultra = !Application.isMobilePlatform;
 
     void Start()
@@ -123,6 +123,7 @@ public class Game : MonoBehaviour
             spotlight.range = 60;
             spotlight.spotAngle = 40; // de si loin, la lumière arrive partout pareil
             spotlight.innerSpotAngle = 39;
+            spotlight.GetUniversalAdditionalLightData().softShadowQuality = SoftShadowQuality.Low;
             lamps.Add(spotlight.transform);
         }
 
@@ -189,7 +190,7 @@ public class Game : MonoBehaviour
         vol.sharedProfile = Resources.Load<VolumeProfile>("Look");
         lens = vol.profile.Add<LensDistortion>(true);
 
-        mirror = new Miroir(cam, Ultra ? 1 : 0.5f);
+        mirror = new Miroir(cam, Ultra ? 0.6f : 0.4f);
         foreach (var t in new[] { arrow, spot }) foreach (var q in t.GetComponentsInChildren<Transform>()) q.gameObject.layer = Rink.IceLayer;
     }
 
