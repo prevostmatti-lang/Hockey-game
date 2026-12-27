@@ -28,7 +28,7 @@ Shader "Hockey/Vitre"
                 o.pos = TransformWorldToHClip(o.ws);
                 o.n = TransformObjectToWorldNormal(i.n);
                 o.uv = i.uv;
-                o.light = Recue(i.light);
+                o.light = Recue(i.light, 0);
                 return o;
             }
             half4 frag(Varyings i) : SV_Target

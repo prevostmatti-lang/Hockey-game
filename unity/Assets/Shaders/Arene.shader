@@ -43,7 +43,7 @@ Shader "Hockey/Arene"
                 float m = i.mat.a * 255;
                 o.n = half4(TransformObjectToWorldNormal(i.n), step(127.5, m));
                 o.uv = i.uv;
-                o.light = half4(Recue(i.light), ComputeFogFactor(o.pos.z));
+                o.light = half4(Recue(i.light, o.ws.y), ComputeFogFactor(o.pos.z));
                 o.mat = half4(SRGBToLinear(i.mat.rgb), (m - o.n.w * 128) / 100);
                 return o;
             }

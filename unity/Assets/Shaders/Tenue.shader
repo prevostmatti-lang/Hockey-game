@@ -64,7 +64,7 @@ Shader "Hockey/Tenue"
             {
                 half4 tex = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv) * _BaseColor;
                 half3 bump = UnpackNormal(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, i.uv));
-                half cloth = _Sheen > 0 ? saturate((0.42 - tex.a) * 12) : 0; // même image pour le tissu, le casque et les patins : le tissu est mat
+                half cloth = _Sheen > 0 ? saturate((0.31 - tex.a) * 12) : 0; // même image pour le tissu, le casque et les patins : le tissu est mat
                 if (cloth > 0)
                 {
                     half3 m = SAMPLE_TEXTURE2D(_Maille, sampler_Maille, i.uv * 88).rgb;

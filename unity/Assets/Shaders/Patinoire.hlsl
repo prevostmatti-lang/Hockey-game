@@ -55,7 +55,8 @@ half3 Eclairage(float3 ws, half3 n, half wrap, float2 screen, half ao)
 float4 _ArLo; // w : lumière la plus forte
 float3 _ArTaille;
 float3 Place(float4 p) { return _ArLo.xyz + p.xyz * _ArTaille; }
-half3 Recue(float4 light) { return light.rgb * light.rgb * _ArLo.w; }
+// Le balcon a ses propres veilleuses (même calcul pour le public dans Rink.cs).
+half3 Recue(float4 light, float y) { return light.rgb * light.rgb * _ArLo.w + half3(0.055, 0.05, 0.045) * smoothstep(6.5, 9, y) * (1 - 0.7 * smoothstep(11, 14, y)); }
 
 half Hauteur(float y) { return saturate(y / 16) * 0.98 + 0.01; }
 #endif

@@ -120,7 +120,7 @@ public static class Rink
         {
             var s = head.sieges;
             if (rand.NextDouble() < 0.16) continue;
-            crowd.Add(new Vector3(s[i] * x, s[i + 1], s[i + 2] * z), new Vector3(Mathf.Sin(s[i + 3]) * x, 0, Mathf.Cos(s[i + 3]) * z), new Color(s[i + 4], s[i + 5], s[i + 6]), rand);
+            crowd.Add(new Vector3(s[i] * x, s[i + 1], s[i + 2] * z), new Vector3(Mathf.Sin(s[i + 3]) * x, 0, Mathf.Cos(s[i + 3]) * z), new Color(s[i + 4], s[i + 5], s[i + 6]) + new Color(0.055f, 0.05f, 0.045f) * Mathf.SmoothStep(0, 1, (s[i + 1] - 6.5f) / 2.5f), rand);
         }
         crowd.Spawn();
 
