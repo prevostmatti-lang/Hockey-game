@@ -5,6 +5,7 @@
 - Tout doit rester gratuit. Demander avant d'installer un outil venu d'ailleurs ou d'utiliser des crédits.
 - Garder `src/physics.js` et Three.js r160 sans build. Le jeu doit rester fluide sur téléphone et tablette.
 - Lancer `npm test` après chaque changement.
+- Tâches annexes longues et indépendantes : les confier à une autre conversation (consigne courte et complète, modèle plus léger si la tâche est simple, archivée une fois finie) pour économiser les crédits. Les petites tâches restent ici : ouvrir une conversation a aussi un coût. Jamais deux conversations sur les mêmes fichiers.
 
 # Priorités (essai Unity)
 
