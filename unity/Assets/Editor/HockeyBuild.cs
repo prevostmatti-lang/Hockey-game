@@ -331,11 +331,7 @@ public static class HockeyBuild
                     int n = 0, len = 0;
                     for (; len < 600 && g.state == Game.State.Replay; len++)
                     {
-                        if (len % 20 == 4 && n < 14)
-                        {
-                            Debug.Log($"HOCKEY: ralenti {nom}{n} : caméra {g.cam.transform.position} vers {g.cam.transform.forward}, angle {g.cam.fieldOfView:0}, palet {GameObject.Find("Palet").transform.position}, joueur {GameObject.Find("Joueur").transform.position}");
-                            Save($"r{nom}{n++}", w, h);
-                        }
+                        if (len % 20 == 4 && n < 14) Save($"r{nom}{n++}", w, h);
                         g.Tick(1 / 60f, 1 / 60f, Vector2.zero);
                     }
                     Debug.Log($"HOCKEY: ralenti {nom} : {len / 60f:0.0} s, {n} images");
@@ -581,7 +577,7 @@ public static class HockeyBuild
                 for (int lv = 0; lv < 3; lv++)
                 {
                     int ok = 0, encore = 0;
-                    for (int n = 0; n < 40; n++)
+                    for (int n = 0; n < 60; n++)
                     {
                         g.Play(lv);
                         Run(80, new Vector2(0, 1));
@@ -591,7 +587,7 @@ public static class HockeyBuild
                         Run(pas, new Vector2(1, 0.6f));
                         if (g.Deked) encore++;
                     }
-                    Debug.Log($"HOCKEY: feinte {nom} niveau {lv} : {ok * 100 / 40} % du premier coup, {encore * 100 / Mathf.Max(1, 40 - ok)} % en répétant");
+                    Debug.Log($"HOCKEY: feinte {nom} niveau {lv} : {ok * 100 / 60} % du premier coup, {encore * 100 / Mathf.Max(1, 60 - ok)} % en répétant");
                 }
             g.Play(1);
             Run(200, new Vector2(0, 1));

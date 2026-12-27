@@ -289,7 +289,7 @@ public class Game : MonoBehaviour
         if (cut == -s && stateT - cutT < 1.25f) // à pleine vitesse, un crochet vif prend 0,9 s
         {
             float far = (pos - keep).magnitude, q = 0.4f * Mathf.InverseLerp(1.25f, 0.65f, stateT - cutT) + 0.3f * Mathf.InverseLerp(2, 4, Mathf.Abs(side)) + 0.3f * Mathf.InverseLerp(14, 9, far) * Mathf.InverseLerp(2, 4, far);
-            bool bites = rand.NextDouble() < level.bite * (0.35f + 0.85f * q) * Mathf.Pow(0.6f, tricks);
+            bool bites = rand.NextDouble() < level.bite * (0.5f + 0.85f * q) * Mathf.Pow(0.6f, tricks);
             if (bites)
             {
                 beat = 0.6f + 0.5f * level.bite;
@@ -862,6 +862,7 @@ public class Game : MonoBehaviour
             Vector3 man = me.root.TransformPoint(new Vector3(0.25f, 0.72f, 0.35f)), disc = puckT.position + Vector3.up * 0.15f;
             var gap = Vector3.ProjectOnPlane(tv - me.root.position, Vector3.up);
             if (gap.magnitude < 3) tv += gap.normalized * (3 - gap.magnitude); // il arrive dessus : elle recule
+            tv.z = Mathf.Min(tv.z, Rink.GoalZ - 4); // jamais dans le coin ni derrière la cage
             tv.x = Mathf.Clamp(tv.x, -Rink.HX + 0.6f, Rink.HX - 0.6f);
             at = tv;
             look = Vector3.Lerp(man, Vector3.Lerp(disc, goal + Vector3.down * 0.15f, 0.5f), fly);
@@ -919,6 +920,7 @@ public class Game : MonoBehaviour
         cam.fieldOfView = fov;
         // effet fish-eye, seulement quand on patine : il s'efface vite pour viser, les cibles sont posées sur l'image droite
         lens.intensity.value = Mathf.Lerp(lens.intensity.value, round, dt <= 0 ? 1 : 1 - Mathf.Exp(-(round > 0 ? 6 : 16) * dt));
+        if (lens.intensity.value < 0.001f) lens.intensity.value = 0; // presque nul, la carte graphique le lit comme zéro et brouille toute l'image
         float bulge = Mathf.Max(0.01f, lens.intensity.value) * 160 * Mathf.Deg2Rad;
         lens.scale.value = 0.7071f * bulge / Mathf.Atan(1.4142f * Mathf.Tan(bulge / 2)); // juste assez de zoom pour que les coins restent dans l'image (formule de Lens Distortion, URP)
     }
