@@ -308,6 +308,9 @@ public static class HockeyBuild
         if (what.Contains("tir"))
         {
             // le geste du tir, vu de face et de côté ; le palet reste-t-il sur la palette jusqu'au bout ?
+            for (int hand = 0; hand < 2; hand++) // droitier, puis gaucher
+            {
+            g.Hand(hand);
             Approach(0);
             var disc = GameObject.Find("Palet").transform;
             var stick = GameObject.Find("Joueur").transform.Find("crosse") ?? System.Array.Find(GameObject.Find("Joueur").GetComponentsInChildren<Transform>(), t => t.name.Contains("crosse"));
@@ -319,10 +322,13 @@ public static class HockeyBuild
                 Run(1, Vector2.zero);
                 if (i < 20) speeds += $" {(disc.position - was).magnitude * 60:0}";
                 if (System.Array.IndexOf(new[] { -2, 3, 6, 9, 11, 13, 16, 22, 30, 40 }, i) < 0) continue;
-                Close($"t-face{k}", "Joueur", new Vector3(1.4f, 1.2f, 3.4f), 0.7f, 36, 300, 340);
-                Close($"t-cote{k++}", "Joueur", new Vector3(3.6f, 1.2f, 0.4f), 0.7f, 36, 300, 340);
+                foreach (var r in GameObject.Find("Joueur").GetComponentsInChildren<Renderer>()) r.enabled = true; // la vue « dans les yeux » le cache
+                Close($"t-{"dg"[hand]}-face{k}", "Joueur", new Vector3(1.4f, 1.2f, 3.4f), 0.7f, 36, 300, 340);
+                Close($"t-{"dg"[hand]}-cote{k++}", "Joueur", new Vector3(3.6f, 1.2f, 0.4f), 0.7f, 36, 300, 340);
             }
             Debug.Log($"HOCKEY: tir, vitesse du palet image par image (m/s) :{speeds}");
+            }
+            g.Hand(0);
         }
         if (what.Contains("film"))
         {
