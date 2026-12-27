@@ -75,6 +75,7 @@ Shader "Hockey/Tenue"
                 }
                 half3 n = normalize(TransformTangentToWorld(bump, half3x3(i.t.xyz, i.t.w * cross(i.n, i.t.xyz), i.n))) * (front ? 1 : -1);
                 half ao = front ? i.fogAo.y : 0.35 * i.fogAo.y; // l'intérieur du col et des manches est sombre
+                ao *= lerp(1, bump.z * bump.z, 0.75 * cloth); // le flanc d'un pli voit moins de lumière
 
                 float3 v = GetWorldSpaceNormalizeViewDir(i.ws);
                 half nv = saturate(dot(n, v)), rough = 1 - tex.a;

@@ -61,7 +61,7 @@ def deplie(C):
     """Enlève les ombres peintes dans le tissu (chaque teinte retrouve presque sa clarté d'origine), puis assombrit le creux des vrais plis."""
     C = C.copy(); L = C.max(2); vif = (L - C.min(2)) / (L + 1e-6) > .4; haut = np.arange(T)[:, None] < 1024
     for m in (vif & haut, vif & ~haut, ~vif & (L > .6), ~vif & (L < .3)): m = m & tissu; C[m] = C[m] * .15 + np.median(C[m], 0) * .85  # teinte vive du maillot, de la culotte ; blanc ; noir
-    return C * np.where(tissu, .88 + .24 * PLIS[..., 2], 1).clip(0, 1.06)[..., None]
+    return C * np.where(tissu, .80 + .40 * PLIS[..., 2], 1).clip(0, 1.08)[..., None]
 
 # ---------- images du joueur : brillance dans l'alpha, numéros et logo peints sur le tissu ----------
 def points(q, x1, y1):
