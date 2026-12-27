@@ -495,6 +495,69 @@ public static class HockeyBuild
                 }
                 Debug.Log($"HOCKEY: arrêts {Game.Levels[lv].name} : {ins} buts sur {shots} tirs, {through} fois à travers le gardien (rebonds compris), {closed} fois aucun trou ; " + string.Join(", ", System.Array.ConvertAll(new[] { 0, 1, 2, 3, 4 }, i => $"{fars[i]} m {by[i]}/{tried[i]}")));
             }
+        if (what.Contains("lecture"))
+            for (int lv = 0; lv < 3; lv++)
+            {
+                // suivi : le joueur traverse devant la cage ; de combien le gardien est-il derrière la ligne palet-cage ?
+                Vector3 net = new Vector3(0, 0, Rink.GoalZ);
+                float behind = 0, pace = 0, worst = 0;
+                int seen = 0;
+                var disc = GameObject.Find("Palet").transform;
+                for (int n = 0; n < 24; n++)
+                {
+                    int side = n % 2 == 0 ? 1 : -1;
+                    g.Play(lv);
+                    g.cam.aspect = 390 / 700f;
+                    g.Place(new Vector3(-7 * side, 0, 15 + n % 4 * 1.5f), 90 * side);
+                    float Line() { var to = new Vector3(disc.position.x, 0, Mathf.Min(disc.position.z, Rink.GoalZ - 0.9f)) - net; return to.normalized.x * 0.85f; }
+                    float was = Line();
+                    for (int i = 0; i < 110 && g.state == Game.State.Skate; i++)
+                    {
+                        Run(1, new Vector2(i < 70 ? side : -side, 0.3f)); // il traverse, puis il coupe dans l'autre sens
+                        float now = Line(), v = (now - was) * 60, late = (now - g.keeper.root.position.x) * Mathf.Sign(v);
+                        was = now;
+                        if (i < 15 || Mathf.Abs(v) < 0.25f) continue;
+                        behind += late; pace += Mathf.Abs(v); seen++;
+                        worst = Mathf.Max(worst, late);
+                    }
+                }
+                Debug.Log($"HOCKEY: suivi {Game.Levels[lv].name} : {behind / seen * 100:0.0} cm derrière la ligne en moyenne ({behind / pace * 1000:0} ms), pire {worst * 100:0} cm, sur {seen} images");
+                // arrêt : quand le geste part-il, et le palet est-il déjà passé ?
+                float start = 0, slip = 0;
+                int shots = 0, moved = 0, after = 0, none = 0;
+                for (int n = 0; n < 60; n++)
+                {
+                    float far = 5 + n % 5 * 2.2f, a = (n * 0.37f % 1 - 0.5f) * 1.4f;
+                    g.Play(lv);
+                    g.Place(new Vector3(Mathf.Sin(a) * far, 0, Rink.GoalZ - Mathf.Cos(a) * far), -a * Mathf.Rad2Deg);
+                    Run(20 + n * 7 % 20, Vector2.zero);
+                    g.Swipe(0, 0.8f);
+                    Run(5, Vector2.zero, 1 / 200f);
+                    if (g.state != Game.State.Aim) continue;
+                    g.Shoot(n % 5);
+                    var k = g.keeper.root;
+                    var from = k.position;
+                    float left = Line();
+                    float t = -1, gesture = -1, passed = -1;
+                    var was = disc.position;
+                    for (int i = 0; i < 400 && g.state == Game.State.Shot; i++)
+                    {
+                        g.Tick(1 / 120f, 1 / 120f, Vector2.zero);
+                        if (t < 0 && (disc.position - was).magnitude * 120 > 11) { t = 0; slip += Mathf.Abs(k.position.x - from.x - (Line() - left)); }
+                        else if (t >= 0) t += 1 / 120f;
+                        was = disc.position;
+                        if (t < 0) continue;
+                        if (gesture < 0 && g.keeper.saveHole >= 0) gesture = t;
+                        if (passed < 0 && k.InverseTransformPoint(disc.position).z < 0.1f) passed = t;
+                    }
+                    shots++;
+                    if (gesture < 0) { none++; continue; }
+                    moved++;
+                    start += gesture;
+                    if (passed >= 0 && passed <= gesture) after++;
+                }
+                Debug.Log($"HOCKEY: réaction {Game.Levels[lv].name} : {shots} tirs, geste {start / Mathf.Max(1, moved):0.00} s après le départ du palet, {after} fois après son passage, {none} fois aucun geste ; écart pris pendant l'armé {slip / shots * 100:0.0} cm");
+            }
         if (what.Contains("rebonds"))
             for (int lv = 0; lv < 3; lv++)
             {
