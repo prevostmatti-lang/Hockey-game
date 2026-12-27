@@ -45,7 +45,7 @@ public class Skater : Rig
         return b + 0.5f * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
     }
 
-    static readonly Vector3 TopHand = new(-0.19f, 0.96f, 0.2f); // près de la hanche, coude levé dehors : l'avant-bras descend presque dans l'axe du manche, le poignet reste droit
+    static readonly Vector3 TopHand = new(-0.18f, 0.945f, 0.21f); // près de la hanche, coude levé dehors : l'avant-bras descend presque dans l'axe du manche, le poignet reste droit
     static readonly Vector3 U = new(0.6f, 0, 0.8f); // direction talon -> pointe
     static readonly Vector3 Heel = new(0.252f, 0, 0.696f);
     static readonly Vector3 LowHand = 0.27f * (Heel - TopHand).normalized; // main du bas, sur le manche, depuis celle du haut
@@ -289,8 +289,8 @@ public class Skater : Rig
             y = Quaternion.AngleAxis(Mathf.Clamp(roll, -70, 70), axis) * y;
             Rot(l.c, Quaternion.LookRotation(s * Vector3.Cross(axis, y), y));
         }
-        Arm(armL, -1, a, new Vector3(-1, -5 * close, 0.5f), new Vector3(-0.8f, -0.35f, 0), 14.5f); // coude plié, sorti sur le côté ; les paumes se font face, manchettes vers le haut
-        Arm(armR, 1, a + grip * Mathf.Max(0.5f, slide - 0.5f * choke / LowHand.magnitude), new Vector3(0.5f, -0.75f, -0.35f), new Vector3(0.8f, -0.05f, -0.55f), -22); // bras presque tendu, coude vers le bas ; la paume pousse le manche
+        Arm(armL, -1, a, new Vector3(-1, -0.3f - 5 * close, 0.4f), new Vector3(-0.8f, -0.51f, -0.3f), 50); // coude plié, sorti sur le côté ; les paumes se font face, manchettes vers le haut
+        Arm(armR, 1, a + grip * Mathf.Max(0.5f, slide - 0.5f * choke / LowHand.magnitude), new Vector3(0.5f, -0.75f, -0.35f), new Vector3(0.5f, -0.22f, -0.83f), -50); // bras presque tendu, coude vers le bas ; la paume pousse le manche
     }
 
     static float Long(Limb l) => (l.la + l.lb) * 0.94f;
