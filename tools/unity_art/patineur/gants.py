@@ -3,10 +3,9 @@ Repère de la main : u vers la palette (côté index), y le dos de la main, z le
 from commun import *
 MARINE_, CUIR, PAUME = hexa('1d2f5c'), hexa('1b1c1f'), hexa('8d877b')
 def repere(n): R, t = B['palm' + n]; s = 1 if n == 'R' else -1; return np.stack([R[:, 0] * s, R[:, 1], R[:, 2]], 1), t
-AV = {n: (lambda M, d: d @ M / np.linalg.norm(d))(repere(n)[0], P0['fore' + n] - P0['palm' + n]) for n in 'LR'}         # vers le coude, dans la main
 POIGNET = A_(-.037, .008, .062)
 biais = lambda q: q + np.maximum(q[..., 2:3], 0) * A_(.60, 0, 0)                      # le manche traverse la paume en biais : le poignet est plus haut que les doigts
-def axe_m(n): a = AV[n] * dict(L=.62, R=.95)[n] + A_(-.6, 0, .8) * .50; return a / np.linalg.norm(a)
+def axe_m(n): M, o = repere(n); a = (P0['fore' + n] - o) @ M - POIGNET; return a / np.linalg.norm(a)      # la manchette vise le coude, dans l'axe de la manche
 def bouche(n): M, o = repere(n); return o + M @ (POIGNET + axe_m(n) * .058)                      # fond de la manchette : la manche du maillot va jusque-là
 DOIGTS = [(.0415, .96), (.0140, 1.04), (-.0135, 1.), (-.0400, .92)]
 def chaine(m, g): return [A_(m, .043, .010), A_(m, .040 * g, -.022), A_(m, .010, -.045 * g), A_(m, -.026 * g, -.030), A_(m, -.034 * g, .000)]
