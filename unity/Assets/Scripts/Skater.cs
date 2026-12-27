@@ -85,7 +85,6 @@ public class Skater : Rig
         root.localScale = new Vector3(palette * size, size, size);
         head.localScale = Vector3.one * skull;
         cloth.SetTexture("_BaseMap", Resources.Load<Texture2D>(left ? "Art/joueur-gaucher" : "Art/joueur"));
-        Debug.Log($"HOCKEY: forme {left} {cloth.GetTexture("_BaseMap")}");
     }
     int palette = 1; // 1 : palette à droite, -1 : à gauche ; ici tout est calculé pour un droitier
 

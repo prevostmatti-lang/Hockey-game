@@ -269,7 +269,11 @@ public static class HockeyBuild
             Close("m5-tete", "Modèle", new Vector3(0.7f, 1.55f, 1.9f), 1.42f, 20, 800, 800);
             Close("m6-mains", "Modèle", new Vector3(-0.5f, 1.1f, 2.2f), 0.8f, 22, 800, 800);
             Close("m7-patins", "Modèle", new Vector3(1.4f, 0.5f, 1.4f), 0.2f, 26, 800, 600);
-            m.Shape(true, 1, 1.1f); // gaucher : même joueur en miroir, écritures à l'endroit
+            Object.DestroyImmediate(m.root.gameObject);
+            m = new Skater(GameObject.Find("Joueur").transform.parent); // gaucher : même joueur en miroir, écritures à l'endroit
+            m.root.name = "Modèle";
+            m.root.position = new Vector3(0, 0, 8);
+            m.Shape(true, 1, 1.1f);
             Close("m8-gaucher-face", "Modèle", new Vector3(0, 1, 5), 0.86f, 24, 800, 900);
             Close("m9-gaucher-dos", "Modèle", new Vector3(0, 1, -5), 0.86f, 24, 800, 900);
             Object.DestroyImmediate(m.root.gameObject);
