@@ -75,7 +75,7 @@ public class Goalie : Rig
     /// Volumes d'une pièce souple, os par os ; pour les bras, les tranches suivent le membre.
     void Solid(Mesh mesh, string part, params Transform[] bones)
     {
-        var (v, w, bind) = (mesh.vertices, mesh.boneWeights, mesh.bindposes);
+        var (v, w, bind, tri) = (mesh.vertices, mesh.boneWeights, mesh.bindposes, mesh.triangles);
         for (int k = 0; k < bones.Length; k++)
         {
             var t = new GameObject("Volume").transform;
@@ -85,6 +85,13 @@ public class Goalie : Rig
             var back = Quaternion.Inverse(t.localRotation);
             var pts = new List<Vector3>();
             for (int i = 0; i < v.Length; i++) if (w[i].boneIndex0 == k) pts.Add(back * bind[k].MultiplyPoint3x4(v[i]));
+            // longues arêtes (manche de la crosse) : des points tous les 2 cm, sinon des tranches manquent et le palet passe au travers
+            for (int i = 0; i < tri.Length; i++)
+            {
+                int p = tri[i], q = tri[i % 3 == 2 ? i - 2 : i + 1];
+                if (w[p].boneIndex0 != k || w[q].boneIndex0 != k) continue;
+                for (float d = 0.02f, l = (v[q] - v[p]).magnitude; d < l; d += 0.02f) pts.Add(back * bind[k].MultiplyPoint3x4(Vector3.Lerp(v[p], v[q], d / l)));
+            }
             if (pts.Count > 0) solids.Add(new Volume { t = t, part = part, boxes = Slices(pts) });
         }
     }
