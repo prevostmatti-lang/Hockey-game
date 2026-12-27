@@ -289,7 +289,7 @@ public class Skater : Rig
             y = Quaternion.AngleAxis(Mathf.Clamp(roll, -70, 70), axis) * y;
             Rot(l.c, Quaternion.LookRotation(s * Vector3.Cross(axis, y), y));
         }
-        Arm(armL, -1, a, new Vector3(-1 + 3 * close, -0.3f, 0.4f - 12 * close), new Vector3(-0.8f, -0.51f, -0.3f), 50); // coude plié, sorti sur le côté, puis en arrière quand le corps penche ; les paumes se font face, manchettes vers le haut
+        Arm(armL, -1, a, new Vector3(-1, -0.3f, 0.4f - 5 * close), new Vector3(-0.8f, -0.51f, -0.3f), 50); // coude plié, sorti sur le côté, puis en arrière quand le corps penche ; les paumes se font face, manchettes vers le haut
         Arm(armR, 1, a + grip * Mathf.Max(0.5f, slide - 0.5f * choke / LowHand.magnitude), new Vector3(0.5f, -0.75f, -0.35f), new Vector3(0.5f, -0.22f, -0.83f), -50); // bras presque tendu, coude vers le bas ; la paume pousse le manche
     }
 
