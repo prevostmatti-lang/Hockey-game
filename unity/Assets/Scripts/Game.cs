@@ -289,7 +289,7 @@ public class Game : MonoBehaviour
         if (cut == -s && stateT - cutT < 1.25f) // à pleine vitesse, un crochet vif prend 0,9 s
         {
             float far = (pos - keep).magnitude, q = 0.4f * Mathf.InverseLerp(1.25f, 0.65f, stateT - cutT) + 0.3f * Mathf.InverseLerp(2, 4, Mathf.Abs(side)) + 0.3f * Mathf.InverseLerp(14, 9, far) * Mathf.InverseLerp(2, 4, far);
-            bool bites = rand.NextDouble() < level.bite * (0.5f + 0.85f * q) * Mathf.Pow(0.6f, tricks);
+            bool bites = rand.NextDouble() < level.bite * (0.35f + 0.85f * q) * Mathf.Pow(0.6f, tricks);
             if (bites)
             {
                 beat = 0.6f + 0.5f * level.bite;

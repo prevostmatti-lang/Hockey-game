@@ -582,7 +582,7 @@ public static class HockeyBuild
                         g.Play(lv);
                         Run(80, new Vector2(0, 1));
                         Run(pas, new Vector2(1, 0.6f));
-                        Run(50, new Vector2(-1, 0.6f));
+                        Run(60, new Vector2(-1, 0.6f)); // on tient le contre-crochet le temps qu'il prenne
                         if (g.Deked) { ok++; continue; }
                         Run(pas, new Vector2(1, 0.6f));
                         if (g.Deked) encore++;
