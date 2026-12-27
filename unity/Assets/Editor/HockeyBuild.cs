@@ -36,7 +36,7 @@ public static class HockeyBuild
                 ti.SaveAndReimport();
                 continue;
             }
-            bool alpha = path.Contains("logo") || path.Contains("crowd"), bump = path.Contains("relief"), fine = path.Contains("/gardien") || path.Contains("/maillot.") || path.Contains("/joueur."), big = path.Contains("givre") || path.Contains("crowd") || path.Contains("signs") || fine;
+            bool alpha = path.Contains("logo") || path.Contains("crowd"), bump = path.Contains("relief"), fine = path.Contains("/gardien") || path.Contains("/tenue") || path.Contains("/joueur."), big = path.Contains("givre") || path.Contains("crowd") || path.Contains("signs") || fine;
             ti.maxTextureSize = big ? 2048 : 1024;
             ti.textureType = bump ? TextureImporterType.NormalMap : TextureImporterType.Default;
             ti.anisoLevel = 8;

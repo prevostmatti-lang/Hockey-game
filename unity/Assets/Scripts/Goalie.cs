@@ -5,7 +5,7 @@ using UnityEngine;
 /// - position de base : patins bien plus larges que les épaules, genoux serrés, jambières couchées à 45° et posées sur la glace,
 ///   bassin bas, bouclier et mitaine devant soi juste au-dessus des genoux ;
 /// - papillon : genoux joints, jambières couchées face au tireur, buste droit, gants devant, palette sur la glace devant l'espace.
-/// Mêmes pièces et mêmes nombres que src/goalie.js : garder les deux pareils.
+/// Pièces : tools/unity_art/portier (relevées sur joueur/planches/gardien.png). Le jeu complet garde les siennes (src/goalie.js).
 /// Repère : +z vers le tireur, +x à sa droite (bouclier et crosse), -x à sa gauche (mitaine).
 public class Goalie : Rig
 {
@@ -33,11 +33,11 @@ public class Goalie : Rig
     float lean, pitch = 20, step, breathe, save, twist, sorry, low = 1;
     Leg first; // en se relevant : la jambe qui plante son patin la première
 
-    const float Grip = 0.7f;
+    const float Grip = 0.72f; // du talon à la main : juste au-dessus de la partie large (prise.py)
     static readonly Vector3 Bulk = new(1.2f, 1.02f, 1.35f); // le plastron sous le maillot
-    readonly Vector3[] padShape = Gear.Mesh("jambiere").vertices, bootShape;
+    readonly Vector3[] padShape = Gear.Mesh("jambiere").vertices, bootShape = Gear.Mesh("patin").vertices;
 
-    /// Équipement à lui ; maillot, culotte, cou et patins sont ceux du joueur, élargis par les protections.
+    /// Équipement dur posé sur les os ; maillot, culotte et cou d'une seule peau, cousue dans la position de base.
     public Goalie(Transform parent) : base(parent, "Gardien", Bulk)
     {
         head.localPosition += new Vector3(0, 0.01f, 0.05f);
@@ -48,39 +48,14 @@ public class Goalie : Rig
         shaft = Bone("Manche");
         blade = Bone("Palette");
         Piece("masque", head, "body");
-        Gear.Spawn("visage", head, Mats.Relief("gardien"));
         Gear.Spawn("grille_acier", head, Mats.Steel, false, false);
+        var cloth = Cloth("tenue");
+        foreach (var l in new[] { L, R }) Piece("patin", l.limb.c, "pad", l.s < 0, cloth);
 
-        // attache d'un habit à un os : élargi autour du membre, `size.y` dans sa longueur
-        Matrix4x4 Bind(int bone, Vector3 size, Vector3 axis)
-        {
-            var q = Quaternion.FromToRotation(Vector3.up, axis);
-            return Matrix4x4.Rotate(q) * Matrix4x4.Scale(size) * Matrix4x4.Rotate(Quaternion.Inverse(q)) * Matrix4x4.Translate(-rest[bone]);
-        }
-        var wear = Gear.Mesh("joueur/habits");
-        var binds = System.Array.ConvertAll(rest, p => Matrix4x4.Translate(-p));
-        binds[0] = Bind(0, new Vector3(1.04f, 1, 1.25f), Vector3.up);
-        binds[1] = Bind(1, Bulk, Vector3.up);
-        binds[2] = Bind(2, new Vector3(1.05f, 1, 1.05f), Vector3.up);
-        foreach (var (l, k) in new[] { (armL, 3), (armR, 6) })
-        {
-            binds[k] = Bind(k, new Vector3(1.3f, 1, 1.3f), l.dirA);
-            binds[k + 1] = Bind(k + 1, new Vector3(1.25f, 1, 1.25f), l.dirB);
-        }
-        foreach (var (l, k) in new[] { (legL, 9), (legR, 12) })
-        {
-            binds[k] = Bind(k, new Vector3(1.25f, 1, 1.25f), l.dirA);
-            binds[k + 2] = Bind(k + 2, new Vector3(1.05f, 1, 0.85f), Vector3.up); // pied raccourci : il tient derrière la jambière
-        }
-        wear.bindposes = binds;
-        var boot = new List<Vector3>();
-        var (v, w) = (wear.vertices, wear.boneWeights);
-        for (int i = 0; i < v.Length; i++) if (w[i].boneIndex0 == 14) boot.Add(binds[14].MultiplyPoint3x4(v[i]));
-        bootShape = boot.ToArray();
-
-        Skin(wear, Cloth("maillot"), bones);
+        var wear = Gear.Mesh("tenue/habit");
+        Skin(wear, cloth, bones);
         var stick = Gear.Mesh("crosse"); // d'une seule pièce : le talon plie un peu, la palette reste à plat
-        Skin(stick, Mats.Relief("gardien"), new[] { shaft, blade });
+        Skin(stick, cloth, new[] { shaft, blade });
         Solid(wear, "body", bones);
         Solid(stick, "pad", shaft, blade);
         Pose(0);
@@ -90,9 +65,9 @@ public class Goalie : Rig
     class Volume { public Transform t; public string part; public Bounds[] boxes; }
     readonly List<Volume> solids = new();
 
-    Transform Piece(string name, Transform parent, string part, bool flip = false)
+    Transform Piece(string name, Transform parent, string part, bool flip = false, Material mat = null)
     {
-        var t = Gear.Spawn(name, parent, Mats.Relief("gardien"), flip);
+        var t = Gear.Spawn(name, parent, mat ? mat : Mats.Relief("gardien"), flip);
         solids.Add(new Volume { t = t.GetChild(0), part = part, boxes = Slices(Gear.Mesh(name).vertices) });
         return t;
     }
@@ -110,7 +85,7 @@ public class Goalie : Rig
             var back = Quaternion.Inverse(t.localRotation);
             var pts = new List<Vector3>();
             for (int i = 0; i < v.Length; i++) if (w[i].boneIndex0 == k) pts.Add(back * bind[k].MultiplyPoint3x4(v[i]));
-            if (pts.Count > 0) solids.Add(new Volume { t = t, part = bones[k] == legL.c || bones[k] == legR.c ? "pad" : part, boxes = Slices(pts) });
+            if (pts.Count > 0) solids.Add(new Volume { t = t, part = part, boxes = Slices(pts) });
         }
     }
 
@@ -205,14 +180,14 @@ public class Goalie : Rig
         // gants : devant soi, à hauteur de hanche ; ils montent pour fermer les lucarnes
         float sway = Mathf.Sin(breathe * 2.3f) * 0.008f;
         var gl = Vector3.Lerp(new Vector3(-0.35f, 0.6f, 0.34f), new Vector3(-0.42f, 0.86f, 0.3f), gloveHi);
-        var gr = Vector3.Lerp(new Vector3(0.37f, 0.55f, 0.34f), new Vector3(0.44f, 0.78f, 0.3f), blockHi);
+        var gr = Vector3.Lerp(new Vector3(0.38f, 0.56f, 0.29f), new Vector3(0.39f, 0.7f, 0.245f), blockHi);
         gl = Vector3.Lerp(gl, new Vector3(Mathf.Lerp(-0.42f, -0.45f, gloveHi), Mathf.Lerp(0.42f, 0.66f, gloveHi), 0.33f), both);
         gr = Vector3.Lerp(gr, new Vector3(Mathf.Lerp(0.42f, 0.5f, blockHi), Mathf.Lerp(0.4f, 0.62f, blockHi), 0.37f), both);
         gl += new Vector3(go * 0.012f, sway, 0);
         gr += new Vector3(go * 0.012f, -sway, 0);
-        // mitaine ouverte vers le tireur, doigts vers le haut et l'extérieur, paume devant la main
-        var tilt = Quaternion.Euler(Mathf.Lerp(4, -6, gloveHi), 8, Mathf.Lerp(74, 58, gloveHi));
-        var palm = tilt * new Vector3(0, 0.07f, 0.055f);
+        // mitaine ouverte vers le tireur, filet en haut et dehors ; la main entre par l'arrière
+        var tilt = Quaternion.Euler(Mathf.Lerp(6, -8, gloveHi), -16, Mathf.Lerp(-6, 10, gloveHi));
+        var palm = tilt * new Vector3(-0.045f, -0.012f, 0.045f);
         if (saveHole == 1) gl = Vector3.Lerp(gl, savePoint - palm - tilt * PocketAt, save); // le panier vient au palet
         if (saveHole == 0) gr = Vector3.Lerp(gr, savePoint + new Vector3(0, -0.03f, -0.07f), save);
         handL = Follow(handL, gl, saveHole == 1 ? 26 : 13, dt);
@@ -229,20 +204,19 @@ public class Goalie : Rig
         var aim = new Vector3(Mathf.Lerp(Mathf.Lerp(0.24f, 0.18f, five), 0.04f, down) + (saveHole == 4 ? save * (savePoint.x + 0.1f) : toward * 0.35f), Mathf.Lerp(0.16f, 0.03f, five), Mathf.Lerp(0.52f, 0.6f, down)); // il pousse : sa crosse décolle de la glace, le palet passe dessous
         float drop = handR.y - aim.y;
         Vector3 flat = new Vector3(aim.x - handR.x, 0, aim.z - handR.z).normalized, spot;
-        float grip = Mathf.Clamp(drop / 0.87f, Grip, 0.95f); // main plus haute : le manche coulisse, la palette reste sur la glace
-        if (drop < grip * 0.985f) spot = new Vector3(handR.x, aim.y, handR.z) + flat * Mathf.Sqrt(grip * grip - drop * drop);
-        else spot = handR + (aim - handR).normalized * grip; // main très haute : la palette quitte la glace
+        if (drop < Grip * 0.985f) spot = new Vector3(handR.x, aim.y, handR.z) + flat * Mathf.Sqrt(Grip * Grip - drop * drop);
+        else spot = handR + (aim - handR).normalized * Grip; // main très haute : la palette quitte la glace
         heel = spot;
         var dir = (handR - heel).normalized;
         // bouclier dans l'axe de l'avant-bras, haut rentré vers le corps, la planche parallèle au manche : il passe derrière sans la traverser
-        var up = Vector3.Slerp((At(armR.b) - handR).normalized, new Vector3(-0.7f, 1, 0).normalized, 0.45f);
+        var up = Vector3.Slerp((At(armR.b) - handR).normalized, new Vector3(-0.35f, 1, 0).normalized, 0.7f);
         var face = Vector3.ProjectOnPlane(new Vector3(0.12f, 0, 1), dir);
         blocker.localPosition = handR;
         blocker.localRotation = Frame(Vector3.ProjectOnPlane(up, face), face);
         shaft.localPosition = heel - Vector3.up * 0.012f;
         shaft.localRotation = Frame(dir, Vector3.forward);
         blade.localPosition = new Vector3(heel.x, Mathf.Max(0, heel.y - 0.03f), heel.z);
-        blade.localRotation = Quaternion.Euler(0, Mathf.Lerp(6, 0, down), 0);
+        blade.localRotation = Quaternion.Euler(0, Mathf.Lerp(16, 4, down), 0); // la palette avance un peu vers le tireur
     }
 
     void PoseLeg(Leg l, float want, float side, float five, float go, float dt)
@@ -290,6 +264,6 @@ public class Goalie : Rig
     }
 
     /// Fond du panier de la mitaine, dans son repère (le palet y reste quand il l'attrape).
-    static readonly Vector3 PocketAt = new(0.048f, 0.127f, -0.016f);
+    static readonly Vector3 PocketAt = new(-0.07f, 0.065f, 0.005f);
     public Vector3 Pocket => mitt.TransformPoint(PocketAt);
 }

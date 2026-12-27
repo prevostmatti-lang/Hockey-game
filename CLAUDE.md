@@ -14,6 +14,7 @@ Une vraie simulation de hockey, crédible à l'œil et physiquement, sur navigat
 - Le gardien ne connaît jamais la trajectoire avant le tir. Ne pas truquer pour obtenir un pourcentage de buts : le mesurer seulement. Ne pas abîmer les commandes au doigt.
 - Valider à l'œil : photos avant/après de même cadrage, vidéos à vitesse réelle et au ralenti ; les tests ne suffisent pas.
 - Travailler sur une version réversible.
+- **Exigence graphique.** Référence du gardien : `tools/unity_art/joueur/planches/gardien.png` (bleu n° 30). Pour chaque pièce : relever les formes sur la référence avant de modeler, comparer côte à côte sous le même angle, noter soi-même les écarts et les corriger, recommencer jusqu'à ce qu'il n'en reste pas de visible. Ne jamais montrer une pièce que l'utilisateur devrait corriger à notre place.
 
 # Mémoire technique (essai Unity)
 

@@ -81,11 +81,10 @@ public class Rig
         return t;
     }
 
-    /// Habits du joueur : « joueur » (bleu) ou « maillot » (rouge, le gardien), même relief.
+    /// Habits : « joueur » (bleu) ou « tenue » (rouge, le gardien).
     protected static Material Cloth(string name)
     {
         var m = Mats.Relief(name);
-        m.SetTexture("_BumpMap", Resources.Load<Texture2D>("Art/joueur-relief"));
         m.SetTexture("_Maille", Resources.Load<Texture2D>("Art/maille"));
         m.SetFloat("_Cull", 0); // on voit l'intérieur du col et des manches
         m.SetFloat("_Sheen", 0.5f);

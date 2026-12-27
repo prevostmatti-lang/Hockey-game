@@ -1,5 +1,5 @@
-"""Joueur et gardien du jeu complet (assets/models, faits par joueur/web.py et gardien/web.py) -> essai Unity :
-Resources/Models/{joueur,gardien}.bytes et Resources/Art/{joueur,maillot,gardien}[-relief].png. Relancer après chaque web.py.
+"""Joueur du jeu complet (assets/models, fait par joueur/web.py) -> essai Unity :
+Resources/Models/joueur.bytes et Resources/Art/joueur[-relief].png. Relancer après web.py. Le gardien Unity a ses propres pièces : portier/unity.py.
 bytes : int32 longueur du JSON, JSON {parts: [{name, nv, nt, at, skin}], joints}, puis par pièce : position int16 x3 (1/16000 m), normale int8 x3,
 uv uint16 x2, ombre uint8, [os uint8 x4, poids uint8 x4, le plus fort d'abord], triangles uint16 x3. `joints` : dans le repère du jeu complet (+x à gauche). Repère du reste : +x à sa droite, +z devant."""
 import io, json, os, struct, subprocess, numpy as np
@@ -99,11 +99,6 @@ def peint(C, num, blason):
     return C
 brille = 1 - img('player-mat.webp', t=T)[..., 1]; vieille = np.asarray(Image.open(io.BytesIO(vieux('Art/joueur.png'))).convert('RGBA')) / 255.
 C = peau(np.dstack([peint(deplie(img('player-blue.webp')), '17', True), brille]), 962, 1302, 1214, 1556); C[Y:Y + L, X:X + L] = vieille[-L:, :L]; sauve(C, 'joueur')
-sauve(np.dstack([peint(deplie(img('player-red.webp')), '30', False), brille]), 'maillot')
 Z = relief('player-relief.webp', 1.6, -1); Z[Y // 2:(Y + L) // 2, X // 2:(X + L) // 2] = np.asarray(Image.open(io.BytesIO(vieux('Art/joueur-relief.png'))).convert('RGB'))[-L // 2:, :L // 2] / 255.
 t = Z.shape[0]; p = np.asarray(Image.fromarray((PLIS * 255).astype(np.uint8), 'RGBA').resize((t, t), Image.LANCZOS)) / 255.; m = p[..., 3:] * 1.25; V = Z * 2 - 1; V[..., :2] = V[..., :2] * (1 - .6 * p[..., 3:]) + (p[..., :2] * 2 - 1) * m
 V[..., 2] = np.maximum(V[..., 2], .35); sauve(V / np.linalg.norm(V, axis=2, keepdims=True) / 2 + .5, 'joueur-relief')
-
-# ---------- gardien ----------
-P_, h = pieces(open(f'{M}/gardien.bin', 'rb').read(), 6); ecris('gardien', P_, binds=sum(h['binds'], []))  # binds : attaches de la crosse (manche, palette), 2 x 16 nombres
-sauve(peau(np.dstack([img('gardien-red.webp'), 1 - img('gardien-mat.webp', t=T)[..., 1]]), 1656, 1130, 2040, 1650), 'gardien'); sauve(relief('gardien-relief.webp', 1.4), 'gardien-relief')

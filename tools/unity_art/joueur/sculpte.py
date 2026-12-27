@@ -58,6 +58,10 @@ def sculpte(f, lo, hi, pas, tris, couleur, taille, angle=62, lisse=2, repere=np.
     key = np.column_stack([li, np.round(L * 1e5).astype(int)]); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); T = inv.ravel().reshape(-1, 3)[:, ::-1]; idx = li[first]; V, UV, N = v[idx], L[first].astype(float), N[idx]
     # une face à l'envers après la décimation (arête vive) : normale de la face
     fn = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]); T = T[np.linalg.norm(fn, axis=1) > 1e-10]
+    return cuit(V, UV, T, N, base, fin, couleur, taille, repere)
+
+def cuit(V, UV, T, N, base, fin, couleur, taille, repere=np.eye(3)):
+    """Images d'un maillage déjà déplié ; mêmes base, fin et couleur que `sculpte`."""
     # tangentes, comme Mesh.RecalculateTangents
     e1, e2, d1, d2 = V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]], UV[T[:, 1]] - UV[T[:, 0]], UV[T[:, 2]] - UV[T[:, 0]]; r = d1[:, 0] * d2[:, 1] - d2[:, 0] * d1[:, 1]; r = np.where(abs(r) < 1e-12, 1e-12, r); st, sb = (e1 * d2[:, 1:] - e2 * d1[:, 1:]) / r[:, None], (e2 * d1[:, :1] - e1 * d2[:, :1]) / r[:, None]; tt, bb = np.zeros_like(V), np.zeros_like(V)
     for k in range(3): np.add.at(tt, T[:, k], st); np.add.at(bb, T[:, k], sb)
