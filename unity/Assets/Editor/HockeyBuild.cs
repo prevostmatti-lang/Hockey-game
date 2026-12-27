@@ -330,6 +330,27 @@ public static class HockeyBuild
             }
             g.Hand(0);
         }
+        if (what.Contains("video"))
+        {
+            // le joueur suivi de face, droitier puis gaucher : ligne droite, virage à gauche, à droite, puis le tir ; 60 images par seconde, Captures/video/<main>-<image>.jpg
+            Directory.CreateDirectory("Captures/video");
+            foreach (var t in Object.FindObjectsByType<TrailRenderer>(FindObjectsSortMode.None)) t.forceRenderingOff = true;
+            for (int hand = 0; hand < 2; hand++)
+            {
+                g.Hand(hand);
+                for (int part = 0, n = 0; part < 2; part++)
+                {
+                    if (part == 0) { g.Play(1); Run(30, new Vector2(0, 1)); } else { Approach(1); g.Shoot(0); }
+                    for (int i = 0; i < (part == 0 ? 120 : 45); i++, n++)
+                    {
+                        Run(1, part == 1 ? Vector2.zero : i < 30 ? new Vector2(0, 1) : new Vector2(i < 75 ? -0.8f : 0.8f, 0.7f));
+                        foreach (var r in GameObject.Find("Joueur").GetComponentsInChildren<Renderer>()) r.enabled = true; // la vue « dans les yeux » le cache
+                        Close($"video/{hand}-{n:000}", "Joueur", new Vector3(hand == 0 ? 1.6f : -1.6f, 1.2f, 3.2f), 0.75f, 36, 640, 640);
+                    }
+                }
+            }
+            g.Hand(0);
+        }
         if (what.Contains("film"))
         {
             // cinq tirs, un vers chaque trou, filmés de près à 60 images par seconde : Captures/film/<tir>-<image>.jpg
