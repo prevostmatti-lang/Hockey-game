@@ -52,7 +52,7 @@ def ecris(nom, Q, O, binds):
         assert abs(q['v']).max() < 2 and len(q['v']) < 65536 and q['t'].max() < len(q['v']) and np.isfinite(q['v']).all() and np.isfinite(q['n']).all(), n
         parts.append(dict(name=n, nv=len(q['v']), nt=len(q['t']), at=len(raw), skin='w' in q)); raw += np.round(q['v'] * 16000).astype('<i2').tobytes() + np.round(q['n'] * 127).astype('i1').tobytes() + np.round(np.clip(q['uv'], 0, 1) * 65535).astype('<u2').tobytes() + np.round(np.clip(O[n] * 1.2, 0, 1) * 255).astype('u1').tobytes()
         if 'w' in q:
-            w = np.pad(q['w'], ((0, 0), (0, max(0, 4 - q['w'].shape[1])))); i = np.argsort(-w, 1)[:, :4]; w = np.take_along_axis(w, i, 1); w = np.round(w / w.sum(1, keepdims=True) * 255).astype(int); w[:, 0] += 255 - w.sum(1); raw += np.hstack([i, w]).astype('u1').tobytes()
+            w = np.pad(q['w'], ((0, 0), (0, max(0, 4 - q['w'].shape[1])))); i = np.argsort(-w, 1)[:, :4]; w = np.take_along_axis(w, i, 1); w = np.round(w / w.sum(1, keepdims=True) * 255).astype(int); w[:, 0] += 255 - w.sum(1); i = i * (w > 0); assert i.max() < len(binds) // 16, n; raw += np.hstack([i, w]).astype('u1').tobytes()
         raw += q['t'].astype('<u2').tobytes()
     j = json.dumps(dict(parts=parts, binds=binds), separators=(',', ':')).encode(); j += b' ' * (-(4 + len(j)) % 4); open(f'{S}/Models/{nom}.bytes', 'wb').write(struct.pack('<i', len(j)) + j + raw); print(nom, (len(raw) + len(j)) // 1024, 'Ko', {p['name']: p['nt'] for p in parts})
 def attache(R, t): m = np.eye(4); m[:3, :3] = R; m[:3, 3] = t; return [round(float(x), 6) for x in np.linalg.inv(m).T.ravel()]
