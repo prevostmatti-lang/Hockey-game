@@ -6,6 +6,15 @@
 - Garder `src/physics.js` et Three.js r160 sans build. Le jeu doit rester fluide sur téléphone et tablette.
 - Lancer `npm test` après chaque changement.
 
+# Priorités (essai Unity)
+
+Une vraie simulation de hockey, crédible à l'œil et physiquement, sur navigateur de téléphone. Une seule mission à la fois, dans cet ordre :
+1. gardien, reconstruction graphique (en cours) ; 2. joueur, reconstruction graphique (proportions U9, U11, U13) ; 3. déplacements du joueur ; 4. déplacements et lecture du jeu du gardien ; 5. palet et crosse ; 6. glace vivante ; 7. fluidité sur téléphone.
+- En pause : public, tribunes, plafond, décor.
+- Le gardien ne connaît jamais la trajectoire avant le tir. Ne pas truquer pour obtenir un pourcentage de buts : le mesurer seulement. Ne pas abîmer les commandes au doigt.
+- Valider à l'œil : photos avant/après de même cadrage, vidéos à vitesse réelle et au ralenti ; les tests ne suffisent pas.
+- Travailler sur une version réversible.
+
 # Mémoire technique (essai Unity)
 
 **Deux jeux, un dépôt.** Jeu complet : three.js r160 à la racine (`src/`). Essai Unity : `unity/Assets/`, publié dans `essai-unity/`. Unity 6000.7.1f1, URP 17.7.0, Input System 6.7.0, Blender 5.3.1 (modèles dans `tools/unity_art/`).

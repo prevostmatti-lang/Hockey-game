@@ -220,11 +220,27 @@ public static class HockeyBuild
                 for (int i = 0; i < 60; i++) k.Pose(1 / 60f);
             }
             float[] all = { 1, 1, 1, 1, 1 };
+            // posture exacte pour Blender (tools/unity_art/portier) : place de chaque os dans le repère du corps
+            void Bones(string name)
+            {
+                var o = GameObject.Find("Gardien").transform.Find("Corps");
+                var lines = new System.Collections.Generic.List<string>();
+                foreach (var t in o.GetComponentsInChildren<Transform>())
+                {
+                    var m = o.worldToLocalMatrix * t.localToWorldMatrix;
+                    var n = new string[12];
+                    for (int i = 0; i < 12; i++) n[i] = m[i / 4, i % 4].ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
+                    lines.Add($"{t.name.Replace(' ', '_')} {string.Join(" ", n)}");
+                }
+                File.WriteAllLines($"Captures/os-{name}.txt", lines);
+            }
             Hold(0, all);
+            Bones("debout");
             Close("g1-debout-face", "Gardien", new Vector3(0, 1.1f, 3.6f), 0.68f);
             Close("g2-debout-cote", "Gardien", new Vector3(-3.4f, 1.1f, 0.7f), 0.68f);
             Close("g3-debout-34", "Gardien", new Vector3(2.4f, 1.3f, 2.6f), 0.68f);
             Hold(1, all);
+            Bones("papillon");
             Close("g4-papillon-face", "Gardien", new Vector3(0, 1.1f, 3.6f), 0.55f);
             Close("g5-papillon-34", "Gardien", new Vector3(-2.4f, 1.3f, 2.6f), 0.5f);
             Hold(0.45f, all, 1, new Vector3(-0.62f, 1.02f, 0.33f));
