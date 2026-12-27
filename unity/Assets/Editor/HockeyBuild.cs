@@ -503,13 +503,13 @@ public static class HockeyBuild
                 float behind = 0, pace = 0, worst = 0;
                 int seen = 0;
                 var disc = GameObject.Find("Palet").transform;
+                float Line() { var to = new Vector3(disc.position.x, 0, Mathf.Min(disc.position.z, Rink.GoalZ - 0.9f)) - net; return to.normalized.x * 0.85f; }
                 for (int n = 0; n < 24; n++)
                 {
                     int side = n % 2 == 0 ? 1 : -1;
                     g.Play(lv);
                     g.cam.aspect = 390 / 700f;
                     g.Place(new Vector3(-7 * side, 0, 15 + n % 4 * 1.5f), 90 * side);
-                    float Line() { var to = new Vector3(disc.position.x, 0, Mathf.Min(disc.position.z, Rink.GoalZ - 0.9f)) - net; return to.normalized.x * 0.85f; }
                     float was = Line();
                     for (int i = 0; i < 110 && g.state == Game.State.Skate; i++)
                     {
