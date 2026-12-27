@@ -5,3 +5,22 @@
 - Tout doit rester gratuit. Demander avant d'installer un outil venu d'ailleurs ou d'utiliser des crédits.
 - Garder `src/physics.js` et Three.js r160 sans build. Le jeu doit rester fluide sur téléphone et tablette.
 - Lancer `npm test` après chaque changement.
+
+# Mémoire technique (essai Unity)
+
+**Deux jeux, un dépôt.** Jeu complet : three.js r160 à la racine (`src/`). Essai Unity : `unity/Assets/`, publié dans `essai-unity/`. Unity 6000.7.1f1, URP 17.7.0, Input System 6.7.0, Blender 5.3.1 (modèles dans `tools/unity_art/`).
+**Cible : navigateur de téléphone (WebGL).** Donc URP ; HDRP, ray tracing et brouillard volumétrique n'y marchent pas. Aucune animation enregistrée, aucun moteur physique Unity : tout est calculé dans les scripts.
+
+| Script | Rôle |
+|---|---|
+| `Game` | déroulement, patinage (`Skate`), tir, feintes, gardien (`Keep`), caméra (`View`), finesse d'image (`Ease`) |
+| `Rig` / `Skater` / `Goalie` | squelette / gestes du joueur, crosse qui plie (`Bend`) / postures du gardien (mêmes nombres que `src/goalie.js`) |
+| `Puck` / `Cage` / `Rink` | palet par petits pas / filet souple et gourde / patinoire, bandes, public |
+| `Replay` | ralenti télé après un but (os, palet, filet rejoués) |
+| `Sfx` / `Snow` / `Hud` | sons calculés avec écho / neige et traces / affichage |
+| `Editor/HockeyBuild` | `Setup` (matières), `Shots -quoi …` (captures et mesures), `Web` (fabrication) |
+
+**Réglages validés.** Ligne droite 8 m/s, virage appuyé 6,2. Accroche 11,5 m/s² portrait, 13,5 paysage : vitesse de rotation = accroche / vitesse, au plus 1,8 et 2,6 rad/s. Palet : glace 0,7 m/s², air 0,0034 v², rebond de bande 0,65 (lent) à 0,42 (fort), frottement 0,2. Rebond sur le gardien : 4 à 7 m/s, sinon le palet sort de la zone.
+**Mesures à refaire après un changement :** `physique,arrets,rebonds,bandes,croise,ralenti,vitesse`. Attendu : 0 tir à travers le gardien (au plus un palet lent bousculé par une jambière sur 200 tirs), rebonds repris presque tous, buts U9 ≈ 75 %, U11 ≈ 55 %, U13 ≈ 28 %, feintes vives 10 à 30 %, feintes molles 0 %, image ≈ 12 ms sur le Mac.
+**Pièges.** Les filtres audio d'Unity ne marchent pas en WebGL (l'écho est dans les sons). Un effet d'image presque nul mais pas nul brouille tout l'écran : le mettre à 0. Resserrer ou élargir les virages change les feintes.
+**Pas encore fait.** Déplacements du gardien au poteau (RVH) et en poussée, contacts entre joueurs, autres types de tirs, usure de la glace entre les essais, essai sur un vrai téléphone.
