@@ -41,6 +41,7 @@ public class Snow
             var t = cuts[i] = new GameObject("Trace").AddComponent<TrailRenderer>();
             t.transform.SetParent(parent, false);
             t.transform.rotation = Quaternion.LookRotation(Vector3.up); // à plat sur la glace
+            t.gameObject.layer = Rink.IceLayer;
             t.alignment = LineAlignment.TransformZ;
             t.sharedMaterial = Mats.Soft("Trace");
             t.time = 9;

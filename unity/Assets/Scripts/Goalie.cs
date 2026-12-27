@@ -84,7 +84,6 @@ public class Goalie : Rig
         Solid(wear, "body", bones);
         Solid(stick, "pad", shaft, blade);
         Pose(0);
-        Mirror();
     }
 
     // ---------- corps solide : ce qu'on voit est ce qui arrête le palet ----------

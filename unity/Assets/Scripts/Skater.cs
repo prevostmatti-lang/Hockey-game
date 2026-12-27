@@ -67,7 +67,6 @@ public class Skater : Rig
         bowed = shaftMesh.vertices;
         upright = Quaternion.FromToRotation(rest[2] - rest[0], Vector3.up);
         Pose(0);
-        Mirror();
     }
 
     const float Ankle = 0.17f; // hauteur de la cheville au-dessus de la glace, lame comprise

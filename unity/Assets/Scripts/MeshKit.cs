@@ -192,25 +192,34 @@ public static class Mats
     static Material shiny;
     public static Material Shiny => shiny ? shiny : shiny = Get("Shiny", MeshKit.Palette);
     static Material steel;
-    public static Material Steel { get { if (!steel) { steel = Get("Shiny"); steel.SetFloat("_Metallic", 0.9f); steel.SetFloat("_Smoothness", 0.8f); steel.SetColor("_BaseColor", new Color(0.78f, 0.8f, 0.83f)); } return steel; } }
+    public static Material Steel { get { if (!steel) { steel = Get("Shiny"); steel.SetFloat("_Metal", 1); steel.SetColor("_BaseColor", new Color(0.72f, 0.73f, 0.75f, 0.8f)); } return steel; } }
     /// Image + relief (Art/<nom> et Art/<nom>-relief) ; la brillance est dans l'alpha de l'image.
     public static Material Relief(string name) { var m = Get("Relief", Resources.Load<Texture2D>("Art/" + name)); m.SetTexture("_BumpMap", Resources.Load<Texture2D>($"Art/{name}-relief")); return m; }
-    /// Glace en deux couches : au fond ce qui s'y reflète, par-dessus la glace peinte et rayée (Glace.shader).
-    public static Material Ice(Texture lines, Texture logo) { var m = Get("Ice", lines); m.SetTexture("_Logo", logo); m.SetTexture("_Marks", Resources.Load<Texture2D>("Art/glace")); return m; }
-    public static Material IceDeep(Texture signs) { var m = Get("IceDeep"); m.SetTexture("_Signs", signs); m.SetTexture("_Marks", Resources.Load<Texture2D>("Art/glace")); return m; }
-    static readonly System.Collections.Generic.Dictionary<Material, Material> mirrors = new();
-    /// Dessine aussi l'objet à l'envers sous la glace (Reflet.shader), en deuxième matériau.
-    public static void Mirror(Renderer r)
+    /// Glace.shader : `light` est la lumière reçue, mesurée par Cycles.
+    public static Material Ice(Texture light)
     {
-        var m = r.sharedMaterial;
-        if (!mirrors.TryGetValue(m, out var q) || !q) { q = mirrors[m] = Get("Mirror", m.GetTexture("_BaseMap")); q.SetColor("_BaseColor", m.GetColor("_BaseColor")); }
-        r.sharedMaterials = new[] { m, q };
+        var m = Get("Ice", Resources.Load<Texture2D>("Art/lignes"));
+        m.SetTexture("_Logo", Resources.Load<Texture2D>("logo"));
+        m.SetTexture("_Givre", Resources.Load<Texture2D>("Art/givre"));
+        m.SetTexture("_Coeur", Resources.Load<Texture2D>("Art/coeur"));
+        m.SetTexture("_Lumiere", light);
+        return m;
     }
-    public static Material Glass => Get("Glass");
+    /// Décor (Arene.shader). kind : 0 couleur des sommets, 1 avec texture et relief, 2 image telle quelle.
+    public static Material Arena(Texture t, int kind, float glow = 0)
+    {
+        var m = Get("Arena", t);
+        if (kind == 1) m.SetTexture("_BumpMap", Resources.Load<Texture2D>($"Art/{t.name}-relief"));
+        m.SetTexture("_Usure", Resources.Load<Texture2D>("Art/usure"));
+        m.SetFloat("_Tex", kind);
+        m.SetFloat("_Glow", glow);
+        return m;
+    }
+    public static Material Pane { get { var m = Get("Pane"); m.SetTexture("_Usure", Resources.Load<Texture2D>("Art/usure")); return m; } }
     public static Material Net(Texture t) => Get("Net", t);
     public static Material Cloth(Texture t) => Get("Matte", t);
     public static Material Gloss(Texture t) => Get("Shiny", t);
     public static Material Crowd(Texture t) => Get("Crowd", t);
-    public static Material Soft(string name) => Get(name); // Trace, Snow ou Beam (Lueur.shader)
+    public static Material Soft(string name) => Get(name); // Trace ou Snow (Lueur.shader)
     public static Material Sign(Texture t) => Get("Sign", t);
 }

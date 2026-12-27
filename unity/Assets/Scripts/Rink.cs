@@ -1,8 +1,9 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 using C = MeshKit.C;
 
-/// Patinoire de 26 × 60 m : glace, bandes, vitres, cages, gradins. On attaque vers +z.
+/// Patinoire de 26 × 60 m : décor et lumière calculés par Blender (Models/arene), glace, public, cages. On attaque vers +z.
 public static class Rink
 {
     public const float HX = 13, HZ = 30, R = 8.5f, GoalZ = 26, PostX = 0.915f, NetH = 1.22f, NetD = 1f;
@@ -21,56 +22,6 @@ public static class Rink
         return o;
     }
 
-    /// Lignes peintes, sur un quart de patinoire (x et z positifs) : la texture se retourne en miroir pour les trois autres.
-    static Texture2D IceTexture()
-    {
-        const int W = 888, H = 2048;
-        const float S = H / HZ; // points par mètre
-        var px = new Color32[W * H];
-        System.Array.Fill(px, new Color32(232, 238, 246, 255));
-        Color32 red = new(206, 34, 44, 255), blue = new(24, 70, 190, 255), crease = new(150, 200, 236, 255);
-        // trait lissé : `far` est la distance au bord du dessin (négative dedans)
-        void Fill(float x0, float x1, float z0, float z1, System.Func<float, float, float> far, Color32 c)
-        {
-            int i0 = Mathf.Max(0, Mathf.FloorToInt(x0 * S) - 1), i1 = Mathf.Min(W - 1, Mathf.CeilToInt(x1 * S) + 1);
-            int j0 = Mathf.Max(0, Mathf.FloorToInt(z0 * S) - 1), j1 = Mathf.Min(H - 1, Mathf.CeilToInt(z1 * S) + 1);
-            for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++)
-            {
-                float k = 0.5f - far((i + 0.5f) / S, (j + 0.5f) / S) * S;
-                if (k > 0) px[j * W + i] = Color32.Lerp(px[j * W + i], c, k);
-            }
-        }
-        void Rect(float x0, float x1, float z0, float z1, Color32 c) => Fill(x0, x1, z0, z1, (x, z) => Mathf.Max(Mathf.Max(x0 - x, x - x1), Mathf.Max(z0 - z, z - z1)), c);
-        // `half` : 0 cercle entier, 1 ou -1 seulement la moitié tournée vers le centre
-        void Ring(float cx, float cz, float r0, float r1, Color32 c, int half = 0) => Fill(cx - r1, cx + r1, cz - r1, cz + r1, (x, z) =>
-        {
-            float d = Mathf.Sqrt((x - cx) * (x - cx) + (z - cz) * (z - cz)), f = d - r1;
-            if (r0 > 0) f = Mathf.Max(f, r0 - d);
-            return half == 0 ? f : Mathf.Max(f, (z - cz) * half);
-        }, c);
-        Ring(0, GoalZ, 0, 1.8f, crease, 1);
-        Ring(0, GoalZ, 1.75f, 1.8f, red, 1);
-        Rect(0, 11.8f, GoalZ - 0.03f, GoalZ + 0.03f, red);
-        Rect(0, 13, 7.5f - 0.15f, 7.5f + 0.15f, blue);
-        Ring(7, 20, 4.45f, 4.5f, red);
-        Ring(7, 20, 0, 0.3f, red);
-        Ring(7, 6, 0, 0.3f, red);
-        foreach (int a in new[] { -1, 1 }) foreach (int b in new[] { -1, 1 })
-        {
-            // « L » autour du point et traits sur le cercle, comme sur une vraie glace
-            float X0 = 7 + a * 0.6f, Z0 = 20 + b * 0.35f;
-            Rect(Mathf.Min(X0, X0 + a * 0.9f), Mathf.Max(X0, X0 + a * 0.9f), Z0 - 0.025f, Z0 + 0.025f, red);
-            Rect(X0 - 0.025f, X0 + 0.025f, Mathf.Min(Z0, Z0 + b * 1.2f), Mathf.Max(Z0, Z0 + b * 1.2f), red);
-            Rect(7 + a * 4.5f - (a < 0 ? 0.6f : 0), 7 + a * 4.5f + (a > 0 ? 0.6f : 0), 20 + b * 0.85f - 0.025f, 20 + b * 0.85f + 0.025f, red);
-        }
-        Rect(0, 13, 0, 0.15f, red);
-        Ring(0, 0, 4.45f, 4.5f, blue);
-        var t = new Texture2D(W, H, TextureFormat.RGBA32, true) { anisoLevel = 8, wrapMode = TextureWrapMode.Mirror, filterMode = FilterMode.Trilinear };
-        t.SetPixels32(px);
-        t.Apply(true, true);
-        return t;
-    }
-
     static Texture2D NetTexture()
     {
         var t = new Texture2D(32, 32, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 4 };
@@ -79,8 +30,72 @@ public static class Rink
         return t;
     }
 
-    public static void Build(Transform root)
+    // ---- patinoire fabriquée et éclairée par Blender (tools/unity_art/arene, format décrit dans sortie.py)
+    [System.Serializable] class Part { public string name; public int nv, nt, at; }
+    [System.Serializable] class Head { public Part[] parts; public float[] lo, hi, sieges, sondes, glace; public float max; }
+    static float[] probes;
+
+    static Mesh Load(byte[] data, int start, Part p, Bounds box)
     {
+        var m = new Mesh { name = p.name, indexFormat = IndexFormat.UInt32 };
+        m.SetVertexBufferParams(p.nv, new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.UNorm16, 4), new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4), new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm16, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float16, 2), new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.UNorm8, 4));
+        const MeshUpdateFlags quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
+        m.SetVertexBufferData(data, start + p.at, 0, p.nv * 28, 0, quiet);
+        var t = new uint[p.nt * 3];
+        System.Buffer.BlockCopy(data, start + p.at + p.nv * 28, t, 0, t.Length * 4);
+        m.SetIndexBufferParams(t.Length, IndexFormat.UInt32);
+        m.SetIndexBufferData(t, 0, 0, t.Length, quiet);
+        m.subMeshCount = 1;
+        m.SetSubMesh(0, new SubMeshDescriptor(0, t.Length), quiet);
+        m.bounds = box;
+        m.UploadMeshData(true);
+        return m;
+    }
+
+    /// Lumière renvoyée par la glace et la salle à cet endroit (sondes de Cycles, un quart de patinoire), sans les projecteurs.
+    public static SphericalHarmonicsL2 Ambient(Vector3 p)
+    {
+        float[] zs = { 0, 10, 18, 25 };
+        float z = Mathf.Clamp(Mathf.Abs(p.z), 0, 24.99f), fx = Mathf.Clamp01(Mathf.Abs(p.x) / 9);
+        int k = z < 10 ? 0 : z < 18 ? 1 : 2;
+        float fz = (z - zs[k]) / (zs[k + 1] - zs[k]);
+        var sh = new SphericalHarmonicsL2();
+        for (int i = 0; i < 9; i++) for (int c = 0; c < 3; c++)
+        {
+            float At(int x, int j) => probes[((x * 4 + j) * 9 + i) * 3 + c];
+            float v = Mathf.Lerp(Mathf.Lerp(At(0, k), At(0, k + 1), fz), Mathf.Lerp(At(1, k), At(1, k + 1), fz), fx);
+            if (p.x < 0 && (i is 3 or 4 or 7)) v = -v; // de l'autre côté, tout est retourné
+            if (p.z < 0 && (i is 2 or 5 or 7)) v = -v;
+            sh[c, i] = v;
+        }
+        return sh;
+    }
+
+    public const int IceLayer = 4; // glace et ce qui est posé dessus : le miroir (Miroir.cs) ne les voit pas
+
+    public static void Build(Transform root, bool fine)
+    {
+        var data = Resources.Load<TextAsset>("Models/arene").bytes;
+        int n = System.BitConverter.ToInt32(data, 0), start = 4 + n;
+        var head = JsonUtility.FromJson<Head>(System.Text.Encoding.UTF8.GetString(data, 4, n));
+        probes = head.sondes;
+        Vector3 lo = new(head.lo[0], head.lo[1], head.lo[2]), hi = new(head.hi[0], head.hi[1], head.hi[2]);
+        Shader.SetGlobalVector("_ArLo", new Vector4(lo.x, lo.y, lo.z, head.max));
+        Shader.SetGlobalVector("_ArTaille", hi - lo);
+        var box = new Bounds((lo + hi) / 2, hi - lo);
+        var signs = Resources.Load<Texture2D>("Art/signs");
+        foreach (var p in head.parts)
+        {
+            if (p.name == (fine ? "sieges-legers" : "sieges")) continue;
+            var mesh = Load(data, start, p, box);
+            var mat = p.name switch { "verre" => Mats.Pane, "led" => Mats.Arena(null, 0, 12), "annonces" => Mats.Arena(signs, 2), "beton" or "tole" => Mats.Arena(Resources.Load<Texture2D>("Art/" + p.name), 1), _ => Mats.Arena(null, 0) };
+            foreach (int x in new[] { 1, -1 }) foreach (int z in new[] { 1, -1 })
+            {
+                if (p.name == "annonces" && (x < 0 || z < 0)) continue; // un texte ne se retourne pas
+                Put(p.name, root, mesh, mat).localScale = new Vector3(x, 1, z);
+            }
+        }
+
         // Glace
         var edge = Outline(0);
         var ice = new Mesh { name = "Glace" };
@@ -90,118 +105,32 @@ public static class Rink
         for (int i = 0; i < edge.Count; i++) tris.AddRange(new[] { 0, 1 + i, 1 + (i + 1) % edge.Count });
         ice.SetVertices(pts);
         ice.SetTriangles(tris, 0);
-        ice.RecalculateNormals();
         ice.RecalculateBounds();
-        var iceGo = new GameObject("Glace");
-        iceGo.transform.SetParent(root, false);
-        iceGo.AddComponent<MeshFilter>().sharedMesh = ice;
-        var signs = Resources.Load<Texture2D>("Art/signs");
-        iceGo.AddComponent<MeshRenderer>().sharedMaterials = new[] { Mats.IceDeep(signs), Mats.Ice(IceTexture(), Resources.Load<Texture2D>("logo")) };
+        var light = new Texture2D(40, 91, TextureFormat.RGBAHalf, false) { wrapMode = TextureWrapMode.Clamp };
+        var px = new Color[40 * 91];
+        for (int i = 0; i < px.Length; i++) px[i] = new Color(head.glace[i * 3], head.glace[i * 3 + 1], head.glace[i * 3 + 2]);
+        light.SetPixels(px);
+        light.Apply(false, true);
+        Put("Glace", root, ice, Mats.Ice(light)).gameObject.layer = IceLayer;
 
-        // Bandes : plinthe jaune, panneau blanc, lisse bleue ; puis la vitre
-        var kit = new MeshKit();
-        var glass = new MeshKit();
-        var boards = kit;
-        var outer = Outline(0.12f);
-        for (int i = 0; i < edge.Count; i++)
-        {
-            int j = (i + 1) % edge.Count;
-            Vector3 a = edge[i], b = edge[j], A = outer[i], B = outer[j];
-            if ((b - a).sqrMagnitude < 1e-6f) continue;
-            Vector3 Y(Vector3 p, float y) => new(p.x, y, p.z);
-            void Wall(float y0, float y1, C c) => kit.Quad(Y(a, y0), Y(a, y1), Y(b, y1), Y(b, y0), c);
-            Wall(0, 0.2f, C.Yellow);
-            Wall(0.2f, 1.02f, C.White);
-            Wall(1.02f, 1.1f, C.Blue);
-            kit.Quad(Y(a, 1.1f), Y(A, 1.1f), Y(B, 1.1f), Y(b, 1.1f), C.Blue);
-            glass.Quad(Y(b, 1.1f), Y(b, 2.6f), Y(a, 2.6f), Y(a, 1.1f), C.White);
-            int posts = Mathf.Max(1, Mathf.RoundToInt((b - a).magnitude / 2.4f));
-            for (int k = 0; k < posts; k++)
-            {
-                var p = Vector3.Lerp(A, B, k / (float)posts);
-                kit.Box(new Vector3(p.x, 1.85f, p.z), new Vector3(0.05f, 1.5f, 0.05f), C.Steel);
-            }
-        }
-        // Panneaux des bandes, sans trou : deux séries d'annonces (20 pas puis 16) qui alternent ; le tour (380 pas) tombe juste. GlaceFond.shader les reflète : même calcul.
-        var ads = new Sheet();
-        Along(0, (a, b, i) =>
-        {
-            int q = i % 36;
-            float x = q < 20 ? q / 20f : (400 + (q - 20) * 102.5f) / 2048, w = q < 20 ? 0.05f : 102.5f / 2048, low = q < 20 ? 191 : 921;
-            var o = -Out(a, b) * 0.012f;
-            ads.Quad(a + o + Vector3.up * 0.225f, a + o + Vector3.up * 0.995f, b + o + Vector3.up * 0.995f, b + o + Vector3.up * 0.225f, x, x + w, 1 - low / 1024f, 1 - (low - 190) / 1024f);
-        }, 0.4142f);
-        ads.Spawn("Annonces", root, Mats.Cloth(signs));
-
-        // Gradins : deux étages, escaliers, garde-corps, et le public (des silhouettes dessinées, tournées vers la glace)
+        // Public : une personne sur chaque siège, sauf quelques places libres
         crowd = new Crowd(root);
-        kit = new MeshKit(); // à part des bandes : tout ce qui est hors de la glace reste dans la pénombre
-        var led = new Sheet();
         var rand = new System.Random(11);
-        for (int row = 0; row < 17; row++)
+        for (int i = 0; i < head.sieges.Length; i += 7) foreach (int x in new[] { 1, -1 }) foreach (int z in new[] { 1, -1 })
         {
-            bool high = row >= 10;
-            float off = high ? 11.2f + (row - 10) * 0.85f : 1.9f + row * 0.85f, y = high ? 7.3f + (row - 10) * 0.6f : 0.75f + row * 0.46f;
-            var lo = Outline(off);
-            var hi = Outline(off + 0.85f);
-            for (int i = 0; i < lo.Count; i++)
-            {
-                int j = (i + 1) % lo.Count;
-                Vector3 a = lo[i], b = lo[j], A = hi[i], B = hi[j], u = Vector3.up * y, d = Vector3.up * (y - 0.6f);
-                if ((b - a).sqrMagnitude < 1e-6f) continue;
-                kit.Quad(a + d, a + u, b + u, b + d, C.Concrete);
-                kit.Quad(a + u, A + u, B + u, b + u, row % 2 == 0 ? C.Concrete : C.Dark);
-            }
-            Along(off + 0.42f, (a, b, _) =>
-            {
-                var up = Vector3.up * y;
-                if (Aisle((a + b) * 0.5f, off))
-                {
-                    // escalier : une marche intermédiaire et son nez jaune
-                    var o = Out(a, b);
-                    Vector3 A = a - o * 0.42f + up, B = b - o * 0.42f + up, nose = Vector3.up * 0.15f, step = Vector3.up * 0.2f;
-                    kit.Quad(A, A + nose, B + nose, B, C.Grey);
-                    kit.Quad(A + nose, A + step, B + step, B + nose, C.Yellow);
-                    kit.Quad(a - o * 0.42f + up + Vector3.up * 0.2f, a + o * 0.1f + up + Vector3.up * 0.2f, b + o * 0.1f + up + Vector3.up * 0.2f, b - o * 0.42f + up + Vector3.up * 0.2f, C.Grey);
-                    return;
-                }
-                crowd.Add((a + b) * 0.5f + up, Out(a, b), rand);
-            }, 0.66f);
-            if (row is 0 or 10)
-                Along(off - 0.03f, (a, b, _) =>
-                {
-                    kit.Bar(a + Vector3.up * (y + 0.72f), b + Vector3.up * (y + 0.72f), 0.045f, 0.045f, C.Steel);
-                    kit.Bar(a + Vector3.up * y, a + Vector3.up * (y + 0.72f), 0.03f, 0.03f, C.Steel);
-                }, 2.4f);
-            if (row == 10)
-                Along(off - 0.06f, (a, b, i) =>
-                {
-                    float q = i % 32; // 12 tours de texte de 32 pas
-                    led.Quad(a + Vector3.up * (y - 0.95f), a + Vector3.up * (y - 0.05f), b + Vector3.up * (y - 0.05f), b + Vector3.up * (y - 0.95f), q / 32, (q + 1) / 32, 1 - 296 / 1024f, 1 - 200 / 1024f);
-                }, 0.5925f);
+            var s = head.sieges;
+            if (rand.NextDouble() < 0.16) continue;
+            crowd.Add(new Vector3(s[i] * x, s[i + 1], s[i + 2] * z), new Vector3(Mathf.Sin(s[i + 3]) * x, 0, Mathf.Cos(s[i + 3]) * z), new Color(s[i + 4], s[i + 5], s[i + 6]), rand);
         }
         crowd.Spawn();
-        // dessous de l'étage, murs, plafond, charpente
-        var under = Outline(11.2f);
-        var back = Outline(10.3f);
-        var wall = Outline(17.4f);
-        for (int i = 0; i < wall.Count; i++)
+
+        // bannières, bandeau lumineux et écran central
+        var led = new Sheet();
+        Along(11.12f, (a, b, i) =>
         {
-            int j = (i + 1) % wall.Count;
-            if ((wall[j] - wall[i]).sqrMagnitude < 1e-6f) continue;
-            kit.Quad(wall[i], wall[i] + Vector3.up * 16, wall[j] + Vector3.up * 16, wall[j], C.Navy);
-            kit.Quad(under[i] + Vector3.up * 6.35f, back[i] + Vector3.up * 6.35f, back[j] + Vector3.up * 6.35f, under[j] + Vector3.up * 6.35f, C.Dark);
-            kit.Quad(back[i], back[i] + Vector3.up * 6.35f, back[j] + Vector3.up * 6.35f, back[j], C.Dark);
-        }
-        kit.Quad(new Vector3(-32, 16, -49), new Vector3(32, 16, -49), new Vector3(32, 16, 49), new Vector3(-32, 16, 49), C.Dark);
-        for (int z = -40; z <= 40; z += 8)
-        {
-            kit.Bar(new Vector3(-30, 14.9f, z), new Vector3(30, 14.9f, z), 0.16f, 0.16f, C.Grey);
-            kit.Bar(new Vector3(-30, 13.9f, z), new Vector3(30, 13.9f, z), 0.16f, 0.16f, C.Grey);
-            for (int x = -28; x < 28; x += 4) kit.Bar(new Vector3(x, 13.9f, z), new Vector3(x + 2, 14.9f, z), 0.07f, 0.07f, C.Grey);
-            for (int x = -26; x < 28; x += 4) kit.Bar(new Vector3(x, 14.9f, z), new Vector3(x + 2, 13.9f, z), 0.07f, 0.07f, C.Grey);
-        }
-        // bannières et écran central
+            float q = i % 32; // 12 tours de texte de 32 pas
+            led.Quad(a + Vector3.up * 6.33f, a + Vector3.up * 7.25f, b + Vector3.up * 7.25f, b + Vector3.up * 6.33f, q / 32, (q + 1) / 32, 1 - 296 / 1024f, 1 - 200 / 1024f);
+        }, 0.5925f);
         var flags = new Sheet();
         foreach (int s in new[] { -1, 1 }) foreach (float x in new[] { -9.6f, -4.8f, 0, 4.8f, 9.6f })
         {
@@ -217,28 +146,24 @@ public static class Rink
             led.Quad(P(-2.5f, -1.55f), P(-2.5f, 1.55f), P(2.5f, 1.55f), P(2.5f, -1.55f), 400 / 2048f, 1040 / 2048f, 1 - 710 / 1024f, 1 - 310 / 1024f);
         }
         led.Spawn("Écrans", root, Mats.Sign(signs));
+        var kit = new MeshKit();
         kit.Box(new Vector3(0, 11.4f, 0), new Vector3(5.15f, 3.3f, 5.15f), C.Dark);
-        var dim = new Material(Mats.Matte);
-        dim.SetColor("_BaseColor", new Color(0.42f, 0.46f, 0.6f));
-        kit.Spawn("Aréna", root, dim, false);
-        boards.Spawn("Bandes", root, Mats.Matte, false);
-        glass.Spawn("Vitres", root, Mats.Glass, false);
-        var lamps = new MeshKit();
-        for (int z = -28; z <= 28; z += 8) foreach (int x in new[] { -9, -3, 3, 9 }) lamps.Box(new Vector3(x, 13.7f, z), new Vector3(1.6f, 0.14f, 0.7f), C.White);
-        var glow = new Material(Mats.Matte);
-        glow.EnableKeyword("_EMISSION");
-        glow.SetColor("_EmissionColor", Color.white * 3f);
-        lamps.Spawn("Lampes", root, glow, false);
-
-        // faisceaux des projecteurs dans l'air froid
-        var beams = new Sheet();
-        foreach (int z in new[] { -12, 4, 20 }) foreach (int x in new[] { -9, -3, 3, 9 })
-            beams.Quad(new Vector3(x * 0.8f - 3.4f, 1.5f, z), new Vector3(x - 0.8f, 13.6f, z), new Vector3(x + 0.8f, 13.6f, z), new Vector3(x * 0.8f + 3.4f, 1.5f, z), 0, 1, 0, 1);
-        beams.Spawn("Faisceaux", root, Mats.Soft("Beam"), new Color(0.6f, 0.75f, 1, 0.1f));
+        kit.Spawn("Cube", root, Mats.Matte, false);
 
         var net = NetTexture();
         goal = new Cage(root, net, 1);
         new Cage(root, net, -1);
+    }
+
+    static Transform Put(string name, Transform root, Mesh mesh, Material mat)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(root, false);
+        go.AddComponent<MeshFilter>().sharedMesh = mesh;
+        var r = go.AddComponent<MeshRenderer>();
+        r.sharedMaterial = mat;
+        r.shadowCastingMode = ShadowCastingMode.Off;
+        return go.transform;
     }
 
     public static Crowd crowd;
@@ -260,21 +185,6 @@ public static class Rink
         var a = Point(0);
         for (int i = 0; i < n; i++) { var b = Point((i + 1) * each); go(a, b, i); a = b; }
     }
-
-    /// Escaliers : aux mêmes endroits à chaque rang, bien droits du bas vers le haut.
-    static bool Aisle(Vector3 p, float off)
-    {
-        float cx = HX - R, cz = HZ - R, qx = Mathf.Abs(p.x), qz = Mathf.Abs(p.z);
-        if (qx > cx && qz > cz)
-        {
-            float a = Mathf.Atan2(qz - cz, qx - cx);
-            foreach (float at in new[] { 0.3f, 1.27f }) if (Mathf.Abs(a - at) * (R + off) < 0.62f) return true;
-            return false;
-        }
-        return qz <= cz && (Mathf.Abs(qz - 5) < 0.62f || Mathf.Abs(qz - 14) < 0.62f);
-    }
-
-    static Vector3 Out(Vector3 a, Vector3 b) => Vector3.Cross(b - a, Vector3.up).normalized;
 
     /// Distance au bord de la patinoire et direction vers l'extérieur.
     public static float Edge(Vector3 p, out Vector3 nrm)

@@ -6,11 +6,13 @@ public class Sheet
 {
     readonly List<Vector3> v = new(), n = new();
     readonly List<Vector2> uv = new();
+    readonly List<Color> col = new();
     readonly List<int> t = new();
 
     /// Coins : bas gauche, haut gauche, haut droit, bas droit (vus de face), puis le rectangle dans la planche.
-    public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, float u0, float u1, float v0, float v1)
+    public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, float u0, float u1, float v0, float v1, Color? light = null)
     {
+        if (light is { } l) { var foot = l; foot.a = 0; col.AddRange(new[] { foot, l, l, foot }); }
         int i = v.Count;
         v.AddRange(new[] { a, b, c, d });
         var m = Vector3.Cross(b - a, c - a).normalized;
@@ -19,14 +21,14 @@ public class Sheet
         t.AddRange(new[] { i, i + 1, i + 2, i, i + 2, i + 3 });
     }
 
-    public Transform Spawn(string name, Transform parent, Material mat, Color? tint = null)
+    public Transform Spawn(string name, Transform parent, Material mat)
     {
         var m = new Mesh { name = name, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
         m.SetVertices(v);
         m.SetNormals(n);
         m.SetUVs(0, uv);
         m.SetTriangles(t, 0);
-        if (tint is { } c) m.SetColors(v.ConvertAll(_ => c));
+        if (col.Count > 0) m.SetColors(col);
         m.RecalculateBounds();
         var go = new GameObject(name);
         go.transform.SetParent(parent, false);
@@ -57,7 +59,7 @@ public class Crowd
         for (int i = 0; i < Groups; i++) sheet[i] = new Sheet();
     }
 
-    public void Add(Vector3 seat, Vector3 back, System.Random rand)
+    public void Add(Vector3 seat, Vector3 back, Color light, System.Random rand)
     {
         int k = rand.NextDouble() < 0.14 ? 42 + rand.Next(6) : rand.Next(42);
         if (k == last) k = (k + 17) % 42;
@@ -67,7 +69,7 @@ public class Crowd
         var p = seat + back * (0.06f + (flip++ % 2) * 0.07f) + side * ((float)rand.NextDouble() - 0.5f) * 0.06f; // un sur deux un peu en retrait : ils ne se coupent pas
         Vector3 lo = p + Vector3.down * 0.06f, hi = p + Vector3.up * 1.055f * s + back * 0.05f;
         const float e = 1.5f / 2048, f = 1.5f / 1024;
-        sheet[rand.Next(Groups)].Quad(lo - side * w, hi - side * w, hi + side * w, lo + side * w, u + e, u + 1 / 16f - e, v + f, v + 170 / 1024f - f);
+        sheet[rand.Next(Groups)].Quad(lo - side * w, hi - side * w, hi + side * w, lo + side * w, u + e, u + 1 / 16f - e, v + f, v + 170 / 1024f - f, light);
     }
 
     public void Spawn()

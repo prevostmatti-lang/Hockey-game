@@ -19,19 +19,37 @@ public static class HockeyBuild
         {
             var path = AssetDatabase.GUIDToAssetPath(guid);
             var ti = (TextureImporter)AssetImporter.GetAtPath(path);
-            bool alpha = path.Contains("logo") || path.Contains("crowd"), bump = path.Contains("relief"), fine = path.Contains("/gardien") || path.Contains("/maillot.") || path.Contains("/joueur."), big = path.Contains("crowd") || path.Contains("signs") || fine;
-            ti.textureType = bump ? TextureImporterType.NormalMap : TextureImporterType.Default;
+            if (path.EndsWith(".hdr"))
+            {
+                ti.textureShape = TextureImporterShape.TextureCube;
+                ti.generateCubemap = TextureImporterGenerateCubemap.Cylindrical;
+                var ts = new TextureImporterSettings();
+                ti.ReadTextureSettings(ts);
+                ts.cubemapConvolution = TextureImporterCubemapConvolution.Specular; // flou selon la rugosité
+                ts.seamlessCubemap = true;
+                ti.SetTextureSettings(ts);
+                ti.maxTextureSize = 512;
+                ti.mipmapEnabled = true;
+                ti.filterMode = FilterMode.Trilinear;
+                ti.textureCompression = TextureImporterCompression.CompressedHQ;
+                ti.SaveAndReimport();
+                continue;
+            }
+            bool alpha = path.Contains("logo") || path.Contains("crowd"), bump = path.Contains("relief"), fine = path.Contains("/gardien") || path.Contains("/maillot.") || path.Contains("/joueur."), big = path.Contains("givre") || path.Contains("crowd") || path.Contains("signs") || fine;
             ti.maxTextureSize = big ? 2048 : 1024;
+            ti.textureType = bump ? TextureImporterType.NormalMap : TextureImporterType.Default;
             ti.anisoLevel = 8;
             ti.filterMode = FilterMode.Trilinear;
             ti.alphaIsTransparency = alpha;
-            ti.sRGBTexture = !path.Contains("/glace"); // des mesures, pas des couleurs
+            bool map = path.Contains("/givre") || path.Contains("/coeur") || path.Contains("/usure"); // des mesures, pas des couleurs
+            ti.sRGBTexture = !map;
+            if (path.Contains("/lignes")) { ti.npotScale = TextureImporterNPOTScale.None; ti.wrapMode = TextureWrapMode.Mirror; ti.maxTextureSize = 4096; }
             ti.mipmapEnabled = true;
             ti.mipMapsPreserveCoverage = path.Contains("crowd"); // sinon le public maigrit au loin
             ti.alphaTestReferenceValue = 0.5f;
             ti.textureCompression = TextureImporterCompression.CompressedHQ;
             // ASTC : le format des téléphones et tablettes
-            ti.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "WebGL", overridden = true, maxTextureSize = big ? 2048 : 1024, format = path.Contains("logo") ? TextureImporterFormat.ASTC_5x5 : bump ? TextureImporterFormat.ASTC_8x8 : TextureImporterFormat.ASTC_6x6 });
+            ti.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "WebGL", overridden = true, maxTextureSize = path.Contains("/lignes") ? 4096 : big ? 2048 : 1024, format = path.Contains("logo") || path.Contains("/givre") ? TextureImporterFormat.ASTC_5x5 : bump ? TextureImporterFormat.ASTC_8x8 : TextureImporterFormat.ASTC_6x6 });
             ti.SaveAndReimport();
         }
 
@@ -51,10 +69,8 @@ public static class HockeyBuild
             EditorUtility.SetDirty(m);
             return m;
         }
-        Mat("Matte", 0.22f, 0, false, Color.white);
-        Mat("Shiny", 0.72f, 0.1f, false, Color.white);
         // nos propres shaders (Assets/Shaders)
-        foreach (var (name, shader) in new[] { ("Relief", "Hockey/Tenue"), ("IceDeep", "Hockey/Glace fond"), ("Mirror", "Hockey/Reflet"), ("Ice", "Hockey/Glace"), ("Trace", "Hockey/Lueur"), ("Snow", "Hockey/Lueur"), ("Beam", "Hockey/Lueur") })
+        foreach (var (name, shader) in new[] { ("Relief", "Hockey/Tenue"), ("Matte", "Hockey/Tenue"), ("Shiny", "Hockey/Tenue"), ("Ice", "Hockey/Glace"), ("Arena", "Hockey/Arene"), ("Pane", "Hockey/Vitre"), ("Crowd", "Hockey/Public"), ("Trace", "Hockey/Lueur"), ("Snow", "Hockey/Lueur") })
         {
             var path = $"Assets/Resources/Mats/{name}.mat";
             var m = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -63,50 +79,27 @@ public static class HockeyBuild
             m.shader = sh;
             m.shaderKeywords = System.Array.Empty<string>();
             m.renderQueue = -1;
-            if (name == "Relief") m.SetFloat("_Cull", 2);
-            if (shader == "Hockey/Lueur") { m.SetFloat("_Shape", name == "Trace" ? 0 : name == "Snow" ? 1 : 2); m.SetFloat("_Add", name == "Beam" ? 1 : 10); }
+            if (shader == "Hockey/Tenue") { m.SetFloat("_Cull", 2); m.SetColor("_BaseColor", new Color(1, 1, 1, name == "Matte" ? 0.3f : name == "Shiny" ? 0.72f : 1)); }
+            if (shader == "Hockey/Lueur") { m.SetFloat("_Shape", name == "Trace" ? 0 : 1); m.SetFloat("_Add", 10); }
             EditorUtility.SetDirty(m);
         }
-        var glass = Mat("Glass", 0.35f, 0, true, new Color(0.7f, 0.85f, 1, 0.06f), true);
-        glass.SetFloat("_EnvironmentReflections", 0);
-        glass.SetFloat("_SpecularHighlights", 0);
-        glass.SetFloat("_BlendModePreserveSpecular", 0);
-        glass.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
-        glass.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
-        glass.DisableKeyword("_ALPHAPREMULTIPLY_ON");
-        glass.SetFloat("_SrcBlend", 5);
-        Mat("Net", 0.1f, 0, true, Color.white, true);
-        // dessins sans éclairage : public (découpé) et écrans lumineux
-        Material Flat(string name, bool cut, Color col)
-        {
-            var path = $"Assets/Resources/Mats/{name}.mat";
-            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
-            if (!m) { m = new Material(Shader.Find("Universal Render Pipeline/Unlit")); AssetDatabase.CreateAsset(m, path); }
-            m.SetColor("_BaseColor", col);
-            m.SetFloat("_Surface", 0);
-            m.SetFloat("_AlphaClip", cut ? 1 : 0);
-            m.SetFloat("_Cutoff", 0.5f);
-            BaseShaderGUI.SetupMaterialBlendMode(m);
-            if (cut) { m.EnableKeyword("_ALPHATEST_ON"); m.SetFloat("_AlphaToMask", 1); m.renderQueue = 2450; }
-            EditorUtility.SetDirty(m);
-            return m;
-        }
-        Flat("Crowd", true, new Color(0.25f, 0.27f, 0.36f)); // dans la pénombre : la glace et les joueurs ressortent
-        Flat("Sign", false, new Color(1.25f, 1.25f, 1.3f));
-        // garde la variante « lumineuse » (lampes, lampe de but) dans la version web
-        var glow = Mat("Glow", 0.2f, 0, false, Color.white);
-        glow.EnableKeyword("_EMISSION");
-        glow.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
-        glow.SetColor("_EmissionColor", Color.white);
+        var net = Mat("Net", 0.1f, 0, true, Color.white, true);
+        net.SetFloat("_SrcBlendAlpha", 0); // garde la hauteur rangée dans l'alpha (Miroir.cs)
+        net.SetFloat("_DstBlendAlpha", 1);
+        var sign = AssetDatabase.LoadAssetAtPath<Material>("Assets/Resources/Mats/Sign.mat"); // écrans lumineux
+        if (!sign) { sign = new Material(Shader.Find("Universal Render Pipeline/Unlit")); AssetDatabase.CreateAsset(sign, "Assets/Resources/Mats/Sign.mat"); }
+        sign.SetColor("_BaseColor", new Color(1.1f, 1.1f, 1.15f));
+        EditorUtility.SetDirty(sign);
+        foreach (var old in new[] { "Glass", "Glow", "Mirror", "IceDeep", "Beam" }) AssetDatabase.DeleteAsset($"Assets/Resources/Mats/{old}.mat");
 
         var look = ScriptableObject.CreateInstance<VolumeProfile>();
         AssetDatabase.CreateAsset(look, "Assets/Resources/Look.asset");
         T Fx<T>() where T : VolumeComponent { var c = look.Add<T>(true); AssetDatabase.AddObjectToAsset(c, look); return c; }
-        Fx<Tonemapping>().mode.value = TonemappingMode.Neutral;
-        var b = Fx<Bloom>(); b.intensity.value = 0.55f; b.threshold.value = 1.05f; b.scatter.value = 0.68f;
-        Fx<Vignette>().intensity.value = 0.3f;
-        var ca = Fx<ColorAdjustments>(); ca.saturation.value = -6; ca.contrast.value = 18; ca.postExposure.value = 0.25f;
-        var tones = Fx<ShadowsMidtonesHighlights>(); tones.shadows.value = new Vector4(0.95f, 0.98f, 1.07f, 0); tones.highlights.value = new Vector4(1.04f, 1, 0.95f, 0); // ombres froides, lumières chaudes
+        Fx<Tonemapping>().mode.value = TonemappingMode.ACES;
+        var b = Fx<Bloom>(); b.intensity.value = 0.22f; b.threshold.value = 1.4f; b.scatter.value = 0.7f; // halo des projecteurs dans l'objectif
+        Fx<Vignette>().intensity.value = 0.22f;
+        var ca = Fx<ColorAdjustments>(); ca.postExposure.value = 0.35f; ca.saturation.value = -4;
+        var grain = Fx<FilmGrain>(); grain.type.value = FilmGrainLookup.Thin1; grain.intensity.value = 0.18f; grain.response.value = 0.8f;
         EditorUtility.SetDirty(look);
 
         var names = QualitySettings.names;
@@ -127,6 +120,12 @@ public static class HockeyBuild
             Set("m_MainLightShadowsSupported", true);
             Num("m_MainLightShadowmapResolution", 2048);
             Num("m_ShadowCascadeCount", 1);
+            Num("m_AdditionalLightsRenderingMode", 1);
+            Num("m_AdditionalLightsPerObjectLimit", 4);
+            Set("m_AdditionalLightShadowsSupported", true);
+            Num("m_AdditionalLightsShadowmapResolution", 2048);
+            Num("m_AdditionalLightsShadowResolutionTierHigh", 1024);
+            Num("m_HDRColorBufferPrecision", 1); // garde l'alpha
             so.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(rp);
         }
@@ -171,6 +170,8 @@ public static class HockeyBuild
             var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
             g.cam.targetTexture = rt;
             g.cam.aspect = w / (float)h;
+            g.Frame();
+            g.mirror.cam.Render();
             g.cam.Render();
             RenderTexture.active = rt;
             var t = new Texture2D(w, h, TextureFormat.RGB24, false);

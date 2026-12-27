@@ -92,9 +92,6 @@ public class Rig
         return m;
     }
 
-    /// Son image dans la glace. À appeler quand tout est en place.
-    protected void Mirror() { foreach (var r in root.GetComponentsInChildren<Renderer>()) Mats.Mirror(r); }
-
     Renderer[] parts;
     bool shown = true;
     /// Vue « dans tes yeux » pendant la visée : on ne dessine pas son propre corps.

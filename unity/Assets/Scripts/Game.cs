@@ -68,6 +68,10 @@ public class Game : MonoBehaviour
     int tricks; // feintes déjà tentées pendant cette montée : il se méfie
     Vector3 shotAt, stopAt; // point visé dans la cage ; point où le palet croise le gardien
     public Fingers Fingers => fingers;
+    readonly List<Transform> lamps = new();
+    public Miroir mirror;
+    /// Profil « ULTRA REALISM » : tous les sièges, cinq ombres, miroir en pleine finesse. Sinon la version téléphone.
+    public static bool Ultra = !Application.isMobilePlatform;
 
     void Start()
     {
@@ -86,25 +90,40 @@ public class Game : MonoBehaviour
     // ---------- monde ----------
     public void Build()
     {
-        RenderSettings.ambientMode = AmbientMode.Trilight;
-        RenderSettings.ambientSkyColor = new Color(0.4f, 0.48f, 0.64f);
-        RenderSettings.ambientEquatorColor = new Color(0.3f, 0.35f, 0.45f);
-        RenderSettings.ambientGroundColor = new Color(0.5f, 0.57f, 0.7f); // la glace renvoie la lumière
+        // toute la lumière est mesurée par Cycles : 1 = la glace au milieu de la zone d'attaque
+        RenderSettings.ambientMode = AmbientMode.Custom;
+        RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
+        RenderSettings.customReflectionTexture = Resources.Load<Cubemap>("Art/reflet");
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.Linear;
-        RenderSettings.fogColor = new Color(0.025f, 0.045f, 0.1f);
-        RenderSettings.fogStartDistance = 35;
-        RenderSettings.fogEndDistance = 110;
+        RenderSettings.fogColor = new Color(0.16f, 0.18f, 0.2f); // air froid, à peine laiteux au loin
+        RenderSettings.fogStartDistance = 10;
+        RenderSettings.fogEndDistance = 420;
 
         var world = new GameObject("Monde").transform;
-        Rink.Build(world);
-        var sun = new GameObject("Projecteurs").AddComponent<Light>();
-        sun.type = LightType.Directional;
-        sun.color = new Color(1, 0.965f, 0.9f);
-        sun.intensity = 1.65f;
-        sun.shadows = LightShadows.Soft;
-        sun.shadowStrength = 0.75f;
-        sun.transform.rotation = Quaternion.Euler(58, 28, 0);
+        Rink.Build(world, Ultra);
+        // cinq projecteurs font les ombres des joueurs : un principal, quatre autour (le reste de leur lumière est déjà dans les sondes et la glace)
+        Light Lamp(string name, LightType type, float power, float tilt, float turn)
+        {
+            var l = new GameObject(name).AddComponent<Light>();
+            l.type = type;
+            l.color = new Color(1, 0.985f, 0.955f);
+            l.intensity = power;
+            l.shadows = LightShadows.Soft;
+            l.shadowStrength = 1;
+            l.transform.rotation = Quaternion.Euler(tilt, turn, 0);
+            return l;
+        }
+        Lamp("Projecteurs", LightType.Directional, 0.3f, 66, 24);
+        for (int i = 0; i < (Ultra ? 4 : 2); i++)
+        {
+            const float far = 40;
+            var l = Lamp("Projecteur " + i, LightType.Spot, (Ultra ? 0.23f : 0.46f) * far * far, 56 + i % 2 * 8, Ultra ? 70 + i * 90 : 110 + i * 150);
+            l.range = 60;
+            l.spotAngle = 40; // de si loin, la lumière arrive partout pareil
+            l.innerSpotAngle = 39;
+            lamps.Add(l.transform);
+        }
 
         me = new Skater(world);
         keeper = new Goalie(world);
@@ -113,7 +132,6 @@ public class Game : MonoBehaviour
         k.Tube(new Vector3(0, -0.0127f, 0), new Vector3(0, 0.0127f, 0), 0.038f, MeshKit.C.Black, 20);
         k.Ball(Vector3.zero, new Vector3(0.0375f, 0.0128f, 0.0375f), MeshKit.C.Black, null, 20);
         var puckGo = k.Spawn("Palet", world, Mats.Matte);
-        Mats.Mirror(puckGo.GetComponent<Renderer>());
         puckT = puckGo.transform;
         trail = puckGo.AddComponent<TrailRenderer>(); // traînée du tir : on suit le palet des yeux
         trail.sharedMaterial = Mats.Sign(Texture2D.whiteTexture);
@@ -158,8 +176,7 @@ public class Game : MonoBehaviour
         foot.Box(new Vector3(0, -0.05f, 0), new Vector3(0.3f, 0.1f, 0.2f), MeshKit.C.Dark);
         foot.Bar(new Vector3(0, -0.1f, 0), new Vector3(0, -0.75f, 0), 0.05f, 0.05f, MeshKit.C.Steel);
         lampMat = new Material(Mats.Matte);
-        lampMat.EnableKeyword("_EMISSION");
-        lampMat.SetColor("_EmissionColor", Color.black);
+        lampMat.SetColor("_Glow", Color.black);
         lampT = l.Spawn("Lampe de but", world, lampMat, false).transform;
         lampT.position = new Vector3(0, 2.75f, Rink.HZ + 0.1f);
         foot.Spawn("Boîtier", lampT, Mats.Matte, false);
@@ -179,15 +196,8 @@ public class Game : MonoBehaviour
         vol.sharedProfile = Resources.Load<VolumeProfile>("Look");
         lens = vol.profile.Add<LensDistortion>(true);
 
-        // reflets de l'aréna dans l'acier et les casques : calculés une seule fois
-        var probe = new GameObject("Reflets").AddComponent<ReflectionProbe>();
-        probe.mode = ReflectionProbeMode.Realtime;
-        probe.refreshMode = ReflectionProbeRefreshMode.ViaScripting;
-        probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.NoTimeSlicing;
-        probe.resolution = 256;
-        probe.size = new Vector3(70, 40, 100);
-        probe.transform.position = new Vector3(0, 2.5f, 8);
-        probe.RenderProbe();
+        mirror = new Miroir(cam, Ultra ? 1 : 0.5f);
+        foreach (var t in new[] { ring, arrow, spot }) foreach (var q in t.GetComponentsInChildren<Transform>()) q.gameObject.layer = Rink.IceLayer;
     }
 
     /// Appelé par la page : son coupé (1) ou non (0).
@@ -538,7 +548,7 @@ public class Game : MonoBehaviour
     {
         stateT += real;
         lamp -= real;
-        lampMat.SetColor("_EmissionColor", lamp > 0 && Mathf.Repeat(lamp, 0.4f) < 0.22f ? new Color(6, 0.3f, 0.2f) : Color.black);
+        lampMat.SetColor("_Glow", lamp > 0 && Mathf.Repeat(lamp, 0.4f) < 0.22f ? new Color(6, 0.3f, 0.2f) : Color.black);
         if (state == State.Menu) { camYaw += 0.95f * dt; Skate(dt, new Vector2(0, 1)); } // au menu, il tourne autour du logo
         else if (state == State.Replay)
         {
@@ -918,10 +928,21 @@ public class Game : MonoBehaviour
         cam.transform.position = camPos;
         cam.transform.LookAt(camLook);
         cam.fieldOfView = fov;
+        Frame();
         // effet fish-eye, seulement quand on patine : il s'efface vite pour viser, les cibles sont posées sur l'image droite
         lens.intensity.value = Mathf.Lerp(lens.intensity.value, round, dt <= 0 ? 1 : 1 - Mathf.Exp(-(round > 0 ? 6 : 16) * dt));
         if (lens.intensity.value < 0.001f) lens.intensity.value = 0; // presque nul, la carte graphique le lit comme zéro et brouille toute l'image
         float bulge = Mathf.Max(0.01f, lens.intensity.value) * 160 * Mathf.Deg2Rad;
         lens.scale.value = 0.7071f * bulge / Mathf.Atan(1.4142f * Mathf.Tan(bulge / 2)); // juste assez de zoom pour que les coins restent dans l'image (formule de Lens Distortion, URP)
+    }
+
+    /// Rendu : miroir de la glace, projecteurs autour de l'action, lumière de la salle là où est le joueur. À refaire quand la caméra bouge.
+    public void Frame()
+    {
+        mirror.Place();
+        var mid = Vector3.Lerp(me.root.position, keeper.root.position, 0.5f);
+        mid = Vector3.MoveTowards(me.root.position, mid, 9);
+        foreach (var l in lamps) l.position = mid - l.forward * 40;
+        RenderSettings.ambientProbe = Rink.Ambient(me.root.position);
     }
 }
