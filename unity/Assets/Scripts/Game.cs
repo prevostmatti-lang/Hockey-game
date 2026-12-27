@@ -473,7 +473,7 @@ public class Game : MonoBehaviour
         else sfx?.Crowd(0.45f);
         marks += (goal ? 1 : 0) + (deked ? 2 : 0);
         Go(State.Result);
-        hud?.Say(goal ? deked ? "BUT ! ⭐" : "BUT !" : shotHole < 0 ? why : rang ? "POTEAU !" : !saved ? "Raté de peu !" : (caught ? "Attrapé ! " : "Arrêt ! ") + (shotOpen ? "Tire de plus près" : "Ce trou était fermé"), goal);
+        hud?.Say(goal ? deked ? "BUT ! ⭐" : "BUT !" : shotHole < 0 ? why : rang ? "POTEAU !" : !saved ? "Raté de peu !" : (caught ? "Attrapé ! " : "Arrêt ! ") + (shotOpen ? shotHole >= 2 && Flat(pos, keep) < Close ? "De près, il ferme le bas" : "Tire de plus près" : "Ce trou était fermé"), goal);
     }
 
     /// Le gardien ou le poteau a repoussé le tir : le palet est à prendre.
@@ -801,6 +801,7 @@ public class Game : MonoBehaviour
         else Loosen("Rebond ! Le palet est libre");
     }
 
+    const float Close = 7;
     void Keep(float dt)
     {
         bool frozen = state is State.Shot or State.Result;
@@ -815,9 +816,9 @@ public class Game : MonoBehaviour
             if (frozen) to = keeper.cover[i];
             keeper.cover[i] = Mathf.MoveTowards(keeper.cover[i], to, dt / (level.holeTime * 0.3f));
         }
-        if (!frozen) shade = Mathf.MoveTowards(shade, stance.shade * 0.2f, level.goalie * 0.3f * dt);
-        // tir de près : pas le temps de lire où va le palet, il tombe en papillon pour couvrir le bas
-        bool block = state == State.Shot && struck && flight > level.hands * 0.6f && (pos - keep).magnitude < 6;
+        if (!frozen) shade = Mathf.MoveTowards(shade, stance.shade * (Mathf.Abs(vel.x) < 1.5f ? 0.2f : 0.12f), level.goalie * 0.3f * dt);
+        // tir de près : pas le temps de lire où va le palet ; il a vu l'armé, donc il tombe en papillon dès le départ pour couvrir le bas
+        bool block = state == State.Shot && struck && flight > level.hands * 0.3f && (pos - keep).magnitude < Close;
         keeper.wantL = keeper.wantR = stance.down || under || block || keeper.saveHole >= 2 ? 1 : 0; // les deux jambes se couchent ensemble : papillon, ou tir bas à arrêter
         // palet loin : il reste haut et détendu ; un tir menace : il descend et écarte les patins
         float far = (puck.pos - keep).magnitude;
@@ -828,7 +829,7 @@ public class Game : MonoBehaviour
         MoveKeeper(dt);
     }
 
-    const float Lead = 0.2f; // il vise la place où le palet sera dans 0,2 s : le temps que ses patins l'y amènent
+    const float Lead = 0.15f, Push = 0.2f; // il vise la place où le palet sera dans 0,15 s ; ses patins mettent 0,2 s à l'y amener
     Vector3 read, faceTo, keepV; // le palet tel qu'il le lit, ce qu'il regarde, sa vitesse
 
     /// Il se place sur la ligne palet-centre de la cage, à un mètre de sa ligne : l'angle change quand on patine.
@@ -850,7 +851,7 @@ public class Game : MonoBehaviour
         var spot = line + to.normalized * out_;
         spot.x += beat > 0 ? -cut * 0.24f : shade;
         // il pousse, prend de la vitesse, puis freine sur ses carres
-        keepV = dt <= 0 ? Vector3.zero : Vector3.MoveTowards(keepV, Vector3.ClampMagnitude((spot - keep) / Lead, level.goalie), level.goalie * 3.5f * dt);
+        keepV = dt <= 0 ? Vector3.zero : Vector3.MoveTowards(keepV, Vector3.ClampMagnitude((spot - keep) / Push, level.goalie), level.goalie * 3.5f * dt);
         keep = dt <= 0 ? spot : keep + keepV * dt;
         var q = Quaternion.LookRotation(new Vector3(faceTo.x, 0, Mathf.Min(faceTo.z, keep.z - 0.7f)) - keep);
         keeper.root.SetPositionAndRotation(keep, dt <= 0 ? q : Quaternion.Slerp(keeper.root.rotation, q, 1 - Mathf.Exp(-10 * dt)));

@@ -524,7 +524,7 @@ public static class HockeyBuild
                 Debug.Log($"HOCKEY: suivi {Game.Levels[lv].name} : {behind / seen * 100:0.0} cm derrière la ligne en moyenne ({behind / pace * 1000:0} ms), pire {worst * 100:0} cm, sur {seen} images");
                 // arrêt : quand le geste part-il, et le palet est-il déjà passé ?
                 float start = 0, slip = 0;
-                int shots = 0, moved = 0, after = 0, none = 0;
+                int shots = 0, moved = 0, after = 0, none = 0, lying = 0;
                 for (int n = 0; n < 60; n++)
                 {
                     float far = 5 + n % 5 * 2.2f, a = (n * 0.37f % 1 - 0.5f) * 1.4f;
@@ -539,6 +539,7 @@ public static class HockeyBuild
                     var from = k.position;
                     float left = Line();
                     float t = -1, gesture = -1, passed = -1;
+                    bool down = g.keeper.wantL > 0; // déjà au papillon : seul le geste du gant ou de la jambe compte
                     var was = disc.position;
                     for (int i = 0; i < 400 && g.state == Game.State.Shot; i++)
                     {
@@ -547,16 +548,16 @@ public static class HockeyBuild
                         else if (t >= 0) t += 1 / 120f;
                         was = disc.position;
                         if (t < 0) continue;
-                        if (gesture < 0 && g.keeper.saveHole >= 0) gesture = t;
+                        if (gesture < 0 && (g.keeper.saveHole >= 0 || !down && g.keeper.wantL > 0)) gesture = t;
                         if (passed < 0 && k.InverseTransformPoint(disc.position).z < 0.1f) passed = t;
                     }
                     shots++;
-                    if (gesture < 0) { none++; continue; }
+                    if (gesture < 0) { if (down) lying++; else none++; continue; }
                     moved++;
                     start += gesture;
                     if (passed >= 0 && passed <= gesture) after++;
                 }
-                Debug.Log($"HOCKEY: réaction {Game.Levels[lv].name} : {shots} tirs, geste {start / Mathf.Max(1, moved):0.00} s après le départ du palet, {after} fois après son passage, {none} fois aucun geste ; écart pris pendant l'armé {slip / shots * 100:0.0} cm");
+                Debug.Log($"HOCKEY: réaction {Game.Levels[lv].name} : {shots} tirs, geste {start / Mathf.Max(1, moved):0.00} s après le départ du palet, {after} fois après son passage, {none} fois debout sans geste, {lying} fois déjà au papillon ; écart pris pendant l'armé {slip / shots * 100:0.0} cm");
             }
         if (what.Contains("rebonds"))
             for (int lv = 0; lv < 3; lv++)
