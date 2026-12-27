@@ -6,7 +6,6 @@ public class Skater : Rig
 {
     readonly Transform stick;
     readonly Material cloth;
-    readonly Mesh skin;
     readonly Quaternion upright; // redresse le buste d'origine, un peu penché
 
     // état des gestes
@@ -59,7 +58,7 @@ public class Skater : Rig
     public Skater(Transform parent) : base(parent, "Joueur", Vector3.one, 1.15f)
     {
         cloth = Cloth("joueur");
-        Skin(skin = Object.Instantiate(Gear.Mesh("joueur/corps")), cloth, bones);
+        Skin(Gear.Mesh("joueur/corps"), cloth, bones);
         stick = Gear.Spawn("joueur/crosse", body, cloth);
         var shaft = stick.GetComponentInChildren<MeshFilter>();
         shaft.sharedMesh = shaftMesh = Object.Instantiate(shaft.sharedMesh); // la sienne : elle plie
@@ -73,14 +72,6 @@ public class Skater : Rig
     /// `size` : taille selon l'âge ; `skull` : les petits ont la tête plus grosse par rapport au corps.
     public void Shape(bool left, float size, float skull)
     {
-        if (left != palette < 0)
-        {
-            // en miroir, l'endroit des triangles et des reliefs passe à l'envers : on le retourne
-            var t = skin.triangles;
-            System.Array.Reverse(t);
-            skin.triangles = t;
-            skin.tangents = System.Array.ConvertAll(skin.tangents, v => new Vector4(v.x, v.y, v.z, -v.w));
-        }
         palette = left ? -1 : 1;
         root.localScale = new Vector3(palette * size, size, size);
         head.localScale = Vector3.one * skull;
